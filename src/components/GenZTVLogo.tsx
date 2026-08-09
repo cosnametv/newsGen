@@ -20,6 +20,8 @@ export const GenZTVLogo: React.FC<GenZTVLogoProps> = ({
       className={`${heightClass} w-auto drop-shadow-sm select-none transition-transform group-hover:scale-105 duration-200`}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="GenZ TV News"
     >
       {/* Antennas */}
       {/* Left antenna */}

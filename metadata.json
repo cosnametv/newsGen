@@ -1,6 +1,6 @@
 {
   "name": "GenZ TV News",
-  "description": "Modern Kenyan news and articles platform inspired by NTV Kenya and Citizen Digital with live trending stories, related news, and auto-generated links.",
+  "description": "East Africa's premier youth digital news network. Independent GenZ journalism covering tech & AI, politics, business, entertainment, and sports.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

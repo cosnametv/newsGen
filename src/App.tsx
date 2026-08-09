@@ -8,28 +8,91 @@ import { AdminStudio } from './components/AdminStudio';
 import { Footer } from './components/Footer';
 import { Article, CategoryType } from './types';
 import { INITIAL_ARTICLES } from './data/initialNews';
-import { normalizeSlug } from './utils/slug';
-import { RefreshCw, Sparkles, Filter, Grid, List, ChevronRight } from 'lucide-react';
+import { Sparkles, Grid, List, ChevronRight } from 'lucide-react';
+import {
+  AdminSettings,
+  loadAdminSettings,
+  saveAdminSettings,
+} from './utils/adminSettings';
+import { useSeo } from './hooks/useSeo';
+import { SITE } from './config/site';
+
+const ADMIN_PATH = '/genz/admin';
+
+const isAdminPath = (path: string) =>
+  path === ADMIN_PATH || path === `${ADMIN_PATH}/`;
 
 export default function App() {
   const [articles, setArticles] = useState<Article[]>(INITIAL_ARTICLES);
   const [isLoading, setIsLoading] = useState(false);
   const [activeCategory, setActiveCategory] = useState<CategoryType>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [adminSettings, setAdminSettings] = useState<AdminSettings>(() =>
+    loadAdminSettings()
+  );
   
   // Navigation State
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
-  const [showAdmin, setShowAdmin] = useState(false);
+  const [showAdmin, setShowAdmin] = useState(() =>
+    typeof window !== 'undefined' && isAdminPath(window.location.pathname)
+  );
   const [feedLayout, setFeedLayout] = useState<'grid' | 'list'>('grid');
 
   // Light Mode Only
   const isDarkMode = false;
+
+  // Dynamic SEO / document naming
+  useSeo(
+    showAdmin
+      ? {
+          title: 'Publishing Studio',
+          description: `Manage and publish stories on ${SITE.name}.`,
+          path: ADMIN_PATH,
+          noIndex: true,
+        }
+      : selectedArticle
+        ? {
+            title: selectedArticle.title,
+            description: selectedArticle.subtitle || SITE.description,
+            path: selectedArticle.slug,
+            image: selectedArticle.imageUrl || selectedArticle.videoUrl,
+            type: 'article',
+            keywords: selectedArticle.tags,
+            author: selectedArticle.author?.name,
+            section: selectedArticle.category,
+          }
+        : activeCategory !== 'All'
+          ? {
+              title: `${activeCategory} News`,
+              description: `${activeCategory} stories and updates from ${SITE.name}. ${SITE.tagline}.`,
+              path: `/`,
+              keywords: [activeCategory, ...SITE.keywords],
+            }
+          : searchQuery.trim()
+            ? {
+                title: `Search: ${searchQuery.trim()}`,
+                description: `Search results for "${searchQuery.trim()}" on ${SITE.name}.`,
+                path: `/`,
+                noIndex: true,
+              }
+            : {
+                title: null,
+                description: SITE.description,
+                path: '/',
+                type: 'website',
+              }
+  );
 
   // Force light mode on <html>
   useEffect(() => {
     document.documentElement.classList.remove('dark');
     localStorage.setItem('genztv_theme', 'light');
   }, []);
+
+  const handleSettingsChange = (next: AdminSettings) => {
+    setAdminSettings(next);
+    saveAdminSettings(next);
+  };
 
   // Fetch articles from Express backend
   const fetchArticles = async () => {
@@ -53,29 +116,50 @@ export default function App() {
     fetchArticles();
   }, []);
 
-  // Handle URL Path matching (e.g. /article//Explore-Google-models-12HFJF)
-  const handleUrlSlugCheck = () => {
+  // Sync UI from URL (admin at /genz/admin, articles by slug)
+  const syncRouteFromUrl = () => {
     const path = window.location.pathname;
+
+    if (isAdminPath(path)) {
+      setShowAdmin(true);
+      setSelectedArticle(null);
+      return;
+    }
+
+    setShowAdmin(false);
+
     if (path && path !== '/' && path !== '/index.html') {
       const match = articles.find((a) => {
         if (a.slug.toLowerCase() === path.toLowerCase()) return true;
-        
-        // Strip leading /article/ or / to compare base slug
+
         const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
         const cleanPath = path.replace(/^\/article\/*/, '').toLowerCase();
         return cleanArticleSlug === cleanPath;
       });
       if (match) {
         setSelectedArticle(match);
+        return;
       }
     }
+
+    setSelectedArticle(null);
   };
 
   useEffect(() => {
-    handleUrlSlugCheck();
-    window.addEventListener('popstate', handleUrlSlugCheck);
-    return () => window.removeEventListener('popstate', handleUrlSlugCheck);
+    syncRouteFromUrl();
+    window.addEventListener('popstate', syncRouteFromUrl);
+    return () => window.removeEventListener('popstate', syncRouteFromUrl);
   }, [articles]);
+
+  // Open Admin Studio at /genz/admin
+  const handleOpenAdmin = () => {
+    setShowAdmin(true);
+    setSelectedArticle(null);
+    if (!isAdminPath(window.location.pathname)) {
+      window.history.pushState({}, '', ADMIN_PATH);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Article selection handler (updates browser history URL slug cleanly)
   const handleSelectArticle = (article: Article) => {
@@ -213,36 +297,43 @@ export default function App() {
   const heroArticle =
     articles.find((a) => a.isFeatured) || articles[0] || INITIAL_ARTICLES[0];
 
+  useEffect(() => {
+    // Keep a human-readable site label in the browser tab for screen readers / a11y trees
+    document.documentElement.dataset.site = SITE.name;
+  }, []);
+
   return (
     <div className="min-h-screen bg-white text-neutral-900 font-sans antialiased flex flex-col">
       {/* Header Bar */}
       <Header
         activeCategory={activeCategory}
+        categories={adminSettings.categories}
         onSelectCategory={(cat) => {
           setActiveCategory(cat);
-          if (selectedArticle) setSelectedArticle(null);
+          setSelectedArticle(null);
+          if (showAdmin) {
+            setShowAdmin(false);
+            window.history.pushState({}, '', '/');
+          }
         }}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        onOpenAdmin={() => {
-          setShowAdmin(true);
-          setSelectedArticle(null);
-        }}
+        onOpenAdmin={handleOpenAdmin}
         onGoHome={handleGoHome}
         isDarkMode={isDarkMode}
-        onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
       />
 
       {/* Main App Body */}
-      <main className="max-w-7xl mx-auto px-4 py-6">
-        {/* Admin Studio View */}
+      <main className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-4">
+        {/* Admin Studio View at /genz/admin */}
         {showAdmin ? (
           <AdminStudio
             articles={articles}
+            settings={adminSettings}
+            onSettingsChange={handleSettingsChange}
             onCreateArticle={handleCreateArticle}
             onUpdateArticle={handleUpdateArticle}
             onDeleteArticle={handleDeleteArticle}
-            onClose={() => setShowAdmin(false)}
             onViewArticle={handleSelectArticle}
           />
         ) : selectedArticle ? (
@@ -257,17 +348,17 @@ export default function App() {
           />
         ) : (
           /* Main Feed View */
-          <div className="space-y-8">
+          <div className="space-y-5">
             {/* Top Grid: Featured Hero Story + Trending Sidebar */}
             {activeCategory === 'All' && !searchQuery && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
                 <div className="lg:col-span-8">
                   <HeroStory
                     article={heroArticle}
                     onSelectArticle={handleSelectArticle}
                   />
                 </div>
-                <div className="lg:col-span-4">
+                <div className="lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6">
                   <TrendingSidebar
                     articles={articles}
                     onSelectArticle={handleSelectArticle}
@@ -277,7 +368,7 @@ export default function App() {
             )}
 
             {/* Latest News Feed Header & Controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-neutral-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-neutral-200">
               <div className="flex items-center gap-3">
                 <div className="w-3.5 h-7 bg-red-600 rounded-sm" />
                 <div>
@@ -333,7 +424,7 @@ export default function App() {
 
             {/* News Articles Grid / Feed */}
             {filteredArticles.length === 0 ? (
-              <div className="text-center py-16 bg-white rounded-3xl border border-neutral-200 p-8 space-y-3">
+              <div className="text-center py-12 border border-neutral-200 p-6 space-y-3">
                 <Sparkles className="w-10 h-10 text-red-500 mx-auto" />
                 <h3 className="font-extrabold text-lg text-neutral-900">
                   No News Stories Found
@@ -353,9 +444,8 @@ export default function App() {
               </div>
             ) : activeCategory === 'All' && !searchQuery ? (
               /* Group by Subtopic Section */
-              <div className="space-y-10">
-                {(['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'] as const).map(
-                  (subTopic) => {
+              <div className="space-y-8">
+                {adminSettings.categories.map((subTopic) => {
                     const subArticles = articles
                       .filter((art) => art.category === subTopic)
                       .slice(0, 3);
@@ -363,7 +453,7 @@ export default function App() {
                     if (subArticles.length === 0) return null;
 
                     return (
-                      <section key={subTopic} className="space-y-4">
+                      <section key={subTopic} className="space-y-3">
                         {/* Subtopic Header with Title and More Link */}
                         <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
                           <div className="flex items-center gap-2">
@@ -384,7 +474,7 @@ export default function App() {
 
                         {/* 3 Article Cards */}
                         {feedLayout === 'grid' ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {subArticles.map((article) => (
                               <ArticleCard
                                 key={article.id}
@@ -394,7 +484,7 @@ export default function App() {
                             ))}
                           </div>
                         ) : (
-                          <div className="space-y-4">
+                          <div className="space-y-3">
                             {subArticles.map((article) => (
                               <ArticleCard
                                 key={article.id}
@@ -407,11 +497,10 @@ export default function App() {
                         )}
                       </section>
                     );
-                  }
-                )}
+                  })}
               </div>
             ) : feedLayout === 'grid' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredArticles.map((article) => (
                   <ArticleCard
                     key={article.id}
@@ -421,7 +510,7 @@ export default function App() {
                 ))}
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {filteredArticles.map((article) => (
                   <ArticleCard
                     key={article.id}
@@ -438,14 +527,16 @@ export default function App() {
 
       {/* Footer */}
       <Footer
+        categories={adminSettings.categories}
         onSelectCategory={(cat) => {
           setActiveCategory(cat);
-          if (selectedArticle) setSelectedArticle(null);
-        }}
-        onOpenAdmin={() => {
-          setShowAdmin(true);
           setSelectedArticle(null);
+          if (showAdmin) {
+            setShowAdmin(false);
+            window.history.pushState({}, '', '/');
+          }
         }}
+        onOpenAdmin={handleOpenAdmin}
       />
     </div>
   );

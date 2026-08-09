@@ -1,141 +1,429 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  ShieldCheck,
   PlusCircle,
-  Sparkles,
-  FileText,
-  Image as ImageIcon,
-  Tag,
   Eye,
   Trash2,
   Edit,
   Copy,
   Check,
-  Flame,
-  Zap,
-  ArrowRight,
-  RefreshCw,
   Layout,
-  Wand2,
-  AlertCircle,
+  ImagePlus,
   Video,
+  X,
+  Settings,
+  User,
+  Tag,
+  Heading1,
+  Heading2,
+  Heading3,
+  Bold,
+  Italic,
+  CaseUpper,
+  Quote,
+  List,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
-import { generateSlug, generateRandomCode } from '../utils/slug';
+import { ArticleMedia } from './ArticleMedia';
+import {
+  ArticleContent,
+  wrapTextareaSelection,
+  prefixTextareaLines,
+} from './ArticleContent';
+import { AdminSettings } from '../utils/adminSettings';
+import { generateTagsFromSubtitle } from '../utils/articleMeta';
+import {
+  clearArticleDraft,
+  formatDraftSavedAt,
+  isDraftMeaningful,
+  loadArticleDraft,
+  saveArticleDraft,
+} from '../utils/articleDraft';
 
 interface AdminStudioProps {
   articles: Article[];
+  settings: AdminSettings;
+  onSettingsChange: (settings: AdminSettings) => void;
   onCreateArticle: (articleData: any) => void;
   onUpdateArticle: (id: string, articleData: any) => void;
   onDeleteArticle: (id: string) => void;
-  onClose: () => void;
   onViewArticle: (article: Article) => void;
 }
 
-const CATEGORIES: CategoryType[] = [
-  'Politics',
-  'Tech & AI',
-  'Business',
-  'Entertainment',
-  'Sports',
-];
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8MB
 
-const PRESET_NEWS_IMAGES = [
-  {
-    label: 'AI & Future Tech',
-    url: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&q=80&w=1200',
-  },
-  {
-    label: 'Youth Innovation Lab',
-    url: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&q=80&w=1200',
-  },
-  {
-    label: 'Bomas Town Hall Forum',
-    url: 'https://images.unsplash.com/photo-1540910419892-4a36d2c3266c?auto=format&fit=crop&q=80&w=1200',
-  },
-  {
-    label: 'Podcast Studio',
-    url: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&q=80&w=1200',
-  },
-  {
-    label: 'Solar & Clean Energy',
-    url: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?auto=format&fit=crop&q=80&w=1200',
-  },
-  {
-    label: 'Stadium Celebrations',
-    url: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=1200',
-  },
-];
+const fieldClass =
+  'w-full px-3.5 py-2.5 text-sm bg-white border border-neutral-300 rounded-xl text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500';
+const labelClass = 'block text-xs font-bold text-neutral-800 mb-1.5';
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 export const AdminStudio: React.FC<AdminStudioProps> = ({
   articles,
+  settings,
+  onSettingsChange,
   onCreateArticle,
   onUpdateArticle,
   onDeleteArticle,
-  onClose,
   onViewArticle,
 }) => {
-  const [activeTab, setActiveTab] = useState<'create' | 'manage'>('create');
-  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
+  const initialDraftRef = useRef(loadArticleDraft());
+  const initialDraft = initialDraftRef.current;
+  const recoveredOnLoad = isDraftMeaningful(initialDraft);
 
-  // Form State
-  const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [category, setCategory] = useState<CategoryType>('Tech & AI');
-  const [authorName, setAuthorName] = useState('Kevine Omondi');
-  const [imageUrl, setImageUrl] = useState(PRESET_NEWS_IMAGES[0].url);
-  const [imageCaption, setImageCaption] = useState('');
-  const [content, setContent] = useState('');
-  const [tags, setTags] = useState('GoogleModels, TechKenya, GenZ');
-  const [isTrending, setIsTrending] = useState(true);
-  const [isBreaking, setIsBreaking] = useState(false);
-  const [isFeatured, setIsFeatured] = useState(false);
-  const [videoUrl, setVideoUrl] = useState('');
-  
-  // Auto Link Slug State
-  const [customSlug, setCustomSlug] = useState('');
+  const [activeTab, setActiveTab] = useState<'create' | 'manage' | 'settings'>(
+    initialDraft?.activeTab || 'create'
+  );
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(
+    initialDraft?.editingArticleId || null
+  );
+
+  const [title, setTitle] = useState(initialDraft?.title || '');
+  const [subtitle, setSubtitle] = useState(initialDraft?.subtitle || '');
+  const [category, setCategory] = useState<CategoryType>(
+    initialDraft?.category || settings.categories[0] || 'Tech & AI'
+  );
+  const [authorName, setAuthorName] = useState(
+    initialDraft?.authorName || settings.defaultAuthor
+  );
+  const [imageUrl, setImageUrl] = useState(initialDraft?.imageUrl || '');
+  const [videoUrl, setVideoUrl] = useState(initialDraft?.videoUrl || '');
+  const [mediaFileName, setMediaFileName] = useState(initialDraft?.mediaFileName || '');
+  const [mediaError, setMediaError] = useState('');
+  const [content, setContent] = useState(initialDraft?.content || '');
+  const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
+  const [newTag, setNewTag] = useState('');
+  const [tagsTouched, setTagsTouched] = useState(
+    Boolean(initialDraft?.tagsTouched) || Boolean(initialDraft?.tags?.length)
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  const contentHistoryRef = useRef<{ past: string[]; future: string[] }>({
+    past: [],
+    future: [],
+  });
+  const skipNextAutosaveRef = useRef(false);
 
-  // AI Assistant State
-  const [showAiModal, setShowAiModal] = useState(false);
-  const [aiTopic, setAiTopic] = useState('');
-  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
-  const [aiError, setAiError] = useState('');
+  const [newAuthor, setNewAuthor] = useState('');
+  const [newCategory, setNewCategory] = useState('');
+  const [settingsMessage, setSettingsMessage] = useState('');
+  const [showContentPreview, setShowContentPreview] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<
+    null | { type: 'author' | 'category'; name: string }
+  >(null);
+  const [showDraftRecovery, setShowDraftRecovery] = useState(recoveredOnLoad);
+  const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || '');
+  const [draftSaveOk, setDraftSaveOk] = useState(true);
 
-  // Auto generate slug whenever title changes
-  const handleTitleChange = (newTitle: string) => {
-    setTitle(newTitle);
-    if (!editingArticleId) {
-      const generated = generateSlug(newTitle);
-      setCustomSlug(generated);
+  const resetContentHistory = (value = '') => {
+    contentHistoryRef.current = { past: [], future: [] };
+    setContent(value);
+  };
+
+  const updateContent = (next: string, options?: { recordHistory?: boolean }) => {
+    const recordHistory = options?.recordHistory !== false;
+    if (recordHistory && next !== content) {
+      contentHistoryRef.current.past.push(content);
+      if (contentHistoryRef.current.past.length > 100) {
+        contentHistoryRef.current.past.shift();
+      }
+      contentHistoryRef.current.future = [];
+    }
+    setContent(next);
+  };
+
+  const undoContent = () => {
+    const { past, future } = contentHistoryRef.current;
+    if (past.length === 0) return;
+    const previous = past.pop() as string;
+    future.push(content);
+    setContent(previous);
+    requestAnimationFrame(() => {
+      const el = contentRef.current;
+      if (!el) return;
+      el.focus();
+      const pos = previous.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const redoContent = () => {
+    const { past, future } = contentHistoryRef.current;
+    if (future.length === 0) return;
+    const next = future.pop() as string;
+    past.push(content);
+    setContent(next);
+    requestAnimationFrame(() => {
+      const el = contentRef.current;
+      if (!el) return;
+      el.focus();
+      const pos = next.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleContentKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const isMod = e.ctrlKey || e.metaKey;
+    if (!isMod) return;
+
+    const key = e.key.toLowerCase();
+
+    // Explicitly allow clipboard / select-all shortcuts
+    if (key === 'c' || key === 'v' || key === 'a' || key === 'x') {
+      e.stopPropagation();
+      return;
+    }
+
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      undoContent();
+      return;
+    }
+
+    if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      redoContent();
     }
   };
 
-  // Regenerate slug code
-  const handleRegenerateSlug = () => {
-    const generated = generateSlug(title || 'News-Article');
-    setCustomSlug(generated);
+  useEffect(() => {
+    if (!editingArticleId) {
+      setAuthorName((current) => current || settings.defaultAuthor);
+    }
+    if (!settings.categories.includes(category) && settings.categories.length > 0) {
+      setCategory(settings.categories[0]);
+    }
+  }, [settings.defaultAuthor, settings.categories]);
+
+  useEffect(() => {
+    if (tagsTouched) return;
+    setTags(generateTagsFromSubtitle(subtitle, category));
+  }, [subtitle, category, tagsTouched]);
+
+  // Autosave draft so refresh can recover work
+  useEffect(() => {
+    if (skipNextAutosaveRef.current) {
+      skipNextAutosaveRef.current = false;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const draft = {
+        title,
+        subtitle,
+        category,
+        authorName,
+        imageUrl,
+        videoUrl,
+        mediaFileName,
+        content,
+        tags,
+        tagsTouched,
+        editingArticleId,
+        activeTab,
+      };
+      const ok = saveArticleDraft(draft);
+      setDraftSaveOk(ok);
+      if (isDraftMeaningful(draft)) {
+        setDraftSavedAt(new Date().toISOString());
+      } else {
+        setDraftSavedAt('');
+      }
+    }, 450);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    title,
+    subtitle,
+    category,
+    authorName,
+    imageUrl,
+    videoUrl,
+    mediaFileName,
+    content,
+    tags,
+    tagsTouched,
+    editingArticleId,
+    activeTab,
+  ]);
+
+  // Warn + flush cache before unwanted refresh/close
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      const draft = {
+        title,
+        subtitle,
+        category,
+        authorName,
+        imageUrl,
+        videoUrl,
+        mediaFileName,
+        content,
+        tags,
+        tagsTouched,
+        editingArticleId,
+        activeTab,
+      };
+      if (!isDraftMeaningful(draft)) return;
+      saveArticleDraft(draft);
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [
+    title,
+    subtitle,
+    category,
+    authorName,
+    imageUrl,
+    videoUrl,
+    mediaFileName,
+    content,
+    tags,
+    tagsTouched,
+    editingArticleId,
+    activeTab,
+  ]);
+
+  const applyContentFormat = (
+    mode:
+      | 'title'
+      | 'subtitle'
+      | 'heading'
+      | 'bold'
+      | 'roman'
+      | 'caps'
+      | 'quote'
+      | 'list'
+  ) => {
+    const el = contentRef.current;
+    if (!el) return;
+
+    let result: { next: string; selectionStart: number; selectionEnd: number };
+
+    switch (mode) {
+      case 'title':
+        result = wrapTextareaSelection(el, content, '[title]', '[/title]', 'Title text');
+        break;
+      case 'subtitle':
+        result = wrapTextareaSelection(el, content, '[subtitle]', '[/subtitle]', 'Subtitle text');
+        break;
+      case 'heading':
+        result = wrapTextareaSelection(el, content, '[heading]', '[/heading]', 'Heading text');
+        break;
+      case 'bold':
+        result = wrapTextareaSelection(el, content, '[bold]', '[/bold]', 'bold text');
+        break;
+      case 'roman':
+        result = wrapTextareaSelection(el, content, '[roman]', '[/roman]', 'roman text');
+        break;
+      case 'caps': {
+        const start = el.selectionStart;
+        const end = el.selectionEnd;
+        const selected = content.slice(start, end);
+        if (selected) {
+          const upper = selected.toUpperCase();
+          result = wrapTextareaSelection(el, content, '[caps]', '[/caps]', upper);
+          // Replace selection with uppercase first via wrap using upper as selected already in selection
+          const insertion = `[caps]${upper}[/caps]`;
+          const next = content.slice(0, start) + insertion + content.slice(end);
+          result = {
+            next,
+            selectionStart: start + 6,
+            selectionEnd: start + 6 + upper.length,
+          };
+        } else {
+          result = wrapTextareaSelection(el, content, '[caps]', '[/caps]', 'CAPS TEXT');
+        }
+        break;
+      }
+      case 'quote':
+        result = wrapTextareaSelection(el, content, '[quote]', '[/quote]', 'Pull quote');
+        break;
+      case 'list':
+        result = prefixTextareaLines(el, content, '- ');
+        break;
+      default:
+        return;
+    }
+
+    updateContent(result.next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(result.selectionStart, result.selectionEnd);
+    });
   };
 
-  // Submit Article Handler
+  const hasMedia = Boolean(imageUrl || videoUrl);
+
+  const handleMediaPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setMediaError('');
+
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      setMediaError('Please select an image or video file.');
+      return;
+    }
+
+    if (file.size > MAX_MEDIA_BYTES) {
+      setMediaError('File is too large. Max size is 8MB.');
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      setMediaFileName(file.name);
+
+      if (file.type.startsWith('video/')) {
+        setVideoUrl(dataUrl);
+        setImageUrl('');
+      } else {
+        setImageUrl(dataUrl);
+        setVideoUrl('');
+      }
+    } catch {
+      setMediaError('Could not load that file. Try another image or video.');
+    }
+  };
+
+  const clearMedia = () => {
+    setImageUrl('');
+    setVideoUrl('');
+    setMediaFileName('');
+    setMediaError('');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
+    if (!title.trim() || !content.trim() || !subtitle.trim()) return;
+    if (!hasMedia) {
+      setMediaError('Please pick an image or video.');
+      return;
+    }
 
     const payload = {
       title: title.trim(),
       subtitle: subtitle.trim(),
       category,
       authorName,
-      imageUrl,
-      imageCaption: imageCaption.trim(),
+      imageUrl: imageUrl.trim(),
+      videoUrl: videoUrl.trim(),
       content: content.trim(),
       tags,
-      isTrending,
-      isBreaking,
-      isFeatured,
-      videoUrl: videoUrl.trim(),
-      customSlug: customSlug.trim() || generateSlug(title),
     };
 
     if (editingArticleId) {
@@ -144,41 +432,97 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       onCreateArticle(payload);
     }
 
-    // Reset Form
+    clearArticleDraft();
+    setShowDraftRecovery(false);
+    setDraftSavedAt('');
     resetForm();
     setActiveTab('manage');
   };
 
   const resetForm = () => {
+    skipNextAutosaveRef.current = true;
     setTitle('');
     setSubtitle('');
-    setContent('');
-    setImageCaption('');
+    resetContentHistory('');
+    setImageUrl('');
     setVideoUrl('');
-    setCustomSlug('');
+    setMediaFileName('');
+    setMediaError('');
+    setTags([]);
+    setNewTag('');
+    setTagsTouched(false);
+    setCategory(settings.categories[0] || 'Tech & AI');
+    setAuthorName(settings.defaultAuthor);
     setEditingArticleId(null);
+    clearArticleDraft();
+    setDraftSavedAt('');
   };
 
-  // Load article for editing
+  const discardRecoveredDraft = () => {
+    skipNextAutosaveRef.current = true;
+    clearArticleDraft();
+    setShowDraftRecovery(false);
+    setDraftSavedAt('');
+    setTitle('');
+    setSubtitle('');
+    resetContentHistory('');
+    setImageUrl('');
+    setVideoUrl('');
+    setMediaFileName('');
+    setMediaError('');
+    setTags([]);
+    setNewTag('');
+    setTagsTouched(false);
+    setCategory(settings.categories[0] || 'Tech & AI');
+    setAuthorName(settings.defaultAuthor);
+    setEditingArticleId(null);
+    setActiveTab('create');
+  };
+
+  const keepRecoveredDraft = () => {
+    setShowDraftRecovery(false);
+    setActiveTab('create');
+  };
+
   const handleEditClick = (art: Article) => {
     setEditingArticleId(art.id);
     setTitle(art.title);
     setSubtitle(art.subtitle);
     setCategory(art.category);
     setAuthorName(art.author.name);
-    setImageUrl(art.imageUrl);
-    setImageCaption(art.imageCaption || '');
-    setContent(art.content);
-    setTags(art.tags.join(', '));
-    setIsTrending(art.isTrending);
-    setIsBreaking(art.isBreaking);
-    setIsFeatured(art.isFeatured);
+    setImageUrl(art.imageUrl || '');
     setVideoUrl(art.videoUrl || '');
-    setCustomSlug(art.slug);
+    setMediaFileName(art.videoUrl ? 'Saved video' : art.imageUrl ? 'Saved image' : '');
+    setMediaError('');
+    setTags(art.tags || []);
+    setNewTag('');
+    setTagsTouched(true);
+    resetContentHistory(art.content);
     setActiveTab('create');
   };
 
-  // Copy Link Handler
+  const handleRemoveTag = (tag: string) => {
+    setTagsTouched(true);
+    setTags((prev) => prev.filter((t) => t !== tag));
+  };
+
+  const handleAddTag = () => {
+    const tag = newTag.trim().replace(/^#/, '');
+    if (!tag) return;
+    if (tags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+      setNewTag('');
+      return;
+    }
+    setTagsTouched(true);
+    setTags((prev) => [...prev, tag]);
+    setNewTag('');
+  };
+
+  const handleRegenerateTags = () => {
+    setTagsTouched(false);
+    setTags(generateTagsFromSubtitle(subtitle, category));
+  };
+
   const handleCopyLink = (slug: string, id: string) => {
     const fullUrl = `${window.location.origin}${slug}`;
     navigator.clipboard.writeText(fullUrl);
@@ -186,205 +530,216 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  // Gemini AI Draft Generator Handler
-  const handleGenerateWithAi = async () => {
-    if (!aiTopic.trim()) return;
-    setIsGeneratingAi(true);
-    setAiError('');
-
-    try {
-      const res = await fetch('/api/gemini/generate-article', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: aiTopic.trim(),
-          category,
-          tone: 'GenZ Bold',
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to generate article from server');
-      }
-
-      const data = await res.json();
-
-      setTitle(data.title || aiTopic);
-      setSubtitle(data.subtitle || '');
-      setContent(data.content || '');
-      setTags(Array.isArray(data.tags) ? data.tags.join(', ') : '');
-      if (data.generatedSlug) {
-        setCustomSlug(data.generatedSlug);
-      } else {
-        setCustomSlug(generateSlug(data.title || aiTopic));
-      }
-      if (data.suggestedImageUrl) {
-        setImageUrl(data.suggestedImageUrl);
-      }
-
-      setShowAiModal(false);
-      setAiTopic('');
-    } catch (err: any) {
-      console.error(err);
-      setAiError(err.message || 'Error communicating with Gemini API.');
-    } finally {
-      setIsGeneratingAi(false);
-    }
+  const showSettingsMsg = (msg: string) => {
+    setSettingsMessage(msg);
+    setTimeout(() => setSettingsMessage(''), 2500);
   };
 
+  const handleAddAuthor = () => {
+    const name = newAuthor.trim();
+    if (!name) return;
+    if (settings.authors.some((a) => a.toLowerCase() === name.toLowerCase())) {
+      showSettingsMsg('Author already exists.');
+      return;
+    }
+    onSettingsChange({
+      ...settings,
+      authors: [...settings.authors, name],
+    });
+    setNewAuthor('');
+    showSettingsMsg('Author added.');
+  };
+
+  const requestRemoveAuthor = (name: string) => {
+    if (settings.authors.length <= 1) {
+      showSettingsMsg('Keep at least one author.');
+      return;
+    }
+    setConfirmDelete({ type: 'author', name });
+  };
+
+  const handleSetDefaultAuthor = (name: string) => {
+    onSettingsChange({ ...settings, defaultAuthor: name });
+    if (!editingArticleId) setAuthorName(name);
+    showSettingsMsg(`Default author set to ${name}.`);
+  };
+
+  const handleAddCategory = () => {
+    const name = newCategory.trim();
+    if (!name) return;
+    if (settings.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
+      showSettingsMsg('Category already exists.');
+      return;
+    }
+    onSettingsChange({
+      ...settings,
+      categories: [...settings.categories, name],
+    });
+    setNewCategory('');
+    showSettingsMsg('Category added.');
+  };
+
+  const requestRemoveCategory = (name: string) => {
+    if (settings.categories.length <= 1) {
+      showSettingsMsg('Keep at least one category.');
+      return;
+    }
+    setConfirmDelete({ type: 'category', name });
+  };
+
+  const confirmPendingDelete = () => {
+    if (!confirmDelete) return;
+
+    if (confirmDelete.type === 'author') {
+      const authors = settings.authors.filter((a) => a !== confirmDelete.name);
+      const defaultAuthor =
+        settings.defaultAuthor === confirmDelete.name
+          ? authors[0]
+          : settings.defaultAuthor;
+      onSettingsChange({ ...settings, authors, defaultAuthor });
+      if (authorName === confirmDelete.name) setAuthorName(defaultAuthor);
+      showSettingsMsg('Author removed.');
+    } else {
+      const categories = settings.categories.filter((c) => c !== confirmDelete.name);
+      onSettingsChange({ ...settings, categories });
+      if (category === confirmDelete.name) setCategory(categories[0]);
+      showSettingsMsg('Category removed.');
+    }
+
+    setConfirmDelete(null);
+  };
+
+  const authorOptions =
+    authorName && !settings.authors.includes(authorName)
+      ? [...settings.authors, authorName]
+      : settings.authors;
+
+  const categoryOptions =
+    category && !settings.categories.includes(category)
+      ? [...settings.categories, category]
+      : settings.categories;
+
   return (
-    <div className="bg-white border border-neutral-200 rounded-3xl shadow-xl overflow-hidden max-w-5xl mx-auto my-6">
-      {/* Studio Header Bar */}
-      <div className="p-5 bg-gradient-to-r from-neutral-900 via-neutral-950 to-neutral-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-red-600 text-white shadow-lg shadow-red-600/30">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <h2 className="font-black text-lg tracking-tight flex items-center gap-2">
-              GenZ TV News Publishing Studio
-              <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-amber-500 text-neutral-950">
-                ADMIN
-              </span>
-            </h2>
-            <p className="text-xs text-neutral-400">
-              Create news articles, auto-generate links like /Explore-Google-models-12HFJF, and publish directly to main feed.
-            </p>
-          </div>
-        </div>
+    <div className="w-full">
+      <div className="flex items-center justify-end gap-2 flex-wrap pb-4 mb-4 border-b border-neutral-200">
+        <button
+          onClick={() => {
+            resetForm();
+            setActiveTab('create');
+          }}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            activeTab === 'create' && !editingArticleId
+              ? 'bg-red-600 text-white shadow-md'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
+          }`}
+        >
+          <PlusCircle className="w-4 h-4" />
+          Write Article
+        </button>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              resetForm();
-              setActiveTab('create');
-            }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'create' && !editingArticleId
-                ? 'bg-red-600 text-white shadow-md'
-                : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-            }`}
-          >
-            <PlusCircle className="w-4 h-4" />
-            Write Article
-          </button>
+        <button
+          onClick={() => setActiveTab('manage')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            activeTab === 'manage'
+              ? 'bg-red-600 text-white shadow-md'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
+          }`}
+        >
+          <Layout className="w-4 h-4" />
+          Manage Feed ({articles.length})
+        </button>
 
-          <button
-            onClick={() => setActiveTab('manage')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-              activeTab === 'manage'
-                ? 'bg-red-600 text-white shadow-md'
-                : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
-            }`}
-          >
-            <Layout className="w-4 h-4" />
-            Manage Feed ({articles.length})
-          </button>
-
-          <button
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300"
-          >
-            Close
-          </button>
-        </div>
+        <button
+          onClick={() => setActiveTab('settings')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            activeTab === 'settings'
+              ? 'bg-red-600 text-white shadow-md'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
+          }`}
+        >
+          <Settings className="w-4 h-4" />
+          Settings
+        </button>
       </div>
 
-      {/* Main Studio Body */}
-      <div className="p-6">
+      <div>
         {activeTab === 'create' ? (
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* AI Assistant Trigger Banner */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-rose-500/10 to-red-500/10 border border-amber-500/30 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-amber-500 text-neutral-950 font-bold">
-                  <Sparkles className="w-5 h-5 animate-spin" style={{ animationDuration: '6s' }} />
-                </div>
-                <div>
-                  <h4 className="font-extrabold text-sm text-neutral-900 dark:text-white">
-                    Gemini AI Journalist Assistant
-                  </h4>
-                  <p className="text-xs text-neutral-600 dark:text-neutral-300">
-                    Auto-write full news articles with catchy headlines, rich markdown body, and auto slugs!
-                  </p>
+            {showDraftRecovery && (
+              <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-2">
+                <p className="text-xs font-semibold leading-relaxed">
+                  Draft recovered from cache
+                  {draftSavedAt ? ` (saved ${formatDraftSavedAt(draftSavedAt)})` : ''}.
+                  Your article details were restored after a refresh.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={keepRecoveredDraft}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-neutral-950"
+                  >
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={discardRecoveredDraft}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100"
+                  >
+                    Discard draft
+                  </button>
                 </div>
               </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => setShowAiModal(true)}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-neutral-950 font-extrabold text-xs shadow-md transition-all shrink-0 flex items-center gap-1.5"
-              >
-                <Wand2 className="w-4 h-4" />
-                <span>AI Draft Assistant</span>
-              </button>
-            </div>
+            {editingArticleId && (
+              <div className="px-4 py-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold">
+                Editing existing article. Update fields below, then publish changes.
+              </div>
+            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Left Form Inputs */}
+            {!showDraftRecovery && draftSavedAt && (
+              <p className="text-[11px] text-neutral-500">
+                {draftSaveOk
+                  ? `Draft autosaved ${formatDraftSavedAt(draftSavedAt)}`
+                  : 'Draft text saved (media too large for cache).'}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:items-stretch">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Article Title *
-                  </label>
+                  <label className={labelClass}>Article Title *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Explore Google models"
                     value={title}
-                    onChange={(e) => handleTitleChange(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-neutral-900 dark:text-white font-semibold"
+                    onChange={(e) => setTitle(e.target.value)}
+                    className={`${fieldClass} font-semibold`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Auto Generated Link Slug (Request Example: /Explore-Google-models-12HFJF)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={customSlug}
-                      onChange={(e) => setCustomSlug(e.target.value)}
-                      placeholder="/Explore-Google-models-12HFJF"
-                      className="flex-1 px-3.5 py-2.5 text-xs font-mono bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-500/40 rounded-xl text-emerald-700 dark:text-emerald-300 font-bold"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleRegenerateSlug}
-                      className="p-2.5 rounded-xl bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300"
-                      title="Regenerate slug ID"
-                    >
-                      <RefreshCw className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Subtitle / Summary *
-                  </label>
+                  <label className={labelClass}>Subtitle / Summary *</label>
                   <textarea
-                    rows={2}
+                    rows={3}
                     required
                     placeholder="Short summary or catchphrase for news feeds..."
                     value={subtitle}
                     onChange={(e) => setSubtitle(e.target.value)}
-                    className="w-full p-3 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-neutral-900 dark:text-white resize-none"
+                    className={`${fieldClass} resize-none`}
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                      Category
-                    </label>
+                    <label className={labelClass}>Category</label>
                     <select
                       value={category}
-                      onChange={(e) => setCategory(e.target.value as CategoryType)}
-                      className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white"
+                      onChange={(e) => setCategory(e.target.value)}
+                      className={fieldClass}
                     >
-                      {CATEGORIES.map((cat) => (
+                      {categoryOptions.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>
@@ -393,128 +748,241 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                      Author Name
-                    </label>
-                    <input
-                      type="text"
+                    <label className={labelClass}>Author Name</label>
+                    <select
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white"
-                    />
+                      className={fieldClass}
+                    >
+                      {authorOptions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                          {name === settings.defaultAuthor ? ' (default)' : ''}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
-                {/* Hero Image Selection */}
                 <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Hero Image URL
-                  </label>
+                  <label className={labelClass}>Hero Media *</label>
                   <input
-                    type="url"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white mb-2"
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,video/*"
+                    className="hidden"
+                    onChange={handleMediaPick}
                   />
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className="text-[10px] font-bold text-neutral-400 self-center mr-1">
-                      Presets:
-                    </span>
-                    {PRESET_NEWS_IMAGES.map((preset, idx) => (
+
+                  <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap gap-2">
                       <button
-                        key={idx}
                         type="button"
-                        onClick={() => setImageUrl(preset.url)}
-                        className="px-2 py-1 text-[10px] rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-red-500 hover:text-white text-neutral-700 dark:text-neutral-300 transition-colors"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition-colors"
                       >
-                        {preset.label}
+                        <ImagePlus className="w-4 h-4" />
+                        Pick Image
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
+                      >
+                        <Video className="w-4 h-4" />
+                        Pick Video
+                      </button>
+                      {hasMedia && (
+                        <button
+                          type="button"
+                          onClick={clearMedia}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-neutral-500">
+                      Choose an image or video. Max 8MB.
+                    </p>
+
+                    {mediaFileName && (
+                      <p className="text-xs font-semibold text-neutral-700 truncate">
+                        {videoUrl ? 'Video' : 'Image'}: {mediaFileName}
+                      </p>
+                    )}
+
+                    {mediaError && (
+                      <p className="text-xs font-medium text-red-600">{mediaError}</p>
+                    )}
+
+                    {hasMedia && (
+                      <div className="rounded-xl overflow-hidden border border-neutral-200 aspect-video bg-neutral-100">
+                        <ArticleMedia
+                          imageUrl={imageUrl}
+                          videoUrl={videoUrl}
+                          alt="Hero media preview"
+                          className="w-full h-full"
+                          controls={Boolean(videoUrl)}
+                          muted
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Tags (comma separated)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="GoogleModels, GeminiAI, SiliconSavannah"
-                    value={tags}
-                    onChange={(e) => setTags(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl text-neutral-900 dark:text-white"
-                  />
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className={labelClass + ' mb-0'}>Tags</label>
+                    <button
+                      type="button"
+                      onClick={handleRegenerateTags}
+                      className="text-[11px] font-bold text-red-600 hover:text-red-700"
+                    >
+                      Regenerate from summary
+                    </button>
+                  </div>
+                  <div className="rounded-xl border border-neutral-300 bg-white p-3 space-y-3">
+                    <div className="flex flex-wrap gap-2 min-h-[32px]">
+                      {tags.length === 0 ? (
+                        <p className="text-[11px] text-neutral-400">
+                          Tags will appear from the subtitle summary.
+                        </p>
+                      ) : (
+                        tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-semibold text-neutral-800"
+                          >
+                            #{tag}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTag(tag)}
+                              className="text-neutral-400 hover:text-red-600"
+                              title="Remove tag"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newTag}
+                        onChange={(e) => setNewTag(e.target.value)}
+                        placeholder="Add a tag..."
+                        className={fieldClass}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddTag();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddTag}
+                        className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold shrink-0"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Right Form Inputs */}
-              <div className="space-y-4 flex flex-col justify-between">
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                    Full Article Content (Markdown Supported) *
-                  </label>
-                  <textarea
-                    rows={12}
-                    required
-                    placeholder="Write your news article here... Use ### for headings and > for quotes."
-                    value={content}
-                    onChange={(e) => setContent(e.target.value)}
-                    className="w-full p-3.5 text-xs font-sans bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-neutral-900 dark:text-white leading-relaxed resize-none"
-                  />
-                </div>
-
-                {/* Display Toggles */}
-                <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800/60 border border-neutral-200 dark:border-neutral-700 space-y-2">
-                  <p className="text-xs font-bold text-neutral-900 dark:text-white uppercase mb-2">
-                    Feed Display Options
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700 dark:text-neutral-300">
-                      <input
-                        type="checkbox"
-                        checked={isTrending}
-                        onChange={(e) => setIsTrending(e.target.checked)}
-                        className="rounded text-red-600 focus:ring-red-500"
-                      />
-                      <span>🔥 Trending Now</span>
+              <div className="flex flex-col h-full min-h-[36rem]">
+                <div className="flex flex-col flex-1 min-h-0">
+                  <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+                    <label className={labelClass + ' mb-0'}>
+                      Full Article Content *
                     </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700 dark:text-neutral-300">
-                      <input
-                        type="checkbox"
-                        checked={isBreaking}
-                        onChange={(e) => setIsBreaking(e.target.checked)}
-                        className="rounded text-red-600 focus:ring-red-500"
-                      />
-                      <span>Top News</span>
-                    </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700 dark:text-neutral-300">
-                      <input
-                        type="checkbox"
-                        checked={isFeatured}
-                        onChange={(e) => setIsFeatured(e.target.checked)}
-                        className="rounded text-red-600 focus:ring-red-500"
-                      />
-                      <span>⭐ Hero Story</span>
-                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowContentPreview((v) => !v)}
+                      className="text-[11px] font-bold text-red-600 hover:text-red-700"
+                    >
+                      {showContentPreview ? 'Edit' : 'Preview'}
+                    </button>
                   </div>
+
+                  <div className="rounded-xl border border-neutral-300 overflow-hidden bg-white flex flex-col flex-1 min-h-[28rem]">
+                    <div className="flex flex-wrap gap-1 p-2 border-b border-neutral-200 bg-neutral-50 shrink-0">
+                      {(
+                        [
+                          { mode: 'title', label: 'Title', icon: Heading1 },
+                          { mode: 'subtitle', label: 'Subtitle', icon: Heading2 },
+                          { mode: 'heading', label: 'Heading', icon: Heading3 },
+                          { mode: 'bold', label: 'Bold', icon: Bold },
+                          { mode: 'roman', label: 'Roman', icon: Italic },
+                          { mode: 'caps', label: 'Caps', icon: CaseUpper },
+                          { mode: 'quote', label: 'Quote', icon: Quote },
+                          { mode: 'list', label: 'List', icon: List },
+                        ] as const
+                      ).map(({ mode, label, icon: Icon }) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => applyContentFormat(mode)}
+                          title={label}
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-neutral-700 bg-white border border-neutral-200 hover:border-red-500 hover:text-red-600 transition-colors"
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">{label}</span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {showContentPreview ? (
+                      <div className="relative flex-1 min-h-0 overflow-y-auto p-4 bg-white">
+                        {content.trim() ? (
+                          <ArticleContent content={content} />
+                        ) : (
+                          <p className="text-sm text-neutral-400">Nothing to preview yet.</p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="relative flex-1 min-h-0">
+                        <textarea
+                          ref={contentRef}
+                          required
+                          placeholder={`Write your article here.\n\nSelect text and use the toolbar for Title, Subtitle, Heading, Bold, Roman, Caps, Quote, or List.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
+                          value={content}
+                          onChange={(e) => updateContent(e.target.value)}
+                          onKeyDown={handleContentKeyDown}
+                          onCopy={(e) => e.stopPropagation()}
+                          onCut={(e) => e.stopPropagation()}
+                          onPaste={(e) => e.stopPropagation()}
+                          className="absolute inset-0 w-full h-full px-3.5 py-2.5 text-sm bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none leading-relaxed resize-none border-0"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-neutral-500 shrink-0">
+                    Tip: select text first, then apply Title / Subtitle / Caps / Roman for polished formatting.
+                  </p>
                 </div>
 
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex items-center gap-3 pt-3 shrink-0">
                   <button
                     type="submit"
-                    className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm shadow-xl shadow-red-600/30 transition-all flex items-center justify-center gap-2"
+                    className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm shadow-lg shadow-red-600/25 transition-all flex items-center justify-center gap-2"
                   >
                     <PlusCircle className="w-5 h-5" />
-                    <span>{editingArticleId ? 'Update & Publish' : 'Publish News to Live Feed'}</span>
+                    <span>
+                      {editingArticleId ? 'Update & Publish' : 'Publish News to Live Feed'}
+                    </span>
                   </button>
 
                   {editingArticleId && (
                     <button
                       type="button"
                       onClick={resetForm}
-                      className="px-4 py-3 rounded-2xl bg-neutral-200 dark:bg-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold text-xs"
+                      className="px-4 py-3 rounded-2xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-xs"
                     >
                       Cancel Edit
                     </button>
@@ -523,46 +991,179 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               </div>
             </div>
           </form>
+        ) : activeTab === 'settings' ? (
+          <div className="space-y-6">
+            <div>
+              <h3 className="font-extrabold text-base text-neutral-900">Admin Settings</h3>
+              <p className="text-xs text-neutral-500 mt-1">
+                Manage default authors and news categories used across the site.
+              </p>
+              {settingsMessage && (
+                <p className="mt-2 text-xs font-semibold text-emerald-700">{settingsMessage}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <section className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-red-600" />
+                  <h4 className="font-bold text-sm text-neutral-900">Authors</h4>
+                </div>
+                <p className="text-[11px] text-neutral-500">
+                  Authors appear in the article form dropdown. Set one as the default.
+                </p>
+
+                <div className="space-y-2">
+                  {settings.authors.map((name) => (
+                    <div
+                      key={name}
+                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-neutral-900 truncate">{name}</p>
+                        {name === settings.defaultAuthor && (
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-amber-600">
+                            Default author
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {name !== settings.defaultAuthor && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetDefaultAuthor(name)}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500"
+                          >
+                            Set default
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => requestRemoveAuthor(name)}
+                          className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
+                          title="Remove author"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newAuthor}
+                    onChange={(e) => setNewAuthor(e.target.value)}
+                    placeholder="Add author name..."
+                    className={fieldClass}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAuthor();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddAuthor}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4">
+                <div className="flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-red-600" />
+                  <h4 className="font-bold text-sm text-neutral-900">Categories</h4>
+                </div>
+                <p className="text-[11px] text-neutral-500">
+                  Categories appear in the publish form and site navigation.
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  {settings.categories.map((cat) => (
+                    <div
+                      key={cat}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-800"
+                    >
+                      <span>{cat}</span>
+                      <button
+                        type="button"
+                        onClick={() => requestRemoveCategory(cat)}
+                        className="text-neutral-400 hover:text-red-600"
+                        title="Remove category"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    placeholder="Add category (e.g. Climate, Education)..."
+                    className={fieldClass}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCategory();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0"
+                  >
+                    Add
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
         ) : (
-          /* Manage Articles Tab */
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-neutral-800">
-              <h3 className="font-extrabold text-base text-neutral-900 dark:text-white">
+            <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
+              <h3 className="font-extrabold text-base text-neutral-900">
                 Live Published Articles ({articles.length})
               </h3>
               <p className="text-xs text-neutral-500">
-                Click any slug or edit button to manage
+                View, copy link, edit, or delete stories
               </p>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-neutral-800 dark:text-neutral-200">
-                <thead className="bg-neutral-100 dark:bg-neutral-800 uppercase text-[10px] text-neutral-500 dark:text-neutral-400 font-bold">
+            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+              <table className="w-full text-left text-xs text-neutral-800">
+                <thead className="bg-neutral-100 uppercase text-[10px] text-neutral-600 font-bold">
                   <tr>
                     <th className="p-3">Article Title</th>
                     <th className="p-3">Category</th>
-                    <th className="p-3">Auto Generated Link</th>
+                    <th className="p-3">Link</th>
                     <th className="p-3">Status</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+                <tbody className="divide-y divide-neutral-200">
                   {articles.map((art) => (
-                    <tr
-                      key={art.id}
-                      className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors"
-                    >
-                      <td className="p-3 font-bold max-w-xs truncate text-neutral-900 dark:text-white">
+                    <tr key={art.id} className="hover:bg-neutral-50 transition-colors">
+                      <td className="p-3 font-bold max-w-xs truncate text-neutral-900">
                         {art.title}
                       </td>
-                      <td className="p-3 font-medium text-red-600 dark:text-red-400">
-                        {art.category}
-                      </td>
-                      <td className="p-3 font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                        {art.slug}
-                      </td>
+                      <td className="p-3 font-medium text-red-600">{art.category}</td>
+                      <td className="p-3 font-mono text-emerald-700 font-bold">{art.slug}</td>
                       <td className="p-3">
-                        <div className="flex gap-1">
+                        <div className="flex gap-1 flex-wrap">
+                          {art.videoUrl && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-600 text-white">
+                              Video
+                            </span>
+                          )}
                           {art.isTrending && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500 text-neutral-950">
                               Trending
@@ -573,13 +1174,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                               Top
                             </span>
                           )}
+                          {art.isFeatured && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-neutral-900 text-white">
+                              Hero
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="p-3 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => onViewArticle(art)}
-                            className="p-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300"
+                            className="p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
                             title="View Article"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -587,7 +1193,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                           <button
                             onClick={() => handleCopyLink(art.slug, art.id)}
-                            className="p-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300"
+                            className="p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
                             title="Copy link"
                           >
                             {copiedId === art.id ? (
@@ -599,7 +1205,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                           <button
                             onClick={() => handleEditClick(art)}
-                            className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 hover:bg-blue-100"
+                            className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100"
                             title="Edit Article"
                           >
                             <Edit className="w-3.5 h-3.5" />
@@ -607,7 +1213,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                           <button
                             onClick={() => onDeleteArticle(art.id)}
-                            className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 hover:bg-red-100"
+                            className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
                             title="Delete Article"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -623,75 +1229,42 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         )}
       </div>
 
-      {/* Gemini AI Modal */}
-      {showAiModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-neutral-800">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-amber-500 animate-pulse" />
-                <h3 className="font-extrabold text-base text-neutral-900 dark:text-white">
-                  Gemini AI Journalist Draft Generator
-                </h3>
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-red-50 text-red-600 shrink-0">
+                <Trash2 className="w-5 h-5" />
               </div>
-              <button
-                onClick={() => setShowAiModal(false)}
-                className="text-neutral-400 hover:text-white text-sm"
-              >
-                ✕
-              </button>
+              <div>
+                <h3 className="font-extrabold text-base text-neutral-900">
+                  Confirm deletion
+                </h3>
+                <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
+                  Are you sure you want to delete the{' '}
+                  {confirmDelete.type === 'author' ? 'author' : 'category'}{' '}
+                  <span className="font-bold text-neutral-900">
+                    “{confirmDelete.name}”
+                  </span>
+                  ? This cannot be undone.
+                </p>
+              </div>
             </div>
 
-            <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-              Enter any news topic or key event prompt. Gemini will generate a headline, sub-headline, rich article content, key takeaways, hashtags, and the auto link slug!
-            </p>
-
-            <div>
-              <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-300 mb-1">
-                News Topic or Story Prompt *
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Google models release, Silicon Savannah AI startup, National Youth Summit..."
-                value={aiTopic}
-                onChange={(e) => setAiTopic(e.target.value)}
-                className="w-full p-3 text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-neutral-900 dark:text-white"
-              />
-            </div>
-
-            {aiError && (
-              <p className="text-xs text-red-500 flex items-center gap-1 font-medium">
-                <AlertCircle className="w-4 h-4" />
-                {aiError}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
+                onClick={() => setConfirmDelete(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
               >
                 Cancel
               </button>
-
               <button
                 type="button"
-                onClick={handleGenerateWithAi}
-                disabled={isGeneratingAi || !aiTopic.trim()}
-                className="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-neutral-950 shadow-md transition-all flex items-center gap-2 disabled:opacity-50"
+                onClick={confirmPendingDelete}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
               >
-                {isGeneratingAi ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Writing Article...</span>
-                  </>
-                ) : (
-                  <>
-                    <Wand2 className="w-4 h-4" />
-                    <span>Generate Full Draft</span>
-                  </>
-                )}
+                Delete
               </button>
             </div>
           </div>

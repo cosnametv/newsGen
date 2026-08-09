@@ -14,23 +14,21 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   const latestArticles = articles.slice(0, 5);
 
   return (
-    <div className="bg-white rounded-2xl border border-neutral-200 p-5 shadow-xs">
-      {/* Header with solid orange underline */}
-      <div className="mb-4">
+    <div>
+      <div className="mb-3">
         <h2 className="font-extrabold text-lg tracking-tight text-neutral-900 uppercase inline-block pb-1 border-b-2 border-amber-500">
-          LATEST STORIES
+          Latest Stories
         </h2>
       </div>
 
-      {/* Dotted list of articles */}
-      <div className="space-y-3">
+      <div className="space-y-0">
         {latestArticles.map((article, idx) => (
           <div
             key={article.id}
             onClick={() => onSelectArticle(article)}
-            className={`group cursor-pointer pb-3 ${
+            className={`group cursor-pointer py-3 ${
               idx !== latestArticles.length - 1
-                ? 'border-b border-dotted border-neutral-200'
+                ? 'border-b border-dotted border-neutral-300'
                 : ''
             }`}
           >

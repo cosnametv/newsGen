@@ -1,9 +1,9 @@
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
 import { INITIAL_ARTICLES } from './src/data/initialNews.js';
-import { generateSlug, generateRandomCode } from './src/utils/slug.js';
+import { generateSlug } from './src/utils/slug.js';
+import { generateTagsFromSubtitle, computeFeedFlags } from './src/utils/articleMeta.js';
 import { Article } from './src/types.js';
 
 // In-memory store initialized with seed articles
@@ -12,23 +12,7 @@ let articles: Article[] = [...INITIAL_ARTICLES];
 const app = express();
 const PORT = 3000;
 
-app.use(express.json({ limit: '10mb' }));
-
-// Lazy Gemini AI Client Initialization
-const getGeminiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey: apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-};
+app.use(express.json({ limit: '15mb' }));
 
 // --- API ROUTES ---
 
@@ -104,43 +88,49 @@ app.get('/api/news/:id', (req, res) => {
 // 4. Create new article (Admin)
 app.post('/api/news', (req, res) => {
   const data = req.body;
-  
+
   if (!data.title || !data.content) {
     return res.status(400).json({ error: 'Title and content are required' });
   }
 
-  // Generate slug automatically if customSlug or slug is not provided
-  let slug = data.customSlug || data.slug;
-  if (!slug) {
-    slug = generateSlug(data.title);
-  } else if (!slug.startsWith('/')) {
-    slug = '/' + slug;
-  }
-
-  // Ensure slug uniqueness
-  let finalSlug = slug;
+  // Always auto-generate slug from title
+  let finalSlug = generateSlug(data.title);
   let attempts = 0;
   while (articles.some((a) => a.slug.toLowerCase() === finalSlug.toLowerCase()) && attempts < 10) {
     finalSlug = generateSlug(data.title);
     attempts++;
   }
 
+  const subtitle = data.subtitle || '';
+  const category = data.category || 'Tech & AI';
+  const tags = Array.isArray(data.tags)
+    ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
+    : generateTagsFromSubtitle(subtitle, category);
+  const flags = computeFeedFlags(data.title, subtitle, articles);
+
+  // Only one featured hero at a time
+  if (flags.isFeatured) {
+    articles = articles.map((a) => ({ ...a, isFeatured: false }));
+  }
+
   const newArticle: Article = {
     id: 'art-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
     title: data.title,
-    subtitle: data.subtitle || '',
+    subtitle,
     slug: finalSlug,
-    category: data.category || 'Tech & AI',
+    category,
     author: {
       name: data.authorName || 'GenZ TV Editorial',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
       role: 'Staff Writer',
     },
     publishedAt: 'Just Now',
-    readTime: `${Math.max(2, Math.ceil(data.content.split(' ').length / 180))} min read`,
+    readTime: `${Math.max(2, Math.ceil(String(data.content).split(' ').length / 180))} min read`,
     imageUrl:
       data.imageUrl ||
-      'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200',
+      (data.videoUrl
+        ? ''
+        : 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'),
     imageCaption: data.imageCaption || '',
     content: data.content,
     summaryBullets: Array.isArray(data.summaryBullets) && data.summaryBullets.length > 0
@@ -151,12 +141,10 @@ app.post('/api/news', (req, res) => {
         ],
     views: 1,
     likes: 0,
-    isTrending: Boolean(data.isTrending),
-    isBreaking: Boolean(data.isBreaking),
-    isFeatured: Boolean(data.isFeatured),
-    tags: Array.isArray(data.tags)
-      ? data.tags
-      : (data.tags || '').split(',').map((t: string) => t.trim().replace(/^#/, '')).filter(Boolean),
+    isTrending: flags.isTrending,
+    isBreaking: flags.isBreaking,
+    isFeatured: flags.isFeatured,
+    tags,
     videoUrl: data.videoUrl || undefined,
     comments: [],
   };
@@ -175,27 +163,57 @@ app.put('/api/news/:id', (req, res) => {
   const current = articles[index];
   const data = req.body;
 
-  let newSlug = data.customSlug || data.slug || current.slug;
-  if (!newSlug.startsWith('/')) {
-    newSlug = '/' + newSlug;
+  const title = data.title || current.title;
+  const subtitle = data.subtitle ?? current.subtitle;
+  const category = data.category || current.category;
+
+  // Keep existing slug on update; regenerate only if title changed and no slug lock needed
+  let newSlug = current.slug;
+  if (data.title && data.title !== current.title) {
+    newSlug = generateSlug(data.title);
+    let attempts = 0;
+    while (
+      articles.some((a) => a.id !== current.id && a.slug.toLowerCase() === newSlug.toLowerCase()) &&
+      attempts < 10
+    ) {
+      newSlug = generateSlug(data.title);
+      attempts++;
+    }
+  }
+
+  const tags = Array.isArray(data.tags)
+    ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
+    : generateTagsFromSubtitle(subtitle, category);
+  const others = articles.filter((a) => a.id !== current.id);
+  const flags = computeFeedFlags(title, subtitle, others, {
+    isUpdate: true,
+    currentlyFeatured: current.isFeatured,
+  });
+
+  if (flags.isFeatured) {
+    articles = articles.map((a) =>
+      a.id === current.id ? a : { ...a, isFeatured: false }
+    );
   }
 
   articles[index] = {
     ...current,
-    title: data.title || current.title,
-    subtitle: data.subtitle ?? current.subtitle,
+    title,
+    subtitle,
     slug: newSlug,
-    category: data.category || current.category,
+    category,
     content: data.content || current.content,
-    imageUrl: data.imageUrl || current.imageUrl,
+    imageUrl: data.imageUrl !== undefined ? data.imageUrl : current.imageUrl,
     imageCaption: data.imageCaption ?? current.imageCaption,
-    isTrending: data.isTrending !== undefined ? Boolean(data.isTrending) : current.isTrending,
-    isBreaking: data.isBreaking !== undefined ? Boolean(data.isBreaking) : current.isBreaking,
-    isFeatured: data.isFeatured !== undefined ? Boolean(data.isFeatured) : current.isFeatured,
-    tags: Array.isArray(data.tags)
-      ? data.tags
-      : (data.tags || '').split(',').map((t: string) => t.trim().replace(/^#/, '')).filter(Boolean),
-    videoUrl: data.videoUrl ?? current.videoUrl,
+    isTrending: flags.isTrending,
+    isBreaking: flags.isBreaking,
+    isFeatured: flags.isFeatured,
+    tags,
+    videoUrl: data.videoUrl !== undefined ? (data.videoUrl || undefined) : current.videoUrl,
+    author: {
+      ...current.author,
+      name: data.authorName || current.author.name,
+    },
   };
 
   res.json(articles[index]);
@@ -245,96 +263,42 @@ app.post('/api/news/:id/comment', (req, res) => {
   res.status(201).json(newComment);
 });
 
-// 9. Gemini AI Journalist Assistant route
-app.post('/api/gemini/generate-article', async (req, res) => {
-  try {
-    const { topic, category = 'Tech & AI', tone = 'GenZ Bold' } = req.body;
-    if (!topic || !topic.trim()) {
-      return res.status(400).json({ error: 'Topic is required for AI news generation' });
-    }
+// SEO: robots.txt (admin excluded from indexing)
+app.get('/robots.txt', (req, res) => {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  res.type('text/plain').send(`User-agent: *
+Allow: /
+Disallow: /genz/admin
 
-    const ai = getGeminiClient();
+Sitemap: ${origin}/sitemap.xml
+`);
+});
 
-    if (!ai) {
-      // Fallback response if GEMINI_API_KEY is not set
-      const generatedSlug = generateSlug(topic);
-      return res.json({
-        title: topic,
-        subtitle: `Latest updates on ${topic} from GenZ TV News.`,
-        category,
-        content: `### ${topic}\n\nKey breaking developments are emerging regarding ${topic}. Young analysts and industry leaders in East Africa have highlighted the significance of these events for digital infrastructure and youth opportunity.\n\n> "Innovation and digital transparency are driving the next wave of civic and economic growth." — GenZ Editorial\n\nStay tuned as GenZ TV News brings you live updates, expert opinions, and community discussions.`,
-        summaryBullets: [
-          `Key developments in ${topic} shaping regional conversations.`,
-          `Youth perspectives and technological implications analyzed.`,
-          `Live commentary and community feedback active on GenZ TV.`
-        ],
-        tags: ['GenZNews', category.replace(/[^a-zA-Z]/g, ''), 'KenyaTech'],
-        generatedSlug,
-        suggestedImageUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'
-      });
-    }
+// SEO: dynamic sitemap for published articles
+app.get('/sitemap.xml', (req, res) => {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const urls = [
+    { loc: `${origin}/`, priority: '1.0' },
+    ...articles.map((a) => ({
+      loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
+      priority: '0.8',
+    })),
+  ];
 
-    const prompt = `You are a senior digital journalist at GenZ TV News (a vibrant, youth-centric Kenyan news house like Citizen Digital and NTV Kenya).
-Write a compelling, professional news article on the topic: "${topic}".
-Category: ${category}.
-Tone: ${tone}.
+  const body = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls
+  .map(
+    (u) => `  <url>
+    <loc>${u.loc}</loc>
+    <changefreq>hourly</changefreq>
+    <priority>${u.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+</urlset>`;
 
-Return a JSON object matching this schema:
-{
-  "title": "A punchy, engaging headline (under 12 words)",
-  "subtitle": "A clear, informative sub-headline summarizing the key angle",
-  "content": "Rich markdown article content with subheadings (###), bullet points, and a prominent pull quote (> )",
-  "summaryBullets": ["3 bullet point key takeaways"],
-  "tags": ["3-5 trending hashtag words without #"],
-  "suggestedImagePrompt": "Description of hero image"
-}`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.6-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            subtitle: { type: Type.STRING },
-            content: { type: Type.STRING },
-            summaryBullets: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            tags: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            suggestedImagePrompt: { type: Type.STRING },
-          },
-          required: ['title', 'subtitle', 'content', 'summaryBullets', 'tags'],
-        },
-      },
-    });
-
-    const jsonText = response.text || '{}';
-    const parsed = JSON.parse(jsonText);
-
-    // Auto generate the required slug format: /Title-Words-CODE
-    const generatedSlug = generateSlug(parsed.title || topic);
-
-    res.json({
-      title: parsed.title || topic,
-      subtitle: parsed.subtitle || '',
-      category,
-      content: parsed.content || '',
-      summaryBullets: parsed.summaryBullets || [],
-      tags: parsed.tags || [],
-      generatedSlug,
-      suggestedImageUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&q=80&w=1200',
-    });
-  } catch (error: any) {
-    console.error('Error generating AI article:', error);
-    res.status(500).json({ error: error?.message || 'Failed to generate AI article' });
-  }
+  res.type('application/xml').send(body);
 });
 
 // --- VITE MIDDLEWARE & SERVER LISTEN ---

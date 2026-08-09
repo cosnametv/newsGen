@@ -32,7 +32,7 @@ Key highlights from the release:
 
 With Silicon Savannah witnessing a massive surge in AI startup funding, local developers in Nairobi are leveraging Gemini API routes to construct localized healthcare diagnostic bots, agricultural climate advisors, and GenZ interactive digital journalism platforms.
 
-> "The speed of model iteration allows young developers to turn natural language prompts into production-ready web apps in minutes rather than months." — Kevine Omondi, GenZ TV Tech Editor.
+> "The speed of model iteration allows young developers to turn natural language prompts into production-ready web apps in minutes rather than months." Kevine Omondi, GenZ TV Tech Editor.
 
 Whether you are crafting real-time video summarizers or full-stack web applications, Google models provide the foundation for scalable, secure, and user-centered intelligence.`,
     summaryBullets: [

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Article } from '../types';
 import { formatPublishedDate } from '../utils/date';
+import { ArticleMedia } from './ArticleMedia';
 
 interface ArticleCardProps {
   article: Article;
@@ -20,14 +21,17 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         className="group flex flex-col sm:flex-row gap-4 p-2 cursor-pointer transition-all"
       >
         <div className="sm:w-60 h-40 rounded-2xl overflow-hidden relative shrink-0 bg-neutral-100 border border-neutral-200 shadow-xs">
-          <img
-            src={article.imageUrl}
+          <ArticleMedia
+            imageUrl={article.imageUrl}
+            videoUrl={article.videoUrl}
             alt={article.title}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full"
+            imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            videoClassName="w-full h-full object-cover"
+            muted
           />
           {article.isBreaking && (
-            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0">
+            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
               TOP NEWS
             </span>
           )}
@@ -61,22 +65,23 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       onClick={() => onSelectArticle(article)}
       className="group flex flex-col cursor-pointer transition-all"
     >
-      {/* Top Rounded Image Thumbnail */}
       <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden relative bg-neutral-100 border border-neutral-200 shadow-xs">
-        <img
-          src={article.imageUrl}
+        <ArticleMedia
+          imageUrl={article.imageUrl}
+          videoUrl={article.videoUrl}
           alt={article.title}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          className="w-full h-full"
+          imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          videoClassName="w-full h-full object-cover"
+          muted
         />
         {article.isBreaking && (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0">
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
             TOP NEWS
           </span>
         )}
       </div>
 
-      {/* Article Content below image */}
       <div className="mt-3 flex flex-col flex-1">
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
           {article.category}

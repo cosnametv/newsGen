@@ -1,10 +1,4 @@
-export type CategoryType =
-  | 'All'
-  | 'Politics'
-  | 'Tech & AI'
-  | 'Business'
-  | 'Entertainment'
-  | 'Sports';
+export type CategoryType = string;
 
 export interface Comment {
   id: string;

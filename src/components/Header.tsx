@@ -25,6 +25,7 @@ import { GenZTVLogo } from './GenZTVLogo';
 
 interface HeaderProps {
   activeCategory: CategoryType;
+  categories: string[];
   onSelectCategory: (cat: CategoryType) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -34,17 +35,9 @@ interface HeaderProps {
   onToggleDarkMode?: () => void;
 }
 
-const CATEGORIES: CategoryType[] = [
-  'All',
-  'Politics',
-  'Tech & AI',
-  'Business',
-  'Entertainment',
-  'Sports',
-];
-
 export const Header: React.FC<HeaderProps> = ({
   activeCategory,
+  categories,
   onSelectCategory,
   searchQuery,
   onSearchChange,
@@ -60,12 +53,13 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-50 w-full shadow-lg transition-colors">
       {/* Main Navbar Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-amber-900/90 text-white border-b border-slate-800/90 shadow-xl">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           {/* Logo Badge */}
           <div className="flex items-center gap-3">
             <button
               onClick={onGoHome}
               className="group flex items-center gap-2.5 text-left focus:outline-none"
+              aria-label="GenZ TV News home"
             >
               <GenZTVLogo size="md" showBackgroundBox={true} />
             </button>
@@ -87,13 +81,12 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </button>
 
-            {['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'].map(
-              (cat) => {
+            {categories.map((cat) => {
                 const isActive = activeCategory === cat;
                 return (
                   <button
                     key={cat}
-                    onClick={() => onSelectCategory(cat as CategoryType)}
+                    onClick={() => onSelectCategory(cat)}
                     className={`px-2.5 py-2 transition-all relative ${
                       isActive
                         ? 'text-amber-400 font-extrabold'
@@ -106,8 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
                     )}
                   </button>
                 );
-              }
-            )}
+              })}
           </nav>
 
           {/* Right Action Bar */}
@@ -195,7 +187,20 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Clean Vertical Navigation List */}
               <div className="flex flex-col space-y-1">
-                {CATEGORIES.map((cat) => (
+                <button
+                  onClick={() => {
+                    onSelectCategory('All');
+                    setIsMenuOpen(false);
+                  }}
+                  className={`py-2.5 px-3 text-left font-bold text-base transition-colors rounded-lg flex items-center justify-between ${
+                    activeCategory === 'All'
+                      ? 'text-red-600 bg-red-50/80 font-black'
+                      : 'text-slate-800 hover:text-red-600 hover:bg-slate-200/50'
+                  }`}
+                >
+                  <span>Home</span>
+                </button>
+                {categories.map((cat) => (
                   <button
                     key={cat}
                     onClick={() => {
@@ -208,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
                         : 'text-slate-800 hover:text-red-600 hover:bg-slate-200/50'
                     }`}
                   >
-                    <span>{cat === 'All' ? 'Home' : cat}</span>
+                    <span>{cat}</span>
                   </button>
                 ))}
               </div>

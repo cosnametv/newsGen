@@ -1,0 +1,236 @@
+import React from 'react';
+
+/** Wrap selected text in a textarea with open/close markers. */
+export function wrapTextareaSelection(
+  textarea: HTMLTextAreaElement,
+  value: string,
+  before: string,
+  after: string,
+  placeholder = 'text'
+): { next: string; selectionStart: number; selectionEnd: number } {
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const selected = value.slice(start, end) || placeholder;
+  const insertion = `${before}${selected}${after}`;
+  const next = value.slice(0, start) + insertion + value.slice(end);
+  const selectionStart = start + before.length;
+  const selectionEnd = selectionStart + selected.length;
+  return { next, selectionStart, selectionEnd };
+}
+
+/** Prefix each selected line (or current line) with a marker. */
+export function prefixTextareaLines(
+  textarea: HTMLTextAreaElement,
+  value: string,
+  prefix: string
+): { next: string; selectionStart: number; selectionEnd: number } {
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+  const lineEndIdx = value.indexOf('\n', end);
+  const lineEnd = lineEndIdx === -1 ? value.length : lineEndIdx;
+  const block = value.slice(lineStart, lineEnd);
+  const lines = block.split('\n').map((line) => {
+    const trimmed = line.replace(/^\s+/, '');
+    if (!trimmed) return line;
+    if (trimmed.startsWith(prefix)) return line;
+    return `${prefix}${trimmed}`;
+  });
+  const replaced = lines.join('\n');
+  const next = value.slice(0, lineStart) + replaced + value.slice(lineEnd);
+  return {
+    next,
+    selectionStart: lineStart,
+    selectionEnd: lineStart + replaced.length,
+  };
+}
+
+function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern =
+    /(\[caps\]([\s\S]*?)\[\/caps\])|(\[roman\]([\s\S]*?)\[\/roman\])|(\[bold\]([\s\S]*?)\[\/bold\])|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(!!([^!]+)!!)/g;
+
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let i = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    if (match[1]) {
+      nodes.push(
+        <span
+          key={`${keyPrefix}-caps-${i}`}
+          className="uppercase tracking-wider font-semibold text-neutral-900"
+        >
+          {match[2]}
+        </span>
+      );
+    } else if (match[3]) {
+      nodes.push(
+        <em
+          key={`${keyPrefix}-roman-${i}`}
+          className="italic font-serif text-[1.05em] text-neutral-800"
+        >
+          {match[4]}
+        </em>
+      );
+    } else if (match[5] || match[7]) {
+      nodes.push(
+        <strong key={`${keyPrefix}-bold-${i}`} className="font-bold text-neutral-950">
+          {match[6] || match[8]}
+        </strong>
+      );
+    } else if (match[9]) {
+      nodes.push(
+        <em key={`${keyPrefix}-em-${i}`} className="italic font-serif text-neutral-800">
+          {match[10]}
+        </em>
+      );
+    } else if (match[11]) {
+      nodes.push(
+        <span
+          key={`${keyPrefix}-bang-${i}`}
+          className="uppercase tracking-wider font-semibold text-neutral-900"
+        >
+          {match[12]}
+        </span>
+      );
+    }
+
+    lastIndex = match.index + match[0].length;
+    i += 1;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes.length > 0 ? nodes : [text];
+}
+
+function stripBlockMarker(block: string, marker: string): string {
+  return block.replace(new RegExp(`^${marker}\\s*`), '').trim();
+}
+
+/** Renders article body with title, subtitle, headings, caps, roman, bold, quotes, lists. */
+export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
+  if (!content?.trim()) return null;
+
+  const blocks = content
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  return (
+    <div className="max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
+      {blocks.map((block, idx) => {
+        const key = `block-${idx}`;
+
+        if (/^\[title\]/i.test(block) || block.startsWith('# ')) {
+          const text = block.startsWith('# ')
+            ? stripBlockMarker(block, '#')
+            : block.replace(/^\[title\]/i, '').replace(/\[\/title\]$/i, '').trim();
+          return (
+            <h1
+              key={key}
+              className="text-3xl sm:text-4xl font-black tracking-tight text-neutral-950 leading-tight"
+            >
+              {renderInline(text, key)}
+            </h1>
+          );
+        }
+
+        if (/^\[subtitle\]/i.test(block) || block.startsWith('## ')) {
+          const text = block.startsWith('## ')
+            ? stripBlockMarker(block, '##')
+            : block.replace(/^\[subtitle\]/i, '').replace(/\[\/subtitle\]$/i, '').trim();
+          return (
+            <h2
+              key={key}
+              className="text-xl sm:text-2xl font-semibold text-neutral-600 leading-snug"
+            >
+              {renderInline(text, key)}
+            </h2>
+          );
+        }
+
+        if (/^\[heading\]/i.test(block) || block.startsWith('### ')) {
+          const text = block.startsWith('### ')
+            ? stripBlockMarker(block, '###')
+            : block.replace(/^\[heading\]/i, '').replace(/\[\/heading\]$/i, '').trim();
+          return (
+            <h3
+              key={key}
+              className="text-xl font-bold text-neutral-900 pt-2 pb-1 border-b border-neutral-200"
+            >
+              {renderInline(text, key)}
+            </h3>
+          );
+        }
+
+        if (/^\[quote\]/i.test(block) || block.startsWith('> ')) {
+          const text = block.startsWith('> ')
+            ? block
+                .split('\n')
+                .map((l) => l.replace(/^>\s?/, ''))
+                .join(' ')
+                .trim()
+            : block.replace(/^\[quote\]/i, '').replace(/\[\/quote\]$/i, '').trim();
+          return (
+            <blockquote
+              key={key}
+              className="p-4 my-2 border-l-4 border-red-500 bg-red-50/50 text-neutral-900 font-medium rounded-r-xl italic"
+            >
+              {renderInline(text, key)}
+            </blockquote>
+          );
+        }
+
+        if (/^(\s*[-*]\s+)/.test(block)) {
+          const items = block
+            .split('\n')
+            .map((l) => l.replace(/^\s*[-*]\s+/, '').trim())
+            .filter(Boolean);
+          return (
+            <ul key={key} className="list-disc pl-5 space-y-1.5 text-neutral-800">
+              {items.map((item, i) => (
+                <li key={`${key}-li-${i}`}>{renderInline(item, `${key}-${i}`)}</li>
+              ))}
+            </ul>
+          );
+        }
+
+        if (/^\[caps\]/i.test(block) && /\[\/caps\]$/i.test(block)) {
+          const text = block.replace(/^\[caps\]/i, '').replace(/\[\/caps\]$/i, '').trim();
+          return (
+            <p
+              key={key}
+              className="uppercase tracking-wider font-semibold text-neutral-900 leading-relaxed"
+            >
+              {renderInline(text, key)}
+            </p>
+          );
+        }
+
+        if (/^\[roman\]/i.test(block) && /\[\/roman\]$/i.test(block)) {
+          const text = block.replace(/^\[roman\]/i, '').replace(/\[\/roman\]$/i, '').trim();
+          return (
+            <p key={key} className="italic font-serif text-lg text-neutral-800 leading-relaxed">
+              {renderInline(text, key)}
+            </p>
+          );
+        }
+
+        return (
+          <p key={key} className="leading-relaxed">
+            {renderInline(block, key)}
+          </p>
+        );
+      })}
+    </div>
+  );
+};

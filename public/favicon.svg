@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="GenZ TV News">
+  <rect width="64" height="64" rx="12" fill="#0f172a"/>
+  <rect x="12" y="18" width="40" height="28" rx="4" fill="none" stroke="#dc2626" stroke-width="4"/>
+  <text x="18" y="38" fill="#ffffff" font-family="Arial Black, Arial, sans-serif" font-size="14" font-weight="900">GZ</text>
+  <circle cx="22" cy="12" r="2.5" fill="#dc2626"/>
+  <circle cx="42" cy="10" r="2.5" fill="#dc2626"/>
+  <line x1="24" y1="18" x2="22" y2="12" stroke="#dc2626" stroke-width="2"/>
+  <line x1="40" y1="18" x2="42" y2="10" stroke="#dc2626" stroke-width="2"/>
+</svg>

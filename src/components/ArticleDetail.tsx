@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
+import { ArticleMedia } from './ArticleMedia';
+import { ArticleContent } from './ArticleContent';
 import { formatPublishedDate } from '../utils/date';
 
 interface ArticleDetailProps {
@@ -166,51 +168,27 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
           </div>
         </div>
 
-        {/* Hero Article Image */}
+        {/* Hero Article Media */}
         <div className="rounded-2xl overflow-hidden bg-neutral-100 border border-neutral-200 shadow-xs">
-          <img
-            src={article.imageUrl}
+          <ArticleMedia
+            imageUrl={article.imageUrl}
+            videoUrl={article.videoUrl}
             alt={article.title}
-            referrerPolicy="no-referrer"
-            className="w-full max-h-[460px] object-cover"
+            className="w-full"
+            imgClassName="w-full max-h-[460px] object-cover"
+            videoClassName="w-full max-h-[460px] object-cover bg-black"
+            controls={Boolean(article.videoUrl)}
+            muted
           />
           {article.imageCaption && (
             <p className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic">
-              📷 {article.imageCaption}
+              {article.imageCaption}
             </p>
           )}
         </div>
 
         {/* Main Article Body Text */}
-        <div className="prose max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
-          {article.content.split('\n\n').map((paragraph, idx) => {
-            if (paragraph.startsWith('### ')) {
-              return (
-                <h3
-                  key={idx}
-                  className="text-xl font-bold text-neutral-900 pt-4 pb-1 border-b border-neutral-200"
-                >
-                  {paragraph.replace('### ', '')}
-                </h3>
-              );
-            }
-            if (paragraph.startsWith('> ')) {
-              return (
-                <blockquote
-                  key={idx}
-                  className="p-4 my-4 border-l-4 border-red-500 bg-red-50/50 text-neutral-900 font-medium rounded-r-xl italic"
-                >
-                  {paragraph.replace('> ', '')}
-                </blockquote>
-              );
-            }
-            return (
-              <p key={idx} className="leading-relaxed">
-                {paragraph}
-              </p>
-            );
-          })}
-        </div>
+        <ArticleContent content={article.content} />
 
         {/* Article Tags */}
         {article.tags && article.tags.length > 0 && (

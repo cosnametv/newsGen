@@ -705,54 +705,54 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   return (
     <div className="w-full">
-      <div className="flex items-center justify-end gap-2 flex-wrap pb-4 mb-4 border-b border-neutral-200">
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto pb-3 mb-4 border-b border-neutral-200 -mx-1 px-1">
           <button
             onClick={() => {
               resetForm();
               setActiveTab('create');
             }}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
               activeTab === 'create' && !editingArticleId
                 ? 'bg-red-600 text-white shadow-md'
               : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
             }`}
           >
-            <PlusCircle className="w-4 h-4" />
-            Write Article
+            <PlusCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Write</span>
           </button>
 
           <button
             onClick={() => setActiveTab('manage')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
               activeTab === 'manage'
                 ? 'bg-red-600 text-white shadow-md'
               : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
             }`}
           >
-            <Layout className="w-4 h-4" />
-            Manage Feed ({articles.length})
+            <Layout className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>Feed ({articles.length})</span>
           </button>
 
           <button
           onClick={() => setActiveTab('settings')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+          className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
             activeTab === 'settings'
               ? 'bg-red-600 text-white shadow-md'
               : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
           }`}
         >
-          <Settings className="w-4 h-4" />
-          Settings
+          <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span>Settings</span>
           </button>
 
           {onLogout && (
             <button
               type="button"
               onClick={onLogout}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-white text-neutral-700 hover:bg-neutral-100 border border-neutral-200"
+              className="shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 bg-white text-neutral-700 hover:bg-neutral-100 border border-neutral-200"
             >
-              <LogOut className="w-4 h-4" />
-              Log out
+              <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>Log out</span>
             </button>
           )}
       </div>

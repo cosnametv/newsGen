@@ -1,5 +1,4 @@
 import React from 'react';
-import { Eye, Clock, ArrowRight, Share2, Sparkles, CheckCircle2 } from 'lucide-react';
 import { Article } from '../types';
 
 interface HeroStoryProps {
@@ -9,105 +8,45 @@ interface HeroStoryProps {
 
 export const HeroStory: React.FC<HeroStoryProps> = ({ article, onSelectArticle }) => {
   return (
-    <div className="relative group rounded-2xl overflow-hidden bg-neutral-900 text-white shadow-xl border border-neutral-800 hover:border-neutral-700 transition-all">
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[380px]">
-        {/* Left Column: Image with gradient overlay */}
-        <div className="lg:col-span-7 relative overflow-hidden min-h-[260px] lg:min-h-full">
+    <div
+      onClick={() => onSelectArticle(article)}
+      className="group bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm hover:shadow-md transition-all p-4 sm:p-6 cursor-pointer"
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        {/* Left Column: Image with rounded corners */}
+        <div className="lg:col-span-6 relative aspect-[16/10] sm:aspect-[16/9] lg:aspect-[4/3] rounded-xl overflow-hidden bg-neutral-900">
           <img
             src={article.imageUrl}
             alt={article.title}
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/40 to-transparent lg:bg-gradient-to-r lg:from-transparent lg:via-neutral-950/60 lg:to-neutral-950" />
-
-          {/* Badge Overlays */}
-          <div className="absolute top-4 left-4 flex flex-wrap gap-2">
-            {article.isBreaking && (
-              <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white shadow-lg animate-pulse">
-                ⚡ BREAKING NEWS
-              </span>
-            )}
-            <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-black/60 backdrop-blur-md text-amber-300 border border-amber-400/30">
-              {article.category}
+          {article.isBreaking && (
+            <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse">
+              TOP NEWS
             </span>
-          </div>
-
-          {/* Auto Generated Slug Pill on Image */}
-          <div className="absolute bottom-4 left-4 bg-black/70 backdrop-blur-md px-3 py-1 rounded-lg border border-white/20 text-xs font-mono text-emerald-400 flex items-center gap-1.5 shadow-md">
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Link: {article.slug}</span>
-          </div>
+          )}
         </div>
 
-        {/* Right Column: Title, Subtitle, Author, Action */}
-        <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between bg-neutral-900/90 backdrop-blur-sm">
+        {/* Right Column: Category, Title, Subtitle, Author */}
+        <div className="lg:col-span-6 flex flex-col justify-between h-full py-1">
           <div>
-            <div className="flex items-center gap-3 text-xs text-neutral-400 mb-3">
-              <span className="flex items-center gap-1 text-neutral-300 font-medium">
-                <Clock className="w-3.5 h-3.5 text-red-500" />
-                {article.publishedAt}
-              </span>
-              <span>•</span>
-              <span className="flex items-center gap-1 text-neutral-300">
-                <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                {article.views.toLocaleString()} views
-              </span>
+            <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 dark:text-red-500 mb-2">
+              {article.category}
             </div>
 
-            <h1
-              onClick={() => onSelectArticle(article)}
-              className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white hover:text-red-400 cursor-pointer transition-colors leading-tight mb-3"
-            >
+            <h1 className="text-2xl sm:text-3xl lg:text-3 font-extrabold text-neutral-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 leading-snug tracking-tight mb-3 transition-colors">
               {article.title}
             </h1>
 
-            <p className="text-neutral-300 text-sm line-clamp-3 leading-relaxed mb-6">
+            <p className="text-neutral-600 dark:text-neutral-300 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4">
               {article.subtitle}
             </p>
-
-            {/* Takeaways Bullets */}
-            {article.summaryBullets && article.summaryBullets.length > 0 && (
-              <div className="mb-6 bg-neutral-800/80 p-3.5 rounded-xl border border-neutral-700/60">
-                <p className="text-[11px] font-bold text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Key Highlights
-                </p>
-                <ul className="space-y-1.5 text-xs text-neutral-300">
-                  {article.summaryBullets.slice(0, 2).map((bullet, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
-                      <span className="text-red-500 font-bold">•</span>
-                      <span className="line-clamp-1">{bullet}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </div>
 
-          {/* Author & Action */}
-          <div className="pt-4 border-t border-neutral-800 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5">
-              <img
-                src={article.author.avatar}
-                alt={article.author.name}
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-cover border border-neutral-700"
-              />
-              <div>
-                <p className="text-xs font-bold text-white leading-tight">
-                  {article.author.name}
-                </p>
-                <p className="text-[10px] text-neutral-400">{article.author.role}</p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => onSelectArticle(article)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-lg shadow-red-600/30 transition-all hover:translate-x-0.5"
-            >
-              <span>Read Article</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+          <div className="pt-4 border-t border-neutral-100 dark:border-neutral-800/80 flex items-center justify-between text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">
+            <span>By {article.author.name}</span>
+            <span>{article.publishedAt}</span>
           </div>
         </div>
       </div>

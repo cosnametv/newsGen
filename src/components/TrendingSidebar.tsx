@@ -10,9 +10,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   articles,
   onSelectArticle,
 }) => {
-  const topArticles = [...articles]
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 6);
+  const latestArticles = articles.slice(0, 5);
 
   return (
     <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 shadow-sm">
@@ -25,12 +23,12 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
 
       {/* Dotted list of articles */}
       <div className="space-y-3">
-        {topArticles.map((article, idx) => (
+        {latestArticles.map((article, idx) => (
           <div
             key={article.id}
             onClick={() => onSelectArticle(article)}
             className={`group cursor-pointer pb-3 ${
-              idx !== topArticles.length - 1
+              idx !== latestArticles.length - 1
                 ? 'border-b border-dotted border-neutral-300 dark:border-neutral-700'
                 : ''
             }`}

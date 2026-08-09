@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Clock,
-  Eye,
   ThumbsUp,
   Share2,
   Copy,
@@ -181,7 +180,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             </span>
             {article.isBreaking && (
               <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white animate-pulse">
-                ⚡ BREAKING
+                TOP NEWS
               </span>
             )}
             {article.isTrending && (

@@ -486,7 +486,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         onChange={(e) => setIsBreaking(e.target.checked)}
                         className="rounded text-red-600 focus:ring-red-500"
                       />
-                      <span>⚡ Breaking News</span>
+                      <span>Top News</span>
                     </label>
 
                     <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700 dark:text-neutral-300">
@@ -542,7 +542,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <th className="p-3">Article Title</th>
                     <th className="p-3">Category</th>
                     <th className="p-3">Auto Generated Link</th>
-                    <th className="p-3">Views</th>
                     <th className="p-3">Status</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
@@ -562,7 +561,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <td className="p-3 font-mono text-emerald-600 dark:text-emerald-400 font-bold">
                         {art.slug}
                       </td>
-                      <td className="p-3 font-medium">{art.views.toLocaleString()}</td>
                       <td className="p-3">
                         <div className="flex gap-1">
                           {art.isTrending && (
@@ -572,7 +570,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           )}
                           {art.isBreaking && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-600 text-white">
-                              Breaking
+                              Top
                             </span>
                           )}
                         </div>

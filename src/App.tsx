@@ -9,7 +9,7 @@ import { Footer } from './components/Footer';
 import { Article, CategoryType } from './types';
 import { INITIAL_ARTICLES } from './data/initialNews';
 import { normalizeSlug } from './utils/slug';
-import { RefreshCw, Sparkles, Filter, Grid, List } from 'lucide-react';
+import { RefreshCw, Sparkles, Filter, Grid, List, ChevronRight } from 'lucide-react';
 
 export default function App() {
   const [articles, setArticles] = useState<Article[]>(INITIAL_ARTICLES);
@@ -289,17 +289,27 @@ export default function App() {
                     {searchQuery
                       ? `Search Results for "${searchQuery}"`
                       : activeCategory === 'All'
-                      ? 'Latest News & Articles'
+                      ? 'Stories By Category'
                       : `${activeCategory} Feed`}
                   </h2>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Showing {filteredArticles.length} published stories
+                    {activeCategory === 'All' && !searchQuery
+                      ? 'Explore top news across key subtopics'
+                      : `Showing ${filteredArticles.length} published stories`}
                   </p>
                 </div>
               </div>
 
               {/* View Layout Controls */}
               <div className="flex items-center gap-2">
+                {activeCategory !== 'All' && (
+                  <button
+                    onClick={() => setActiveCategory('All')}
+                    className="px-3 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:border-red-500 transition-colors mr-2"
+                  >
+                    ← All Categories
+                  </button>
+                )}
                 <button
                   onClick={() => setFeedLayout('grid')}
                   className={`p-2 rounded-xl border text-xs font-bold transition-all ${
@@ -344,6 +354,65 @@ export default function App() {
                 >
                   Reset Filters
                 </button>
+              </div>
+            ) : activeCategory === 'All' && !searchQuery ? (
+              /* Group by Subtopic Section */
+              <div className="space-y-10">
+                {(['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'] as const).map(
+                  (subTopic) => {
+                    const subArticles = articles
+                      .filter((art) => art.category === subTopic)
+                      .slice(0, 3);
+
+                    if (subArticles.length === 0) return null;
+
+                    return (
+                      <section key={subTopic} className="space-y-4">
+                        {/* Subtopic Header with Title and More Link */}
+                        <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200 dark:border-neutral-800">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2.5 h-5 bg-amber-500 rounded-sm" />
+                            <h3 className="text-lg font-extrabold tracking-tight text-neutral-900 dark:text-white uppercase">
+                              {subTopic}
+                            </h3>
+                          </div>
+
+                          <button
+                            onClick={() => setActiveCategory(subTopic)}
+                            className="flex items-center gap-1 text-xs font-extrabold text-red-600 hover:text-red-700 dark:text-red-500 dark:hover:text-red-400 uppercase tracking-wider group transition-colors"
+                          >
+                            <span>More</span>
+                            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                          </button>
+                        </div>
+
+                        {/* 3 Article Cards */}
+                        {feedLayout === 'grid' ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {subArticles.map((article) => (
+                              <ArticleCard
+                                key={article.id}
+                                article={article}
+                                onSelectArticle={handleSelectArticle}
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            {subArticles.map((article) => (
+                              <ArticleCard
+                                key={article.id}
+                                article={article}
+                                onSelectArticle={handleSelectArticle}
+                                layout="horizontal"
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  }
+                )}
               </div>
             ) : feedLayout === 'grid' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

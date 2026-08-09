@@ -1,0 +1,83 @@
+const TOKEN_KEY = 'genztv_admin_token';
+
+export function getAdminToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token: string) {
+  sessionStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearAdminToken() {
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
+export function adminAuthHeaders(): HeadersInit {
+  const token = getAdminToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function loginAdmin(
+  username: string,
+  password: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data.error || 'Invalid username or password.',
+      };
+    }
+    if (!data.token) {
+      return { ok: false, error: 'Login failed. No session returned.' };
+    }
+    setAdminToken(data.token);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not reach the server. Try again.' };
+  }
+}
+
+export async function logoutAdmin() {
+  const token = getAdminToken();
+  try {
+    if (token) {
+      await fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }
+  } catch {
+    // Ignore network errors on logout
+  } finally {
+    clearAdminToken();
+  }
+}
+
+export async function validateAdminSession(): Promise<boolean> {
+  const token = getAdminToken();
+  if (!token) return false;
+  try {
+    const res = await fetch('/api/admin/session', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!data.authenticated) {
+      clearAdminToken();
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}

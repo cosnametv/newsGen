@@ -4,26 +4,64 @@ const STOP_WORDS = new Set([
   'these', 'those', 'it', 'its', 'into', 'over', 'under', 'after', 'before', 'about',
   'across', 'via', 'will', 'can', 'has', 'have', 'had', 'their', 'our', 'your', 'new',
   'more', 'than', 'how', 'what', 'when', 'where', 'who', 'why', 'amid', 'amidst',
+  'they', 'them', 'then', 'there', 'here', 'also', 'just', 'only', 'such', 'some',
+  'any', 'all', 'each', 'every', 'both', 'few', 'most', 'other', 'into', 'out',
+  'up', 'down', 'off', 'again', 'further', 'once', 'very', 'too', 'so', 'not',
+  'no', 'nor', 'don', 'does', 'did', 'doing', 'been', 'beenn', 'would', 'could',
+  'should', 'may', 'might', 'must', 'shall', 'being', 'been', 'while',
+  'during', 'through', 'between', 'against', 'above', 'below', 'title', 'subtitle',
+  'heading', 'bold', 'roman', 'caps', 'quote', 'text',
 ]);
 
-/** Derive tags from subtitle/summary text. */
-export function generateTagsFromSubtitle(subtitle: string, category?: string): string[] {
-  const words = (subtitle || '')
+function tokenize(text: string): string[] {
+  return (text || '')
+    .replace(/\[\/?(?:title|subtitle|heading|bold|roman|caps|quote)\]/gi, ' ')
     .replace(/[^\w\s-]/g, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
     .filter((w) => w.length > 2 && !STOP_WORDS.has(w.toLowerCase()));
+}
+
+function toTag(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/**
+ * Derive tags from the full pasted/written text (title, subtitle, body).
+ * Prefers frequent meaningful words across the entire document, not only the first line.
+ */
+export function generateTagsFromText(
+  text: string,
+  category?: string,
+  maxTags = 6
+): string[] {
+  const words = tokenize(text);
+  const counts = new Map<string, { tag: string; count: number; firstIndex: number }>();
+
+  words.forEach((word, index) => {
+    const key = word.toLowerCase();
+    const existing = counts.get(key);
+    if (existing) {
+      existing.count += 1;
+      return;
+    }
+    counts.set(key, { tag: toTag(word), count: 1, firstIndex: index });
+  });
+
+  const ranked = [...counts.values()].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.firstIndex - b.firstIndex;
+  });
 
   const tags: string[] = [];
   const seen = new Set<string>();
 
-  for (const word of words) {
-    const tag = word.charAt(0).toUpperCase() + word.slice(1);
-    const key = tag.toLowerCase();
+  for (const item of ranked) {
+    const key = item.tag.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    tags.push(tag);
-    if (tags.length >= 5) break;
+    tags.push(item.tag);
+    if (tags.length >= maxTags - (category && category !== 'All' ? 1 : 0)) break;
   }
 
   if (category && category !== 'All') {
@@ -37,7 +75,12 @@ export function generateTagsFromSubtitle(subtitle: string, category?: string): s
     tags.push('GenZNews');
   }
 
-  return tags.slice(0, 6);
+  return tags.slice(0, maxTags);
+}
+
+/** @deprecated Prefer generateTagsFromText — kept for callers that only have a summary. */
+export function generateTagsFromSubtitle(subtitle: string, category?: string): string[] {
+  return generateTagsFromText(subtitle, category);
 }
 
 const BREAKING_PATTERN =

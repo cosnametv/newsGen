@@ -1,10 +1,15 @@
 import express from 'express';
 import path from 'path';
+import crypto from 'crypto';
+import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { INITIAL_ARTICLES } from './src/data/initialNews.js';
 import { generateSlug } from './src/utils/slug.js';
-import { generateTagsFromSubtitle, computeFeedFlags } from './src/utils/articleMeta.js';
+import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
+import { buildAuthorFromName } from './src/utils/author.js';
 import { Article } from './src/types.js';
+
+dotenv.config();
 
 // In-memory store initialized with seed articles
 let articles: Article[] = [...INITIAL_ARTICLES];
@@ -12,7 +17,54 @@ let articles: Article[] = [...INITIAL_ARTICLES];
 const app = express();
 const PORT = 3000;
 
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'genzadmin';
+const adminSessions = new Set<string>();
+
 app.use(express.json({ limit: '15mb' }));
+
+function getBearerToken(req: express.Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  return header.slice(7).trim() || null;
+}
+
+function requireAdmin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  const token = getBearerToken(req);
+  if (!token || !adminSessions.has(token)) {
+    return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
+  }
+  next();
+}
+
+// Admin auth
+app.post('/api/admin/login', (req, res) => {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+
+  if (username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD) {
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  adminSessions.add(token);
+  res.json({ ok: true, token });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  const token = getBearerToken(req);
+  if (token) adminSessions.delete(token);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/session', (req, res) => {
+  const token = getBearerToken(req);
+  res.json({ authenticated: Boolean(token && adminSessions.has(token)) });
+});
 
 // --- API ROUTES ---
 
@@ -86,7 +138,7 @@ app.get('/api/news/:id', (req, res) => {
 });
 
 // 4. Create new article (Admin)
-app.post('/api/news', (req, res) => {
+app.post('/api/news', requireAdmin, (req, res) => {
   const data = req.body;
 
   if (!data.title || !data.content) {
@@ -105,8 +157,17 @@ app.post('/api/news', (req, res) => {
   const category = data.category || 'Tech & AI';
   const tags = Array.isArray(data.tags)
     ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
-    : generateTagsFromSubtitle(subtitle, category);
+    : generateTagsFromText(
+        [data.title, subtitle, data.content].filter(Boolean).join('\n'),
+        category
+      );
   const flags = computeFeedFlags(data.title, subtitle, articles);
+  const isBreaking =
+    data.isTopNews !== undefined
+      ? Boolean(data.isTopNews)
+      : data.isBreaking !== undefined
+        ? Boolean(data.isBreaking)
+        : flags.isBreaking;
 
   // Only one featured hero at a time
   if (flags.isFeatured) {
@@ -119,11 +180,7 @@ app.post('/api/news', (req, res) => {
     subtitle,
     slug: finalSlug,
     category,
-    author: {
-      name: data.authorName || 'GenZ TV Editorial',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200',
-      role: 'Staff Writer',
-    },
+    author: buildAuthorFromName(data.authorName || 'GenZ TV Editorial'),
     publishedAt: 'Just Now',
     readTime: `${Math.max(2, Math.ceil(String(data.content).split(' ').length / 180))} min read`,
     imageUrl:
@@ -142,7 +199,7 @@ app.post('/api/news', (req, res) => {
     views: 1,
     likes: 0,
     isTrending: flags.isTrending,
-    isBreaking: flags.isBreaking,
+    isBreaking,
     isFeatured: flags.isFeatured,
     tags,
     videoUrl: data.videoUrl || undefined,
@@ -154,7 +211,7 @@ app.post('/api/news', (req, res) => {
 });
 
 // 5. Update article (Admin)
-app.put('/api/news/:id', (req, res) => {
+app.put('/api/news/:id', requireAdmin, (req, res) => {
   const index = articles.findIndex((a) => a.id === req.params.id);
   if (index === -1) {
     return res.status(404).json({ error: 'Article not found' });
@@ -183,12 +240,21 @@ app.put('/api/news/:id', (req, res) => {
 
   const tags = Array.isArray(data.tags)
     ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
-    : generateTagsFromSubtitle(subtitle, category);
+    : generateTagsFromText(
+        [title, subtitle, data.content ?? current.content].filter(Boolean).join('\n'),
+        category
+      );
   const others = articles.filter((a) => a.id !== current.id);
   const flags = computeFeedFlags(title, subtitle, others, {
     isUpdate: true,
     currentlyFeatured: current.isFeatured,
   });
+  const isBreaking =
+    data.isTopNews !== undefined
+      ? Boolean(data.isTopNews)
+      : data.isBreaking !== undefined
+        ? Boolean(data.isBreaking)
+        : flags.isBreaking;
 
   if (flags.isFeatured) {
     articles = articles.map((a) =>
@@ -206,21 +272,20 @@ app.put('/api/news/:id', (req, res) => {
     imageUrl: data.imageUrl !== undefined ? data.imageUrl : current.imageUrl,
     imageCaption: data.imageCaption ?? current.imageCaption,
     isTrending: flags.isTrending,
-    isBreaking: flags.isBreaking,
+    isBreaking,
     isFeatured: flags.isFeatured,
     tags,
     videoUrl: data.videoUrl !== undefined ? (data.videoUrl || undefined) : current.videoUrl,
-    author: {
-      ...current.author,
-      name: data.authorName || current.author.name,
-    },
+    author: data.authorName
+      ? buildAuthorFromName(data.authorName, current.author.role || 'Staff Writer')
+      : current.author,
   };
 
   res.json(articles[index]);
 });
 
 // 6. Delete article (Admin)
-app.delete('/api/news/:id', (req, res) => {
+app.delete('/api/news/:id', requireAdmin, (req, res) => {
   const initialLength = articles.length;
   articles = articles.filter((a) => a.id !== req.params.id);
   if (articles.length === initialLength) {

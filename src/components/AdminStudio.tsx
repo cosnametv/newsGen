@@ -21,6 +21,7 @@ import {
   CaseUpper,
   Quote,
   List,
+  LogOut,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -30,7 +31,7 @@ import {
   prefixTextareaLines,
 } from './ArticleContent';
 import { AdminSettings } from '../utils/adminSettings';
-import { generateTagsFromSubtitle } from '../utils/articleMeta';
+import { generateTagsFromText } from '../utils/articleMeta';
 import {
   clearArticleDraft,
   formatDraftSavedAt,
@@ -47,6 +48,7 @@ interface AdminStudioProps {
   onUpdateArticle: (id: string, articleData: any) => void;
   onDeleteArticle: (id: string) => void;
   onViewArticle: (article: Article) => void;
+  onLogout?: () => void;
 }
 
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8MB
@@ -72,6 +74,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   onUpdateArticle,
   onDeleteArticle,
   onViewArticle,
+  onLogout,
 }) => {
   const initialDraftRef = useRef(loadArticleDraft());
   const initialDraft = initialDraftRef.current;
@@ -102,9 +105,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [tagsTouched, setTagsTouched] = useState(
     Boolean(initialDraft?.tagsTouched) || Boolean(initialDraft?.tags?.length)
   );
+  const [isTopNews, setIsTopNews] = useState(Boolean(initialDraft?.isTopNews));
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLTextAreaElement>(null);
+  const contentSelectionRef = useRef({ start: 0, end: 0 });
   const contentHistoryRef = useRef<{ past: string[]; future: string[] }>({
     past: [],
     future: [],
@@ -206,8 +211,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   useEffect(() => {
     if (tagsTouched) return;
-    setTags(generateTagsFromSubtitle(subtitle, category));
-  }, [subtitle, category, tagsTouched]);
+    const timer = window.setTimeout(() => {
+      setTags(
+        generateTagsFromText(
+          [title, subtitle, content].filter(Boolean).join('\n'),
+          category
+        )
+      );
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [title, subtitle, content, category, tagsTouched]);
 
   // Autosave draft so refresh can recover work
   useEffect(() => {
@@ -228,6 +241,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         content,
         tags,
         tagsTouched,
+        isTopNews,
         editingArticleId,
         activeTab,
       };
@@ -252,6 +266,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     content,
     tags,
     tagsTouched,
+    isTopNews,
     editingArticleId,
     activeTab,
   ]);
@@ -270,6 +285,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         content,
         tags,
         tagsTouched,
+        isTopNews,
         editingArticleId,
         activeTab,
       };
@@ -292,9 +308,19 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     content,
     tags,
     tagsTouched,
+    isTopNews,
     editingArticleId,
     activeTab,
   ]);
+
+  const rememberContentSelection = () => {
+    const el = contentRef.current;
+    if (!el) return;
+    contentSelectionRef.current = {
+      start: el.selectionStart,
+      end: el.selectionEnd,
+    };
+  };
 
   const applyContentFormat = (
     mode:
@@ -310,6 +336,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     const el = contentRef.current;
     if (!el) return;
 
+    // Toolbar click can blur the textarea; restore remembered caret/selection first
+    const remembered = contentSelectionRef.current;
+    if (
+      document.activeElement !== el ||
+      (el.selectionStart === 0 &&
+        el.selectionEnd === 0 &&
+        (remembered.start > 0 || remembered.end > 0))
+    ) {
+      el.setSelectionRange(remembered.start, remembered.end);
+    }
+
+    const scrollTop = el.scrollTop;
     let result: { next: string; selectionStart: number; selectionEnd: number };
 
     switch (mode) {
@@ -334,8 +372,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         const selected = content.slice(start, end);
         if (selected) {
           const upper = selected.toUpperCase();
-          result = wrapTextareaSelection(el, content, '[caps]', '[/caps]', upper);
-          // Replace selection with uppercase first via wrap using upper as selected already in selection
           const insertion = `[caps]${upper}[/caps]`;
           const next = content.slice(0, start) + insertion + content.slice(end);
           result = {
@@ -359,9 +395,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     }
 
     updateContent(result.next);
+    contentSelectionRef.current = {
+      start: result.selectionStart,
+      end: result.selectionEnd,
+    };
+
     requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(result.selectionStart, result.selectionEnd);
+      const textarea = contentRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(result.selectionStart, result.selectionEnd);
+      textarea.scrollTop = scrollTop;
     });
   };
 
@@ -419,11 +463,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       title: title.trim(),
       subtitle: subtitle.trim(),
       category,
-      authorName,
+      authorName: (authorName || settings.defaultAuthor).trim(),
       imageUrl: imageUrl.trim(),
       videoUrl: videoUrl.trim(),
       content: content.trim(),
       tags,
+      isTopNews,
+      isBreaking: isTopNews,
     };
 
     if (editingArticleId) {
@@ -451,11 +497,35 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setNewTag('');
     setTagsTouched(false);
+    setIsTopNews(false);
     setCategory(settings.categories[0] || 'Tech & AI');
     setAuthorName(settings.defaultAuthor);
     setEditingArticleId(null);
     clearArticleDraft();
     setDraftSavedAt('');
+  };
+
+  const applyDraftToForm = (draft: NonNullable<ReturnType<typeof loadArticleDraft>>) => {
+    skipNextAutosaveRef.current = true;
+    setTitle(draft.title);
+    setSubtitle(draft.subtitle);
+    setCategory(draft.category || settings.categories[0] || 'Tech & AI');
+    setAuthorName(draft.authorName || settings.defaultAuthor);
+    setImageUrl(draft.imageUrl || '');
+    setVideoUrl(draft.videoUrl || '');
+    setMediaFileName(draft.mediaFileName || '');
+    setMediaError('');
+    setTags(draft.tags || []);
+    setNewTag('');
+    setTagsTouched(
+      Boolean(draft.tagsTouched) || Boolean(draft.tags?.length) || Boolean(draft.content?.trim())
+    );
+    setIsTopNews(Boolean(draft.isTopNews));
+    resetContentHistory(draft.content || '');
+    setEditingArticleId(draft.editingArticleId);
+    setActiveTab('create');
+    setDraftSavedAt(draft.savedAt);
+    setDraftSaveOk(true);
   };
 
   const discardRecoveredDraft = () => {
@@ -473,6 +543,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setNewTag('');
     setTagsTouched(false);
+    setIsTopNews(false);
     setCategory(settings.categories[0] || 'Tech & AI');
     setAuthorName(settings.defaultAuthor);
     setEditingArticleId(null);
@@ -480,8 +551,15 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   const keepRecoveredDraft = () => {
+    const draft = loadArticleDraft();
+    if (!draft || !isDraftMeaningful(draft)) {
+      clearArticleDraft();
+      setShowDraftRecovery(false);
+      setDraftSavedAt('');
+      return;
+    }
+    applyDraftToForm(draft);
     setShowDraftRecovery(false);
-    setActiveTab('create');
   };
 
   const handleEditClick = (art: Article) => {
@@ -497,6 +575,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags(art.tags || []);
     setNewTag('');
     setTagsTouched(true);
+    setIsTopNews(Boolean(art.isBreaking));
     resetContentHistory(art.content);
     setActiveTab('create');
   };
@@ -520,7 +599,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   const handleRegenerateTags = () => {
     setTagsTouched(false);
-    setTags(generateTagsFromSubtitle(subtitle, category));
+    setTags(
+      generateTagsFromText(
+        [title, subtitle, content].filter(Boolean).join('\n'),
+        category
+      )
+    );
   };
 
   const handleCopyLink = (slug: string, id: string) => {
@@ -622,34 +706,34 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   return (
     <div className="w-full">
       <div className="flex items-center justify-end gap-2 flex-wrap pb-4 mb-4 border-b border-neutral-200">
-        <button
-          onClick={() => {
-            resetForm();
-            setActiveTab('create');
-          }}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-            activeTab === 'create' && !editingArticleId
-              ? 'bg-red-600 text-white shadow-md'
+          <button
+            onClick={() => {
+              resetForm();
+              setActiveTab('create');
+            }}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'create' && !editingArticleId
+                ? 'bg-red-600 text-white shadow-md'
               : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
-          }`}
-        >
-          <PlusCircle className="w-4 h-4" />
-          Write Article
-        </button>
+            }`}
+          >
+            <PlusCircle className="w-4 h-4" />
+            Write Article
+          </button>
 
-        <button
-          onClick={() => setActiveTab('manage')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-            activeTab === 'manage'
-              ? 'bg-red-600 text-white shadow-md'
+          <button
+            onClick={() => setActiveTab('manage')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === 'manage'
+                ? 'bg-red-600 text-white shadow-md'
               : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
-          }`}
-        >
-          <Layout className="w-4 h-4" />
-          Manage Feed ({articles.length})
-        </button>
+            }`}
+          >
+            <Layout className="w-4 h-4" />
+            Manage Feed ({articles.length})
+          </button>
 
-        <button
+          <button
           onClick={() => setActiveTab('settings')}
           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
             activeTab === 'settings'
@@ -659,7 +743,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         >
           <Settings className="w-4 h-4" />
           Settings
-        </button>
+          </button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 bg-white text-neutral-700 hover:bg-neutral-100 border border-neutral-200"
+            >
+              <LogOut className="w-4 h-4" />
+              Log out
+            </button>
+          )}
       </div>
 
       <div>
@@ -668,13 +763,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             {showDraftRecovery && (
               <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-2">
                 <p className="text-xs font-semibold leading-relaxed">
-                  Draft recovered from cache
+                  Draft found in cache
                   {draftSavedAt ? ` (saved ${formatDraftSavedAt(draftSavedAt)})` : ''}.
-                  Your article details were restored after a refresh.
+                  Click Keep editing to load it into the form, or Discard draft to start fresh.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
+              <button
+                type="button"
                     onClick={keepRecoveredDraft}
                     className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-neutral-950"
                   >
@@ -686,8 +781,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100"
                   >
                     Discard draft
-                  </button>
-                </div>
+              </button>
+            </div>
               </div>
             )}
 
@@ -802,7 +897,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           Clear
                         </button>
                       )}
-                    </div>
+                </div>
 
                     <p className="text-[11px] text-neutral-500">
                       Choose an image or video. Max 8MB.
@@ -827,10 +922,25 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           className="w-full h-full"
                           controls={Boolean(videoUrl)}
                           muted
-                        />
-                      </div>
+                  />
+                </div>
                     )}
-                  </div>
+              </div>
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                      checked={isTopNews}
+                      onChange={(e) => setIsTopNews(e.target.checked)}
+                      className="h-4 w-4 rounded border-neutral-300 text-red-600 focus:ring-red-500 accent-red-600"
+                    />
+                    <span className="text-sm font-bold text-neutral-800">Top News</span>
+                    </label>
+                  <p className="mt-1.5 text-[11px] text-neutral-500">
+                    Checked shows the TOP NEWS badge. Unchecked publishes as normal news.
+                  </p>
                 </div>
 
                 <div>
@@ -848,7 +958,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <div className="flex flex-wrap gap-2 min-h-[32px]">
                       {tags.length === 0 ? (
                         <p className="text-[11px] text-neutral-400">
-                          Tags will appear from the subtitle summary.
+                          Tags will appear from the full title, summary, and article text.
                         </p>
                       ) : (
                         tags.map((tag) => (
@@ -927,6 +1037,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <button
                           key={mode}
                           type="button"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() => applyContentFormat(mode)}
                           title={label}
                           className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-neutral-700 bg-white border border-neutral-200 hover:border-red-500 hover:text-red-600 transition-colors"
@@ -953,13 +1064,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           placeholder={`Write your article here.\n\nSelect text and use the toolbar for Title, Subtitle, Heading, Bold, Roman, Caps, Quote, or List.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
                           value={content}
                           onChange={(e) => updateContent(e.target.value)}
+                          onSelect={rememberContentSelection}
+                          onKeyUp={rememberContentSelection}
+                          onMouseUp={rememberContentSelection}
                           onKeyDown={handleContentKeyDown}
                           onCopy={(e) => e.stopPropagation()}
                           onCut={(e) => e.stopPropagation()}
                           onPaste={(e) => e.stopPropagation()}
                           className="absolute inset-0 w-full h-full px-3.5 py-2.5 text-sm bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none leading-relaxed resize-none border-0"
                         />
-                      </div>
+                  </div>
                     )}
                   </div>
                   <p className="mt-1.5 text-[11px] text-neutral-500 shrink-0">

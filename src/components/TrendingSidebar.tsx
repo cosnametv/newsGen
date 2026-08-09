@@ -11,7 +11,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   articles,
   onSelectArticle,
 }) => {
-  const latestArticles = articles.slice(0, 5);
+  const latestArticles = articles.slice(0, 4);
 
   return (
     <div>

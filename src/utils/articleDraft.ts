@@ -9,6 +9,7 @@ export interface ArticleDraft {
   content: string;
   tags: string[];
   tagsTouched: boolean;
+  isTopNews: boolean;
   editingArticleId: string | null;
   activeTab: 'create' | 'manage' | 'settings';
   savedAt: string;
@@ -16,6 +17,7 @@ export interface ArticleDraft {
 
 const DRAFT_KEY = 'genztv_article_draft';
 
+/** Real recoverable work only — ignore auto tags / empty shells. */
 export function isDraftMeaningful(draft: Partial<ArticleDraft> | null | undefined): boolean {
   if (!draft) return false;
   return Boolean(
@@ -24,7 +26,6 @@ export function isDraftMeaningful(draft: Partial<ArticleDraft> | null | undefine
       draft.content?.trim() ||
       draft.imageUrl?.trim() ||
       draft.videoUrl?.trim() ||
-      (draft.tags && draft.tags.length > 0) ||
       draft.editingArticleId
   );
 }
@@ -35,7 +36,7 @@ export function loadArticleDraft(): ArticleDraft | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ArticleDraft;
     if (!parsed || typeof parsed !== 'object') return null;
-    return {
+    const draft: ArticleDraft = {
       title: String(parsed.title || ''),
       subtitle: String(parsed.subtitle || ''),
       category: String(parsed.category || ''),
@@ -46,6 +47,7 @@ export function loadArticleDraft(): ArticleDraft | null {
       content: String(parsed.content || ''),
       tags: Array.isArray(parsed.tags) ? parsed.tags.map(String) : [],
       tagsTouched: Boolean(parsed.tagsTouched),
+      isTopNews: Boolean(parsed.isTopNews),
       editingArticleId: parsed.editingArticleId ? String(parsed.editingArticleId) : null,
       activeTab:
         parsed.activeTab === 'manage' || parsed.activeTab === 'settings'
@@ -53,6 +55,14 @@ export function loadArticleDraft(): ArticleDraft | null {
           : 'create',
       savedAt: String(parsed.savedAt || new Date().toISOString()),
     };
+
+    // Clean up empty/junk drafts left by autosave of default tags only
+    if (!isDraftMeaningful(draft)) {
+      clearArticleDraft();
+      return null;
+    }
+
+    return draft;
   } catch {
     return null;
   }
@@ -73,7 +83,7 @@ export function saveArticleDraft(draft: Omit<ArticleDraft, 'savedAt'>): boolean 
     localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
     return true;
   } catch {
-    // Quota exceeded (often large media) — retry without media payloads
+    // Quota exceeded (often large media) - retry without media payloads
     try {
       const slim: ArticleDraft = {
         ...payload,
@@ -81,6 +91,11 @@ export function saveArticleDraft(draft: Omit<ArticleDraft, 'savedAt'>): boolean 
         videoUrl: '',
         mediaFileName: payload.mediaFileName || '',
       };
+      // If without media there's still no text, treat as empty
+      if (!isDraftMeaningful(slim)) {
+        clearArticleDraft();
+        return false;
+      }
       localStorage.setItem(DRAFT_KEY, JSON.stringify(slim));
       return true;
     } catch {

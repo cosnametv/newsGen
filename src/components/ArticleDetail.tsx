@@ -43,35 +43,33 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  // Calculate Related Articles based on Category or Tags
-  const relatedArticles = allArticles
-    .filter((a) => a.id !== article.id)
-    .filter(
-      (a) =>
-        a.category === article.category ||
-        a.tags.some((t) => article.tags.includes(t))
-    )
-    .slice(0, 3);
+  // Related: same category/tags first. Interested: everything else (never overlap).
+  const others = allArticles.filter((a) => a.id !== article.id);
 
-  // Fallback if not enough matching category articles
-  const finalRelated =
-    relatedArticles.length >= 3
-      ? relatedArticles
-      : [
-          ...relatedArticles,
-          ...allArticles.filter(
-            (a) => a.id !== article.id && !relatedArticles.some((r) => r.id === a.id)
-          ),
-        ].slice(0, 3);
+  const relatedMatches = others.filter(
+    (a) =>
+      a.category === article.category ||
+      a.tags.some((t) => article.tags.includes(t))
+  );
+  const relatedRest = others.filter(
+    (a) => !relatedMatches.some((r) => r.id === a.id)
+  );
+  const finalRelated = [...relatedMatches, ...relatedRest].slice(0, 3);
+  const relatedIds = new Set(finalRelated.map((a) => a.id));
 
-  // Articles for "YOU MIGHT BE INTERESTED"
-  const interestedArticles = allArticles
-    .filter((a) => a.id !== article.id && !finalRelated.some((r) => r.id === a.id))
+  const remaining = others.filter((a) => !relatedIds.has(a.id));
+  const interestedPreferred = [
+    ...remaining.filter((a) => a.category !== article.category),
+    ...remaining.filter((a) => a.category === article.category),
+  ];
+  const seenInterested = new Set<string>();
+  const finalInterested = interestedPreferred
+    .filter((a) => {
+      if (seenInterested.has(a.id)) return false;
+      seenInterested.add(a.id);
+      return true;
+    })
     .slice(0, 3);
-  const finalInterested =
-    interestedArticles.length >= 3
-      ? interestedArticles
-      : allArticles.filter((a) => a.id !== article.id).slice(0, 3);
 
   const getFirstSevenWords = (text: string) => {
     if (!text) return '';

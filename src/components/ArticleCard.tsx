@@ -1,5 +1,6 @@
 import React from 'react';
 import { Article } from '../types';
+import { formatPublishedDate } from '../utils/date';
 
 interface ArticleCardProps {
   article: Article;
@@ -26,7 +27,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
           {article.isBreaking && (
-            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse">
+            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0">
               TOP NEWS
             </span>
           )}
@@ -37,18 +38,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
               {article.category}
             </div>
-            <h3 className="font-bold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug mb-1.5 transition-colors line-clamp-2">
+            <h3 className="font-bold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug mb-1.5 transition-colors line-clamp-3">
               {article.title}
             </h3>
-            <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-              {article.subtitle}
-            </p>
+            {article.subtitle && (
+              <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
+                {article.subtitle}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider mt-2">
-            <span>By {article.author.name}</span>
-            <span>•</span>
-            <span>{article.publishedAt}</span>
+            <span>{formatPublishedDate(article.publishedAt)}</span>
           </div>
         </div>
       </div>
@@ -69,7 +70,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
         {article.isBreaking && (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse">
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0">
             TOP NEWS
           </span>
         )}
@@ -81,14 +82,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           {article.category}
         </span>
 
-        <h3 className="font-extrabold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug line-clamp-2 mb-2 transition-colors">
+        <h3 className="font-extrabold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug line-clamp-3 mb-1.5 transition-colors">
           {article.title}
         </h3>
 
+        {article.subtitle && (
+          <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed mb-3">
+            {article.subtitle}
+          </p>
+        )}
+
         <div className="mt-auto flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider">
-          <span>By {article.author.name}</span>
-          <span>•</span>
-          <span>{article.publishedAt}</span>
+          <span>{formatPublishedDate(article.publishedAt)}</span>
         </div>
       </div>
     </div>

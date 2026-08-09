@@ -5,7 +5,7 @@ export const INITIAL_ARTICLES: Article[] = [
     id: 'art-google-models-12hfjf',
     title: 'Explore Google models',
     subtitle: 'From Gemini 3.6 Flash to Multimodal Live API: A Deep Dive into Next-Gen Artificial Intelligence Capabilities for Builders',
-    slug: '/Explore-Google-models-12HFJF',
+    slug: '/article/Explore-Google-models-12HFJF',
     category: 'Tech & AI',
     author: {
       name: 'Kevine Omondi',
@@ -67,7 +67,7 @@ Whether you are crafting real-time video summarizers or full-stack web applicati
     id: 'art-genz-tech-hub-98x2p4',
     title: 'Kenyan GenZ Tech Leaders Launch AI Innovation Hub in Nairobi',
     subtitle: 'Youth-driven tech collective secures seed backing to empower over 5,000 young developers across East Africa.',
-    slug: '/Kenyan-GenZ-Tech-Leaders-Launch-AI-Hub-98X2P4',
+    slug: '/article/Kenyan-GenZ-Tech-Leaders-Launch-AI-Hub-98X2P4',
     category: 'Tech & AI',
     author: {
       name: 'Stacy Wambui',
@@ -112,7 +112,7 @@ With over 65% of Kenya's population under 30, digital tools are proving to be th
     id: 'art-youth-dialogue-77a09k',
     title: 'National Youth Dialogue: GenZ Demands Transparency and Digital Governance',
     subtitle: 'Town hall meeting highlights digital petitioning, open budget monitoring, and public participation reform.',
-    slug: '/National-Youth-Dialogue-GenZ-Demands-77A09K',
+    slug: '/article/National-Youth-Dialogue-GenZ-Demands-77A09K',
     category: 'Politics',
     author: {
       name: 'Emmanuel Kiprono',
@@ -149,7 +149,7 @@ Parliamentary representatives present pledged to introduce a private member's bi
     id: 'art-creative-economy-44m91l',
     title: 'Creative Economy Boom: How Kenyan Digital Creators are Monetizing GenZ Pop Culture',
     subtitle: 'Short-form media production, live podcasting, and digital fashion brands drive $45M industry growth.',
-    slug: '/Creative-Economy-Boom-Kenyan-Creators-44M91L',
+    slug: '/article/Creative-Economy-Boom-Kenyan-Creators-44M91L',
     category: 'Entertainment',
     author: {
       name: 'Njeri Chege',
@@ -184,7 +184,7 @@ GenZ TV News toured three major Nairobi studios where audio and 4K multi-cam set
     id: 'art-green-tech-88q31z',
     title: 'Green Tech Revolution: Youth-Led Solar Startups Powering Rural Schools',
     subtitle: 'Off-grid clean energy microgrids designed by university engineers bring electricity to 120 schools.',
-    slug: '/Green-Tech-Revolution-Youth-Solar-88Q31Z',
+    slug: '/article/Green-Tech-Revolution-Youth-Solar-88Q31Z',
     category: 'Business',
     author: {
       name: 'Victor Ochieng',
@@ -215,7 +215,7 @@ The systems feature IoT remote monitoring panels that track battery health and e
     id: 'art-harambee-stars-11k990',
     title: 'Harambee Stars Qualify for Africa Cup: Youth Squad Shines',
     subtitle: 'Dramatic 2-1 victory over regional rivals seals ticket to continental finals with 19-year-old striker scoring winner.',
-    slug: '/Harambee-Stars-Qualify-Youth-Squad-11K990',
+    slug: '/article/Harambee-Stars-Qualify-Youth-Squad-11K990',
     category: 'Sports',
     author: {
       name: 'Dennis Oduor',

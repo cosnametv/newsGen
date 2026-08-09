@@ -178,21 +178,22 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Side Drawer Menu */}
       {isMenuOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex justify-end animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-slate-900 border-l border-slate-800 text-white p-6 h-full overflow-y-auto flex flex-col justify-between shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex justify-start animate-in fade-in duration-200">
+          <div className="w-full max-w-xs sm:max-w-sm bg-slate-50 border-r border-slate-200 text-slate-900 p-6 h-full overflow-y-auto flex flex-col justify-between shadow-2xl">
             <div className="space-y-6">
               {/* Drawer Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+              <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                 <GenZTVLogo size="sm" showBackgroundBox={true} />
                 <button
                   onClick={() => setIsMenuOpen(false)}
-                  className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-white transition-colors"
+                  title="Close Menu"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* Clean Vertical Navigation List (1 after another) */}
+              {/* Clean Vertical Navigation List */}
               <div className="flex flex-col space-y-1">
                 {CATEGORIES.map((cat) => (
                   <button
@@ -201,10 +202,10 @@ export const Header: React.FC<HeaderProps> = ({
                       onSelectCategory(cat);
                       setIsMenuOpen(false);
                     }}
-                    className={`py-3 px-3 text-left font-bold text-base transition-colors rounded-xl flex items-center justify-between ${
+                    className={`py-2.5 px-3 text-left font-bold text-base transition-colors rounded-lg flex items-center justify-between ${
                       activeCategory === cat
-                        ? 'bg-amber-500 text-slate-950 font-extrabold'
-                        : 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                        ? 'text-red-600 bg-red-50/80 font-black'
+                        : 'text-slate-800 hover:text-red-600 hover:bg-slate-200/50'
                     }`}
                   >
                     <span>{cat === 'All' ? 'Home' : cat}</span>
@@ -214,13 +215,13 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-6 border-t border-slate-800 space-y-3">
+            <div className="pt-6 border-t border-slate-200 space-y-3">
               <button
                 onClick={() => {
                   onOpenAdmin();
                   setIsMenuOpen(false);
                 }}
-                className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-lg"
+                className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-sm"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Publish Studio</span>

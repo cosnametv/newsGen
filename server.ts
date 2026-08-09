@@ -73,13 +73,13 @@ app.get('/api/news/by-slug', (req, res) => {
     return res.status(400).json({ error: 'Slug parameter is required' });
   }
 
-  if (!slug.startsWith('/')) {
-    slug = '/' + slug;
-  }
+  const article = articles.find((a) => {
+    if (a.slug.toLowerCase() === slug.toLowerCase()) return true;
 
-  const article = articles.find(
-    (a) => a.slug.toLowerCase() === slug.toLowerCase()
-  );
+    const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
+    const cleanQuerySlug = slug.replace(/^\/article\/*/, '').toLowerCase();
+    return cleanArticleSlug === cleanQuerySlug;
+  });
 
   if (!article) {
     return res.status(404).json({ error: 'Article not found for slug ' + slug });

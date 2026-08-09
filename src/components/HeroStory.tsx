@@ -1,5 +1,6 @@
 import React from 'react';
 import { Article } from '../types';
+import { formatPublishedDate } from '../utils/date';
 
 interface HeroStoryProps {
   article: Article;
@@ -44,9 +45,8 @@ export const HeroStory: React.FC<HeroStoryProps> = ({ article, onSelectArticle }
             </p>
           </div>
 
-          <div className="pt-4 border-t border-neutral-100 flex items-center justify-between text-xs font-bold text-neutral-600 uppercase tracking-wider">
-            <span>By {article.author.name}</span>
-            <span>{article.publishedAt}</span>
+          <div className="pt-4 border-t border-neutral-100 flex items-center justify-end text-xs font-bold text-neutral-600 uppercase tracking-wider">
+            <span>{formatPublishedDate(article.publishedAt)}</span>
           </div>
         </div>
       </div>

@@ -53,14 +53,18 @@ export default function App() {
     fetchArticles();
   }, []);
 
-  // Handle URL Path matching (e.g. /Explore-Google-models-12HFJF)
+  // Handle URL Path matching (e.g. /article//Explore-Google-models-12HFJF)
   const handleUrlSlugCheck = () => {
     const path = window.location.pathname;
     if (path && path !== '/' && path !== '/index.html') {
-      const cleanPath = normalizeSlug(path);
-      const match = articles.find(
-        (a) => a.slug.toLowerCase() === cleanPath.toLowerCase()
-      );
+      const match = articles.find((a) => {
+        if (a.slug.toLowerCase() === path.toLowerCase()) return true;
+        
+        // Strip leading /article/ or / to compare base slug
+        const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
+        const cleanPath = path.replace(/^\/article\/*/, '').toLowerCase();
+        return cleanArticleSlug === cleanPath;
+      });
       if (match) {
         setSelectedArticle(match);
       }

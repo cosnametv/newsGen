@@ -1,5 +1,6 @@
 import React from 'react';
 import { Article } from '../types';
+import { formatPublishedDate } from '../utils/date';
 
 interface TrendingSidebarProps {
   articles: Article[];
@@ -37,7 +38,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
               {article.title}
             </h3>
             <p className="text-xs text-neutral-500 mt-1 font-medium">
-              {article.publishedAt}
+              {formatPublishedDate(article.publishedAt)}
             </p>
           </div>
         ))}

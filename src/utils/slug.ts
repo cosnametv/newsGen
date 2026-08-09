@@ -5,7 +5,7 @@
 export function generateSlug(title: string, customId?: string): string {
   if (!title || !title.trim()) {
     const randomId = customId || generateRandomCode(6);
-    return `/Article-${randomId}`;
+    return `/article/Article-${randomId}`;
   }
 
   // Clean title: replace non-alphanumeric characters with spaces, then split and join with hyphens
@@ -16,9 +16,9 @@ export function generateSlug(title: string, customId?: string): string {
     .replace(/-+/g, '-');
 
   const code = customId || generateRandomCode(6);
-  
-  // Format as /Title-Words-CODE
-  return `/${cleanedTitle}-${code}`;
+
+  // Format as /article/Title-Words-CODE
+  return `/article/${cleanedTitle}-${code}`;
 }
 
 export function generateRandomCode(length = 6): string {

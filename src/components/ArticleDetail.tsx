@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
+import { formatPublishedDate } from '../utils/date';
 
 interface ArticleDetailProps {
   article: Article;
@@ -61,6 +62,22 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
           ),
         ].slice(0, 3);
 
+  // Articles for "YOU MIGHT BE INTERESTED"
+  const interestedArticles = allArticles
+    .filter((a) => a.id !== article.id && !finalRelated.some((r) => r.id === a.id))
+    .slice(0, 3);
+  const finalInterested =
+    interestedArticles.length >= 3
+      ? interestedArticles
+      : allArticles.filter((a) => a.id !== article.id).slice(0, 3);
+
+  const getFirstSevenWords = (text: string) => {
+    if (!text) return '';
+    const words = text.trim().split(/\s+/);
+    if (words.length <= 7) return text;
+    return words.slice(0, 7).join(' ') + '...';
+  };
+
   return (
     <div className="max-w-4xl mx-auto px-4 py-6">
       {/* Top Navigation */}
@@ -78,18 +95,18 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
       <article className="space-y-6">
         {/* Category & Title */}
         <div>
-          <div className="flex items-center gap-2 mb-3">
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-red-100 text-red-600 border border-red-200">
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-red-100 text-red-600 border border-red-200 whitespace-nowrap shrink-0">
               {article.category}
             </span>
             {article.isBreaking && (
-              <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white animate-pulse">
+              <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white animate-pulse whitespace-nowrap shrink-0">
                 TOP NEWS
               </span>
             )}
             {article.isTrending && (
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500 text-white flex items-center gap-1">
-                <Flame className="w-3 h-3" /> Trending
+              <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                <Flame className="w-3 h-3 shrink-0" /> Trending
               </span>
             )}
           </div>
@@ -114,11 +131,11 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
               />
               <div>
                 <p className="font-extrabold text-sm text-neutral-900 flex items-center gap-1">
-                  {article.author.name}
+                  By {article.author.name}
                   <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 </p>
-                <p className="text-xs text-neutral-500">
-                  {article.author.role} • {article.publishedAt}
+                <p className="text-xs text-neutral-500 font-medium">
+                  {formatPublishedDate(article.publishedAt)}
                 </p>
               </div>
             </div>
@@ -166,91 +183,51 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 
         {/* Main Article Body Text */}
         <div className="prose max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
-          {(() => {
-            const paragraphs = article.content.split('\n\n');
-            const inlineArticles = finalRelated.slice(0, 2);
-
-            return paragraphs.map((paragraph, idx) => {
-              let node = null;
-              if (paragraph.startsWith('### ')) {
-                node = (
-                  <h3
-                    key={`p-${idx}`}
-                    className="text-xl font-bold text-neutral-900 pt-4 pb-1 border-b border-neutral-200"
-                  >
-                    {paragraph.replace('### ', '')}
-                  </h3>
-                );
-              } else if (paragraph.startsWith('> ')) {
-                node = (
-                  <blockquote
-                    key={`p-${idx}`}
-                    className="p-4 my-4 border-l-4 border-red-500 bg-red-50/50 text-neutral-900 font-medium rounded-r-xl italic"
-                  >
-                    {paragraph.replace('> ', '')}
-                  </blockquote>
-                );
-              } else {
-                node = (
-                  <p key={`p-${idx}`} className="leading-relaxed">
-                    {paragraph}
-                  </p>
-                );
-              }
-
-              // Show inline recommendation card after 3rd paragraph (idx === 2) if paragraphs > 3
-              const showInlineCard = paragraphs.length > 3 && idx === 2 && inlineArticles.length > 0;
-
+          {article.content.split('\n\n').map((paragraph, idx) => {
+            if (paragraph.startsWith('### ')) {
               return (
-                <React.Fragment key={`frag-${idx}`}>
-                  {node}
-                  {showInlineCard && (
-                    <div className="my-6 p-4 sm:p-5 bg-neutral-50 border border-neutral-200 rounded-2xl shadow-xs not-prose">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-3 pb-1.5 border-b border-neutral-200">
-                        YOU MIGHT BE INTERESTED
-                      </div>
-                      <div className="space-y-3">
-                        {inlineArticles.map((relItem, relIdx) => (
-                          <div
-                            key={relItem.id}
-                            onClick={() => onSelectArticle(relItem)}
-                            className={`group cursor-pointer flex items-baseline justify-between gap-3 ${
-                              relIdx < inlineArticles.length - 1
-                                ? 'pb-3 border-b border-dashed border-neutral-200'
-                                : ''
-                            }`}
-                          >
-                            <h4 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors flex-1">
-                              {relItem.title}
-                            </h4>
-                            <span className="text-xs text-neutral-500 font-medium whitespace-nowrap shrink-0">
-                              {relItem.publishedAt}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </React.Fragment>
+                <h3
+                  key={idx}
+                  className="text-xl font-bold text-neutral-900 pt-4 pb-1 border-b border-neutral-200"
+                >
+                  {paragraph.replace('### ', '')}
+                </h3>
               );
-            });
-          })()}
+            }
+            if (paragraph.startsWith('> ')) {
+              return (
+                <blockquote
+                  key={idx}
+                  className="p-4 my-4 border-l-4 border-red-500 bg-red-50/50 text-neutral-900 font-medium rounded-r-xl italic"
+                >
+                  {paragraph.replace('> ', '')}
+                </blockquote>
+              );
+            }
+            return (
+              <p key={idx} className="leading-relaxed">
+                {paragraph}
+              </p>
+            );
+          })}
         </div>
 
         {/* Article Tags */}
-        <div className="pt-6 border-t border-neutral-200 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-neutral-500 mr-2">
-            TOPICS:
-          </span>
-          {article.tags.map((tag) => (
-            <span
-              key={tag}
-              className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-red-50 cursor-pointer transition-colors"
-            >
-              #{tag}
+        {article.tags && article.tags.length > 0 && (
+          <div className="pt-6 border-t border-neutral-200 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-neutral-500 mr-2">
+              TOPICS:
             </span>
-          ))}
-        </div>
+            {article.tags.map((tag) => (
+              <span
+                key={tag}
+                className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* RELATED NEWS SECTION */}
         <section className="pt-10 border-t-2 border-neutral-200">
@@ -276,6 +253,42 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             ))}
           </div>
         </section>
+
+        {/* YOU MIGHT BE INTERESTED SECTION */}
+        {finalInterested.length > 0 && (
+          <section className="mt-8 p-5 bg-neutral-50 border border-neutral-200 rounded-2xl shadow-xs">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-3 pb-2 border-b border-neutral-200">
+              YOU MIGHT BE INTERESTED
+            </div>
+            <div className="space-y-3">
+              {finalInterested.map((relItem, relIdx) => (
+                <div
+                  key={relItem.id}
+                  onClick={() => onSelectArticle(relItem)}
+                  className={`group cursor-pointer ${
+                    relIdx < finalInterested.length - 1
+                      ? 'pb-3 border-b border-dashed border-neutral-200'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h4 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors flex-1 line-clamp-3">
+                      {relItem.title}
+                    </h4>
+                    <span className="text-xs text-neutral-500 font-medium whitespace-nowrap shrink-0">
+                      {formatPublishedDate(relItem.publishedAt)}
+                    </span>
+                  </div>
+                  {relItem.subtitle && (
+                    <p className="text-xs text-neutral-500 font-medium mt-1 line-clamp-2 leading-relaxed">
+                      {relItem.subtitle}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </article>
     </div>
   );

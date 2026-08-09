@@ -18,7 +18,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         onClick={() => onSelectArticle(article)}
         className="group flex flex-col sm:flex-row gap-4 p-2 cursor-pointer transition-all"
       >
-        <div className="sm:w-60 h-40 rounded-2xl overflow-hidden relative shrink-0 bg-neutral-900 shadow-sm">
+        <div className="sm:w-60 h-40 rounded-2xl overflow-hidden relative shrink-0 bg-neutral-100 border border-neutral-200 shadow-xs">
           <img
             src={article.imageUrl}
             alt={article.title}
@@ -34,18 +34,18 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 
         <div className="flex-1 flex flex-col justify-between py-1">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 dark:text-red-500 mb-1">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
               {article.category}
             </div>
-            <h3 className="font-bold text-base sm:text-lg text-neutral-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 leading-snug mb-1.5 transition-colors line-clamp-2">
+            <h3 className="font-bold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug mb-1.5 transition-colors line-clamp-2">
               {article.title}
             </h3>
-            <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-2 leading-relaxed">
+            <p className="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
               {article.subtitle}
             </p>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mt-2">
+          <div className="flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider mt-2">
             <span>By {article.author.name}</span>
             <span>•</span>
             <span>{article.publishedAt}</span>
@@ -61,7 +61,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       className="group flex flex-col cursor-pointer transition-all"
     >
       {/* Top Rounded Image Thumbnail */}
-      <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden relative bg-neutral-900 shadow-sm">
+      <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden relative bg-neutral-100 border border-neutral-200 shadow-xs">
         <img
           src={article.imageUrl}
           alt={article.title}
@@ -77,15 +77,15 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 
       {/* Article Content below image */}
       <div className="mt-3 flex flex-col flex-1">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 dark:text-red-500 mb-1">
+        <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
           {article.category}
         </span>
 
-        <h3 className="font-extrabold text-base sm:text-lg text-neutral-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 leading-snug line-clamp-2 mb-2 transition-colors">
+        <h3 className="font-extrabold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug line-clamp-2 mb-2 transition-colors">
           {article.title}
         </h3>
 
-        <div className="mt-auto flex items-center gap-2 text-[11px] font-bold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">
+        <div className="mt-auto flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider">
           <span>By {article.author.name}</span>
           <span>•</span>
           <span>{article.publishedAt}</span>

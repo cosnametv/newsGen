@@ -233,7 +233,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl shadow-2xl overflow-hidden max-w-5xl mx-auto my-6">
+    <div className="bg-white border border-neutral-200 rounded-3xl shadow-xl overflow-hidden max-w-5xl mx-auto my-6">
       {/* Studio Header Bar */}
       <div className="p-5 bg-gradient-to-r from-neutral-900 via-neutral-950 to-neutral-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800">
         <div className="flex items-center gap-3">

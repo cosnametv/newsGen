@@ -30,8 +30,8 @@ interface HeaderProps {
   onSearchChange: (query: string) => void;
   onOpenAdmin: () => void;
   onGoHome: () => void;
-  isDarkMode: boolean;
-  onToggleDarkMode: () => void;
+  isDarkMode?: boolean;
+  onToggleDarkMode?: () => void;
 }
 
 const CATEGORIES: CategoryType[] = [
@@ -112,15 +112,6 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Action Bar */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Theme Toggle */}
-            <button
-              onClick={onToggleDarkMode}
-              className="p-1.5 rounded-full text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-              title="Toggle theme"
-            >
-              {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </button>
-
             {/* Publish Studio Button */}
             <button
               onClick={onOpenAdmin}

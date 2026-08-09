@@ -10,11 +10,11 @@ export const HeroStory: React.FC<HeroStoryProps> = ({ article, onSelectArticle }
   return (
     <div
       onClick={() => onSelectArticle(article)}
-      className="group bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-sm hover:shadow-md transition-all p-4 sm:p-6 cursor-pointer"
+      className="group bg-white border border-neutral-200 rounded-2xl shadow-xs hover:shadow-md transition-all p-4 sm:p-6 cursor-pointer"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         {/* Left Column: Image with rounded corners */}
-        <div className="lg:col-span-6 relative aspect-[16/10] sm:aspect-[16/9] lg:aspect-[4/3] rounded-xl overflow-hidden bg-neutral-900">
+        <div className="lg:col-span-6 relative aspect-[16/10] sm:aspect-[16/9] lg:aspect-[4/3] rounded-xl overflow-hidden bg-neutral-100">
           <img
             src={article.imageUrl}
             alt={article.title}
@@ -31,20 +31,20 @@ export const HeroStory: React.FC<HeroStoryProps> = ({ article, onSelectArticle }
         {/* Right Column: Category, Title, Subtitle, Author */}
         <div className="lg:col-span-6 flex flex-col justify-between h-full py-1">
           <div>
-            <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 dark:text-red-500 mb-2">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-2">
               {article.category}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl lg:text-3 font-extrabold text-neutral-900 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 leading-snug tracking-tight mb-3 transition-colors">
+            <h1 className="text-2xl sm:text-3xl lg:text-3 font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors">
               {article.title}
             </h1>
 
-            <p className="text-neutral-600 dark:text-neutral-300 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4">
+            <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4">
               {article.subtitle}
             </p>
           </div>
 
-          <div className="pt-4 border-t border-neutral-100 dark:border-neutral-800/80 flex items-center justify-between text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wider">
+          <div className="pt-4 border-t border-neutral-100 flex items-center justify-between text-xs font-bold text-neutral-600 uppercase tracking-wider">
             <span>By {article.author.name}</span>
             <span>{article.publishedAt}</span>
           </div>

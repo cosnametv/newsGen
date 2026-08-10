@@ -1,31 +1,36 @@
 /**
- * Generates an automatic slug in the format: /Explore-Google-models-12HFJF
- * cleans title to hyphenated words and appends a 6-character random uppercase alphanumeric ID.
+ * Generates an automatic slug in the format: /article/explore-google-models-12HFJF
+ * Cleans title to hyphenated lowercase words and appends a 6-character random uppercase ID.
  */
+import crypto from 'crypto';
+
 export function generateSlug(title: string, customId?: string): string {
   if (!title || !title.trim()) {
     const randomId = customId || generateRandomCode(6);
-    return `/article/Article-${randomId}`;
+    return `/article/article-${randomId}`;
   }
 
-  // Clean title: replace non-alphanumeric characters with spaces, then split and join with hyphens
+  // Clean title: alphanumeric only, hyphenated, always lowercase (never ALL CAPS)
   const cleanedTitle = title
     .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
     .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
 
   const code = customId || generateRandomCode(6);
 
-  // Format as /article/Title-Words-CODE
-  return `/article/${cleanedTitle}-${code}`;
+  // Format as /article/title-words-CODE
+  return `/article/${cleanedTitle || 'article'}-${code}`;
 }
 
 export function generateRandomCode(length = 6): string {
   const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const bytes = crypto.randomBytes(length);
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(bytes[i] % chars.length);
   }
   return result;
 }

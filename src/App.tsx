@@ -4,7 +4,7 @@ import { HeroStory } from './components/HeroStory';
 import { TrendingSidebar } from './components/TrendingSidebar';
 import { ArticleCard } from './components/ArticleCard';
 import { ArticleDetail } from './components/ArticleDetail';
-import { AdminStudio } from './components/AdminStudio';
+import { AdminStudio, AdminStudioTab, PublishResult } from './components/AdminStudio';
 import { AdminLogin } from './components/AdminLogin';
 import { Footer } from './components/Footer';
 import { Article, CategoryType } from './types';
@@ -12,8 +12,9 @@ import { INITIAL_ARTICLES } from './data/initialNews';
 import { Sparkles, ChevronRight } from 'lucide-react';
 import {
   AdminSettings,
-  loadAdminSettings,
-  saveAdminSettings,
+  fetchAdminSettings,
+  getDefaultAdminSettings,
+  persistAdminSettings,
 } from './utils/adminSettings';
 import {
   adminAuthHeaders,
@@ -24,10 +25,29 @@ import {
 import { useSeo } from './hooks/useSeo';
 import { SITE } from './config/site';
 
-const ADMIN_PATH = '/genz/admin';
+const ADMIN_BASE = '/admin';
 
-const isAdminPath = (path: string) =>
-  path === ADMIN_PATH || path === `${ADMIN_PATH}/`;
+const adminPathForTab = (tab: AdminStudioTab) => {
+  if (tab === 'create') return `${ADMIN_BASE}/write`;
+  if (tab === 'manage') return `${ADMIN_BASE}/manage`;
+  return `${ADMIN_BASE}/settings`;
+};
+
+const parseAdminTab = (path: string): AdminStudioTab | null => {
+  const normalized = path.replace(/\/+$/, '') || '/';
+  if (
+    normalized === ADMIN_BASE ||
+    normalized === `${ADMIN_BASE}/write` ||
+    normalized === '/genz/admin'
+  ) {
+    return 'create';
+  }
+  if (normalized === `${ADMIN_BASE}/manage`) return 'manage';
+  if (normalized === `${ADMIN_BASE}/settings`) return 'settings';
+  return null;
+};
+
+const isAdminPath = (path: string) => parseAdminTab(path) !== null;
 
 export default function App() {
   const [articles, setArticles] = useState<Article[]>(INITIAL_ARTICLES);
@@ -35,7 +55,7 @@ export default function App() {
   const [activeCategory, setActiveCategory] = useState<CategoryType>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [adminSettings, setAdminSettings] = useState<AdminSettings>(() =>
-    loadAdminSettings()
+    getDefaultAdminSettings()
   );
   
   // Navigation State
@@ -47,6 +67,11 @@ export default function App() {
     () => Boolean(getAdminToken())
   );
   const [adminSessionChecked, setAdminSessionChecked] = useState(false);
+  const [adminTab, setAdminTab] = useState<AdminStudioTab>(() =>
+    typeof window !== 'undefined'
+      ? parseAdminTab(window.location.pathname) || 'create'
+      : 'create'
+  );
 
   // Light Mode Only
   const isDarkMode = false;
@@ -57,7 +82,7 @@ export default function App() {
       ? {
           title: adminAuthenticated ? 'Publishing Studio' : 'Staff Login',
           description: `Manage and publish stories on ${SITE.name}.`,
-          path: ADMIN_PATH,
+          path: adminPathForTab(adminTab),
           noIndex: true,
         }
       : selectedArticle
@@ -99,7 +124,7 @@ export default function App() {
     localStorage.setItem('genztv_theme', 'light');
   }, []);
 
-  // Validate admin session when entering /genz/admin
+  // Validate admin session when entering /admin/*
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
@@ -120,9 +145,14 @@ export default function App() {
     };
   }, [showAdmin]);
 
-  const handleSettingsChange = (next: AdminSettings) => {
+  const handleSettingsChange = async (next: AdminSettings) => {
     setAdminSettings(next);
-    saveAdminSettings(next);
+    try {
+      const saved = await persistAdminSettings(next, adminAuthHeaders());
+      setAdminSettings(saved);
+    } catch (err) {
+      console.error('Failed to save settings:', err);
+    }
   };
 
   // Fetch articles from Express backend
@@ -132,7 +162,7 @@ export default function App() {
       const res = await fetch('/api/news');
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setArticles(data);
         }
       }
@@ -145,15 +175,35 @@ export default function App() {
 
   useEffect(() => {
     fetchArticles();
+    fetchAdminSettings().then(setAdminSettings);
   }, []);
 
-  // Sync UI from URL (admin at /genz/admin, articles by slug)
+  // Keep open article badges (e.g. Trending) in sync after engagement recomputes
+  useEffect(() => {
+    if (!selectedArticle) return;
+    const fresh = articles.find((a) => a.id === selectedArticle.id);
+    if (
+      fresh &&
+      (fresh.isTrending !== selectedArticle.isTrending ||
+        fresh.views !== selectedArticle.views)
+    ) {
+      setSelectedArticle(fresh);
+    }
+  }, [articles, selectedArticle]);
+
+  // Sync UI from URL (admin at /admin/*, articles by slug)
   const syncRouteFromUrl = () => {
     const path = window.location.pathname;
+    const tab = parseAdminTab(path);
 
-    if (isAdminPath(path)) {
+    if (tab) {
       setShowAdmin(true);
+      setAdminTab(tab);
       setSelectedArticle(null);
+      // Normalize legacy /genz/admin → /admin/write
+      if (path.replace(/\/+$/, '') === '/genz/admin') {
+        window.history.replaceState({}, '', adminPathForTab(tab));
+      }
       return;
     }
 
@@ -182,12 +232,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', syncRouteFromUrl);
   }, [articles]);
 
-  // Open Admin Studio at /genz/admin (login required)
+  const handleAdminTabChange = (tab: AdminStudioTab) => {
+    setAdminTab(tab);
+    const next = adminPathForTab(tab);
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
+  };
+
+  // Open Admin Studio at /admin/write (login required)
   const handleOpenAdmin = () => {
     setShowAdmin(true);
     setSelectedArticle(null);
-    if (!isAdminPath(window.location.pathname)) {
-      window.history.pushState({}, '', ADMIN_PATH);
+    setAdminTab('create');
+    const next = adminPathForTab('create');
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -206,8 +266,16 @@ export default function App() {
     setSelectedArticle(article);
     setShowAdmin(false);
     window.history.pushState({}, '', article.slug);
-    // Call backend endpoint to increment views counter
-    fetch(`/api/news/${article.id}`).catch(() => {});
+    // Increment views; server recomputes Trending from views + reading time
+    fetch(`/api/news/${article.id}`)
+      .then(() =>
+        fetch('/api/news')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (Array.isArray(data)) setArticles(data);
+          })
+      )
+      .catch(() => {});
   };
 
   // Back to Main Feed handler
@@ -220,10 +288,17 @@ export default function App() {
       window.history.pushState({}, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Refresh badges after reading-time engagement may have updated Trending
+    fetch('/api/news')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data)) setArticles(data);
+      })
+      .catch(() => {});
   };
 
   // Admin Article Creation
-  const handleCreateArticle = async (articleData: any) => {
+  const handleCreateArticle = async (articleData: any): Promise<PublishResult> => {
     try {
       const res = await fetch('/api/news', {
         method: 'POST',
@@ -236,21 +311,28 @@ export default function App() {
 
       if (res.status === 401) {
         setAdminAuthenticated(false);
-        return;
+        return { ok: false, error: 'Session expired. Please sign in again.' };
       }
 
-      if (res.ok) {
-        const newArt = await res.json();
-        setArticles((prev) => [newArt, ...prev]);
-        fetchArticles();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Failed to publish article.' };
       }
+
+      setArticles((prev) => [data, ...prev]);
+      fetchArticles();
+      return { ok: true, article: data as Article };
     } catch (err) {
       console.error('Failed to create article:', err);
+      return { ok: false, error: 'Could not reach the server.' };
     }
   };
 
   // Admin Article Update
-  const handleUpdateArticle = async (id: string, articleData: any) => {
+  const handleUpdateArticle = async (
+    id: string,
+    articleData: any
+  ): Promise<PublishResult> => {
     try {
       const res = await fetch(`/api/news/${id}`, {
         method: 'PUT',
@@ -263,24 +345,27 @@ export default function App() {
 
       if (res.status === 401) {
         setAdminAuthenticated(false);
-        return;
+        return { ok: false, error: 'Session expired. Please sign in again.' };
       }
 
-      if (res.ok) {
-        const updated = await res.json();
-        setArticles((prev) => prev.map((a) => (a.id === id ? updated : a)));
-        if (selectedArticle?.id === id) {
-          setSelectedArticle(updated);
-        }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Failed to update article.' };
       }
+
+      setArticles((prev) => prev.map((a) => (a.id === id ? data : a)));
+      if (selectedArticle?.id === id) {
+        setSelectedArticle(data);
+      }
+      return { ok: true, article: data as Article };
     } catch (err) {
       console.error('Failed to update article:', err);
+      return { ok: false, error: 'Could not reach the server.' };
     }
   };
 
   // Admin Article Delete
   const handleDeleteArticle = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this news article?')) return;
     try {
       const res = await fetch(`/api/news/${id}`, {
         method: 'DELETE',
@@ -405,7 +490,7 @@ export default function App() {
 
       {/* Main App Body */}
       <main className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-4">
-        {/* Admin Studio View at /genz/admin */}
+        {/* Admin Studio View at /admin/* */}
         {showAdmin ? (
           !adminSessionChecked ? (
             <div className="min-h-[50vh] flex items-center justify-center text-sm text-neutral-500 font-semibold">
@@ -421,6 +506,8 @@ export default function App() {
               onDeleteArticle={handleDeleteArticle}
               onViewArticle={handleSelectArticle}
               onLogout={handleAdminLogout}
+              activeTab={adminTab}
+              onTabChange={handleAdminTabChange}
             />
           ) : (
             <AdminLogin
@@ -443,14 +530,14 @@ export default function App() {
           <div className="space-y-5">
             {/* Top Grid: Featured Hero Story + Trending Sidebar */}
             {activeCategory === 'All' && !searchQuery && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6">
-                <div className="lg:col-span-8">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:items-start">
+                <div className="lg:col-span-8 min-w-0">
                   <HeroStory
                     articles={topNewsArticles}
                     onSelectArticle={handleSelectArticle}
                   />
                 </div>
-                <div className="lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6">
+                <div className="lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6 min-w-0">
                   <TrendingSidebar
                     articles={articles}
                     onSelectArticle={handleSelectArticle}

@@ -13,7 +13,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   onSuccess,
   onCancel,
 }) => {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -23,17 +23,20 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     e.preventDefault();
     setError('');
     setLoading(true);
-    const result = await loginAdmin(username.trim(), password);
-    setLoading(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
+    try {
+      const result = await loginAdmin(email.trim(), password);
+      if (result.ok === false) {
+        setError(result.error);
+        return;
+      }
+      onSuccess();
+    } finally {
+      setLoading(false);
     }
-    onSuccess();
   };
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center py-10">
+    <div className="min-h-[70vh] flex items-center justify-center py-10 px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8 space-y-3">
           <div className="inline-flex justify-center">
@@ -44,7 +47,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               Publishing Studio
             </h1>
             <p className="text-sm text-neutral-500 mt-1">
-              Sign in to manage stories on {SITE.name}
+              Sign in with your staff email to manage stories on {SITE.name}
             </p>
           </div>
         </div>
@@ -60,20 +63,21 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
           <div className="space-y-1.5">
             <label
-              htmlFor="admin-username"
+              htmlFor="admin-email"
               className="block text-xs font-bold text-neutral-700"
             >
-              Username
+              Email
             </label>
             <input
-              id="admin-username"
-              type="text"
+              id="admin-email"
+              type="email"
               autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              autoFocus
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
               className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
-              placeholder="Enter username"
+              placeholder="admin@genztv.news"
             />
           </div>
 
@@ -92,6 +96,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                minLength={6}
                 className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="Enter password"
               />
@@ -111,7 +116,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           </div>
 
           {error && (
-            <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2">
+            <p
+              role="alert"
+              className="text-xs font-semibold text-red-600 bg-red-50 border border-red-100 rounded-xl px-3 py-2"
+            >
               {error}
             </p>
           )}

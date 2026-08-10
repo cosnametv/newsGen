@@ -22,6 +22,10 @@ import {
   Quote,
   List,
   LogOut,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  Loader2,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -39,16 +43,25 @@ import {
   loadArticleDraft,
   saveArticleDraft,
 } from '../utils/articleDraft';
+import { uploadAdminMedia } from '../utils/adminAuth';
+
+export type AdminStudioTab = 'create' | 'manage' | 'settings';
+
+export type PublishResult =
+  | { ok: true; article: Article }
+  | { ok: false; error: string };
 
 interface AdminStudioProps {
   articles: Article[];
   settings: AdminSettings;
   onSettingsChange: (settings: AdminSettings) => void;
-  onCreateArticle: (articleData: any) => void;
-  onUpdateArticle: (id: string, articleData: any) => void;
+  onCreateArticle: (articleData: any) => Promise<PublishResult>;
+  onUpdateArticle: (id: string, articleData: any) => Promise<PublishResult>;
   onDeleteArticle: (id: string) => void;
   onViewArticle: (article: Article) => void;
   onLogout?: () => void;
+  activeTab?: AdminStudioTab;
+  onTabChange?: (tab: AdminStudioTab) => void;
 }
 
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8MB
@@ -56,15 +69,6 @@ const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8MB
 const fieldClass =
   'w-full px-3.5 py-2.5 text-sm bg-white border border-neutral-300 rounded-xl text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500';
 const labelClass = 'block text-xs font-bold text-neutral-800 mb-1.5';
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export const AdminStudio: React.FC<AdminStudioProps> = ({
   articles,
@@ -75,14 +79,21 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   onDeleteArticle,
   onViewArticle,
   onLogout,
+  activeTab: controlledTab,
+  onTabChange,
 }) => {
   const initialDraftRef = useRef(loadArticleDraft());
   const initialDraft = initialDraftRef.current;
   const recoveredOnLoad = isDraftMeaningful(initialDraft);
 
-  const [activeTab, setActiveTab] = useState<'create' | 'manage' | 'settings'>(
+  const [internalTab, setInternalTab] = useState<AdminStudioTab>(
     initialDraft?.activeTab || 'create'
   );
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: AdminStudioTab) => {
+    if (!controlledTab) setInternalTab(tab);
+    onTabChange?.(tab);
+  };
   const [editingArticleId, setEditingArticleId] = useState<string | null>(
     initialDraft?.editingArticleId || null
   );
@@ -99,12 +110,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [videoUrl, setVideoUrl] = useState(initialDraft?.videoUrl || '');
   const [mediaFileName, setMediaFileName] = useState(initialDraft?.mediaFileName || '');
   const [mediaError, setMediaError] = useState('');
+  const [mediaUploading, setMediaUploading] = useState(false);
   const [content, setContent] = useState(initialDraft?.content || '');
   const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
-  const [newTag, setNewTag] = useState('');
-  const [tagsTouched, setTagsTouched] = useState(
-    Boolean(initialDraft?.tagsTouched) || Boolean(initialDraft?.tags?.length)
-  );
   const [isTopNews, setIsTopNews] = useState(Boolean(initialDraft?.isTopNews));
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -121,11 +129,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [settingsMessage, setSettingsMessage] = useState('');
   const [showContentPreview, setShowContentPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<
-    null | { type: 'author' | 'category'; name: string }
+    | null
+    | { type: 'author' | 'category'; name: string }
+    | { type: 'article'; id: string; name: string }
   >(null);
   const [showDraftRecovery, setShowDraftRecovery] = useState(recoveredOnLoad);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || '');
   const [draftSaveOk, setDraftSaveOk] = useState(true);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishOverlay, setPublishOverlay] = useState<null | {
+    status: 'success' | 'error';
+    message: string;
+    article?: Article;
+  }>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const resetContentHistory = (value = '') => {
     contentHistoryRef.current = { past: [], future: [] };
@@ -210,7 +227,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   }, [settings.defaultAuthor, settings.categories]);
 
   useEffect(() => {
-    if (tagsTouched) return;
     const timer = window.setTimeout(() => {
       setTags(
         generateTagsFromText(
@@ -220,7 +236,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       );
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [title, subtitle, content, category, tagsTouched]);
+  }, [title, subtitle, content, category]);
 
   // Autosave draft so refresh can recover work
   useEffect(() => {
@@ -240,7 +256,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         mediaFileName,
         content,
         tags,
-        tagsTouched,
+        tagsTouched: false,
         isTopNews,
         editingArticleId,
         activeTab,
@@ -265,7 +281,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     mediaFileName,
     content,
     tags,
-    tagsTouched,
     isTopNews,
     editingArticleId,
     activeTab,
@@ -284,7 +299,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         mediaFileName,
         content,
         tags,
-        tagsTouched,
+        tagsTouched: false,
         isTopNews,
         editingArticleId,
         activeTab,
@@ -307,7 +322,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     mediaFileName,
     content,
     tags,
-    tagsTouched,
     isTopNews,
     editingArticleId,
     activeTab,
@@ -352,19 +366,19 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
     switch (mode) {
       case 'title':
-        result = wrapTextareaSelection(el, content, '[title]', '[/title]', 'Title text');
+        result = prefixTextareaLines(el, content, '# ');
         break;
       case 'subtitle':
-        result = wrapTextareaSelection(el, content, '[subtitle]', '[/subtitle]', 'Subtitle text');
+        result = prefixTextareaLines(el, content, '## ');
         break;
       case 'heading':
-        result = wrapTextareaSelection(el, content, '[heading]', '[/heading]', 'Heading text');
+        result = prefixTextareaLines(el, content, '### ');
         break;
       case 'bold':
-        result = wrapTextareaSelection(el, content, '[bold]', '[/bold]', 'bold text');
+        result = wrapTextareaSelection(el, content, '**', '**', 'bold text');
         break;
       case 'roman':
-        result = wrapTextareaSelection(el, content, '[roman]', '[/roman]', 'roman text');
+        result = wrapTextareaSelection(el, content, '*', '*', 'roman text');
         break;
       case 'caps': {
         const start = el.selectionStart;
@@ -372,20 +386,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         const selected = content.slice(start, end);
         if (selected) {
           const upper = selected.toUpperCase();
-          const insertion = `[caps]${upper}[/caps]`;
+          const insertion = `!!${upper}!!`;
           const next = content.slice(0, start) + insertion + content.slice(end);
           result = {
             next,
-            selectionStart: start + 6,
-            selectionEnd: start + 6 + upper.length,
+            selectionStart: start + 2,
+            selectionEnd: start + 2 + upper.length,
           };
         } else {
-          result = wrapTextareaSelection(el, content, '[caps]', '[/caps]', 'CAPS TEXT');
+          result = wrapTextareaSelection(el, content, '!!', '!!', 'CAPS TEXT');
         }
         break;
       }
       case 'quote':
-        result = wrapTextareaSelection(el, content, '[quote]', '[/quote]', 'Pull quote');
+        result = prefixTextareaLines(el, content, '> ');
         break;
       case 'list':
         result = prefixTextareaLines(el, content, '- ');
@@ -428,19 +442,26 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       return;
     }
 
+    setMediaUploading(true);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      setMediaFileName(file.name);
+      const result = await uploadAdminMedia(file);
+      if (result.ok === false) {
+        setMediaError(result.error);
+        return;
+      }
 
-      if (file.type.startsWith('video/')) {
-        setVideoUrl(dataUrl);
+      setMediaFileName(result.fileName);
+      if (result.type === 'video') {
+        setVideoUrl(result.url);
         setImageUrl('');
       } else {
-        setImageUrl(dataUrl);
+        setImageUrl(result.url);
         setVideoUrl('');
       }
     } catch {
-      setMediaError('Could not load that file. Try another image or video.');
+      setMediaError('Could not upload that file. Try another image or video.');
+    } finally {
+      setMediaUploading(false);
     }
   };
 
@@ -451,8 +472,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPublishing) return;
     if (!title.trim() || !content.trim() || !subtitle.trim()) return;
     if (!hasMedia) {
       setMediaError('Please pick an image or video.');
@@ -472,17 +494,58 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       isBreaking: isTopNews,
     };
 
-    if (editingArticleId) {
-      onUpdateArticle(editingArticleId, payload);
-    } else {
-      onCreateArticle(payload);
-    }
+    setIsPublishing(true);
+    setPublishOverlay(null);
+    setLinkCopied(false);
+    const wasEditing = Boolean(editingArticleId);
 
-    clearArticleDraft();
-    setShowDraftRecovery(false);
-    setDraftSavedAt('');
-    resetForm();
-    setActiveTab('manage');
+    try {
+      const result = wasEditing
+        ? await onUpdateArticle(editingArticleId as string, payload)
+        : await onCreateArticle(payload);
+
+      if (result.ok) {
+        clearArticleDraft();
+        setShowDraftRecovery(false);
+        setDraftSavedAt('');
+        resetForm();
+        setActiveTab('create');
+        setPublishOverlay({
+          status: 'success',
+          message: wasEditing
+            ? 'Article updated and live on the feed.'
+            : 'News published successfully.',
+          article: result.article,
+        });
+      } else {
+        setPublishOverlay({
+          status: 'error',
+          message: result.error || 'Publish failed. Please try again.',
+        });
+      }
+    } catch {
+      setPublishOverlay({
+        status: 'error',
+        message: 'Publish failed. Please try again.',
+      });
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  const publishedUrl = publishOverlay?.article
+    ? `${window.location.origin}${publishOverlay.article.slug}`
+    : '';
+
+  const handleCopyPublishedLink = async () => {
+    if (!publishedUrl) return;
+    try {
+      await navigator.clipboard.writeText(publishedUrl);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkCopied(false);
+    }
   };
 
   const resetForm = () => {
@@ -495,8 +558,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaFileName('');
     setMediaError('');
     setTags([]);
-    setNewTag('');
-    setTagsTouched(false);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Tech & AI');
     setAuthorName(settings.defaultAuthor);
@@ -516,10 +577,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaFileName(draft.mediaFileName || '');
     setMediaError('');
     setTags(draft.tags || []);
-    setNewTag('');
-    setTagsTouched(
-      Boolean(draft.tagsTouched) || Boolean(draft.tags?.length) || Boolean(draft.content?.trim())
-    );
     setIsTopNews(Boolean(draft.isTopNews));
     resetContentHistory(draft.content || '');
     setEditingArticleId(draft.editingArticleId);
@@ -541,8 +598,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaFileName('');
     setMediaError('');
     setTags([]);
-    setNewTag('');
-    setTagsTouched(false);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Tech & AI');
     setAuthorName(settings.defaultAuthor);
@@ -573,38 +628,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaFileName(art.videoUrl ? 'Saved video' : art.imageUrl ? 'Saved image' : '');
     setMediaError('');
     setTags(art.tags || []);
-    setNewTag('');
-    setTagsTouched(true);
     setIsTopNews(Boolean(art.isBreaking));
     resetContentHistory(art.content);
     setActiveTab('create');
-  };
-
-  const handleRemoveTag = (tag: string) => {
-    setTagsTouched(true);
-    setTags((prev) => prev.filter((t) => t !== tag));
-  };
-
-  const handleAddTag = () => {
-    const tag = newTag.trim().replace(/^#/, '');
-    if (!tag) return;
-    if (tags.some((t) => t.toLowerCase() === tag.toLowerCase())) {
-      setNewTag('');
-      return;
-    }
-    setTagsTouched(true);
-    setTags((prev) => [...prev, tag]);
-    setNewTag('');
-  };
-
-  const handleRegenerateTags = () => {
-    setTagsTouched(false);
-    setTags(
-      generateTagsFromText(
-        [title, subtitle, content].filter(Boolean).join('\n'),
-        category
-      )
-    );
   };
 
   const handleCopyLink = (slug: string, id: string) => {
@@ -683,11 +709,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       onSettingsChange({ ...settings, authors, defaultAuthor });
       if (authorName === confirmDelete.name) setAuthorName(defaultAuthor);
       showSettingsMsg('Author removed.');
-    } else {
+    } else if (confirmDelete.type === 'category') {
       const categories = settings.categories.filter((c) => c !== confirmDelete.name);
       onSettingsChange({ ...settings, categories });
       if (category === confirmDelete.name) setCategory(categories[0]);
       showSettingsMsg('Category removed.');
+    } else if (confirmDelete.type === 'article') {
+      onDeleteArticle(confirmDelete.id);
     }
 
     setConfirmDelete(null);
@@ -873,16 +901,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
+                        disabled={mediaUploading}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition-colors"
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-white text-xs font-bold transition-colors"
                       >
                         <ImagePlus className="w-4 h-4" />
-                        Pick Image
+                        {mediaUploading ? 'Uploading...' : 'Pick Image'}
                       </button>
                       <button
                         type="button"
+                        disabled={mediaUploading}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 disabled:opacity-60 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
                       >
                         <Video className="w-4 h-4" />
                         Pick Video
@@ -900,7 +930,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
 
                     <p className="text-[11px] text-neutral-500">
-                      Choose an image or video. Max 8MB.
+                      Uploads to Supabase Storage. Image or video, max 8MB.
                     </p>
 
                     {mediaFileName && (
@@ -941,67 +971,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <p className="mt-1.5 text-[11px] text-neutral-500">
                     Checked shows the TOP NEWS badge. Unchecked publishes as normal news.
                   </p>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className={labelClass + ' mb-0'}>Tags</label>
-                    <button
-                      type="button"
-                      onClick={handleRegenerateTags}
-                      className="text-[11px] font-bold text-red-600 hover:text-red-700"
-                    >
-                      Regenerate from summary
-                    </button>
-                  </div>
-                  <div className="rounded-xl border border-neutral-300 bg-white p-3 space-y-3">
-                    <div className="flex flex-wrap gap-2 min-h-[32px]">
-                      {tags.length === 0 ? (
-                        <p className="text-[11px] text-neutral-400">
-                          Tags will appear from the full title, summary, and article text.
-                        </p>
-                      ) : (
-                        tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-semibold text-neutral-800"
-                          >
-                            #{tag}
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveTag(tag)}
-                              className="text-neutral-400 hover:text-red-600"
-                              title="Remove tag"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </span>
-                        ))
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={newTag}
-                        onChange={(e) => setNewTag(e.target.value)}
-                        placeholder="Add a tag..."
-                        className={fieldClass}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleAddTag();
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddTag}
-                        className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold shrink-0"
-                      >
-                        Add
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </div>
 
@@ -1061,7 +1030,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <textarea
                           ref={contentRef}
                           required
-                          placeholder={`Write your article here.\n\nSelect text and use the toolbar for Title, Subtitle, Heading, Bold, Roman, Caps, Quote, or List.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
+                          placeholder={`Write your article here.\n\nUse Markdown: # Title, ## Subtitle, ### Heading, **bold**, *roman*, !!CAPS!!, > quote, - list.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
                           value={content}
                           onChange={(e) => updateContent(e.target.value)}
                           onSelect={rememberContentSelection}
@@ -1077,18 +1046,27 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     )}
                   </div>
                   <p className="mt-1.5 text-[11px] text-neutral-500 shrink-0">
-                    Tip: select text first, then apply Title / Subtitle / Caps / Roman for polished formatting.
+                    Tip: Title uses #, Subtitle ##, Heading ###, Bold **, Roman *, Caps !!text!!, Quote {'>'}, List -.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3 pt-3 shrink-0">
                   <button
                     type="submit"
-                    className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm shadow-lg shadow-red-600/25 transition-all flex items-center justify-center gap-2"
+                    disabled={isPublishing}
+                    className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-70 text-white font-extrabold text-sm shadow-lg shadow-red-600/25 transition-all flex items-center justify-center gap-2"
                   >
-                    <PlusCircle className="w-5 h-5" />
+                    {isPublishing ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <PlusCircle className="w-5 h-5" />
+                    )}
                     <span>
-                      {editingArticleId ? 'Update & Publish' : 'Publish News to Live Feed'}
+                      {isPublishing
+                        ? 'Publishing...'
+                        : editingArticleId
+                          ? 'Update & Publish'
+                          : 'Publish News to Live Feed'}
                     </span>
                   </button>
 
@@ -1127,11 +1105,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   Authors appear in the article form dropdown. Set one as the default.
                 </p>
 
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {settings.authors.map((name) => (
                     <div
                       key={name}
-                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 min-w-0"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-neutral-900 truncate">{name}</p>
@@ -1141,12 +1119,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           </p>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {name !== settings.defaultAuthor && (
                           <button
                             type="button"
                             onClick={() => handleSetDefaultAuthor(name)}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500"
+                            className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap"
                           >
                             Set default
                           </button>
@@ -1258,7 +1236,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <tr>
                     <th className="p-3">Article Title</th>
                     <th className="p-3">Category</th>
-                    <th className="p-3">Link</th>
                     <th className="p-3">Status</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
@@ -1270,7 +1247,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         {art.title}
                       </td>
                       <td className="p-3 font-medium text-red-600">{art.category}</td>
-                      <td className="p-3 font-mono text-emerald-700 font-bold">{art.slug}</td>
                       <td className="p-3">
                         <div className="flex gap-1 flex-wrap">
                           {art.videoUrl && (
@@ -1326,7 +1302,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           </button>
 
                           <button
-                            onClick={() => onDeleteArticle(art.id)}
+                            onClick={() =>
+                              setConfirmDelete({
+                                type: 'article',
+                                id: art.id,
+                                name: art.title,
+                              })
+                            }
                             className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
                             title="Delete Article"
                           >
@@ -1356,7 +1338,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </h3>
                 <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
                   Are you sure you want to delete the{' '}
-                  {confirmDelete.type === 'author' ? 'author' : 'category'}{' '}
+                  {confirmDelete.type === 'author'
+                    ? 'author'
+                    : confirmDelete.type === 'category'
+                      ? 'category'
+                      : 'article'}{' '}
                   <span className="font-bold text-neutral-900">
                     “{confirmDelete.name}”
                   </span>
@@ -1381,6 +1367,106 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 Delete
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {(isPublishing || publishOverlay) && (
+        <div className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-[3px] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white border border-neutral-200 rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-300">
+            {isPublishing && !publishOverlay ? (
+              <div className="flex flex-col items-center text-center gap-3 py-4">
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full border-4 border-red-100 border-t-red-600 animate-spin" />
+                  <Loader2 className="w-6 h-6 text-red-600 absolute inset-0 m-auto" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-lg text-neutral-900">
+                    Publishing...
+                  </h3>
+                  <p className="text-sm text-neutral-500 mt-1">
+                    Sending your story to the live feed.
+                  </p>
+                </div>
+              </div>
+            ) : publishOverlay ? (
+              <>
+                <div className="flex flex-col items-center text-center gap-3">
+                  <div
+                    className={`w-16 h-16 rounded-full flex items-center justify-center ${
+                      publishOverlay.status === 'success'
+                        ? 'bg-emerald-50 text-emerald-600'
+                        : 'bg-red-50 text-red-600'
+                    }`}
+                  >
+                    {publishOverlay.status === 'success' ? (
+                      <CheckCircle2 className="w-9 h-9 animate-in zoom-in duration-300" />
+                    ) : (
+                      <AlertCircle className="w-9 h-9 animate-in zoom-in duration-300" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-lg text-neutral-900">
+                      {publishOverlay.status === 'success'
+                        ? 'Published'
+                        : 'Publish failed'}
+                    </h3>
+                    <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
+                      {publishOverlay.message}
+                    </p>
+                    {publishOverlay.article && (
+                      <p className="text-xs font-semibold text-neutral-500 mt-2 line-clamp-2">
+                        {publishOverlay.article.title}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {publishOverlay.status === 'success' && publishOverlay.article && (
+                  <div className="space-y-2">
+                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] text-neutral-600 break-all font-medium">
+                      {publishedUrl}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyPublishedLink}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-white border border-neutral-200 hover:bg-neutral-50 text-neutral-800"
+                      >
+                        {linkCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        {linkCopied ? 'Copied' : 'Copy link'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const article = publishOverlay.article;
+                          setPublishOverlay(null);
+                          if (article) onViewArticle(article);
+                        }}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Visit
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setPublishOverlay(null)}
+                  className="w-full px-4 py-2.5 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
+                >
+                  {publishOverlay.status === 'success'
+                    ? 'Keep writing'
+                    : 'Close'}
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
       )}

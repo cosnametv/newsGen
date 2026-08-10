@@ -21,21 +21,22 @@ export function adminAuthHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+/** Sign in with Supabase Auth email + password (via Express). */
 export async function loginAdmin(
-  username: string,
+  email: string,
   password: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await fetch('/api/admin/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ email, password }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       return {
         ok: false,
-        error: data.error || 'Invalid username or password.',
+        error: data.error || 'Invalid email or password.',
       };
     }
     if (!data.token) {
@@ -79,5 +80,35 @@ export async function validateAdminSession(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Upload image/video to Supabase Storage via the API. */
+export async function uploadAdminMedia(
+  file: File
+): Promise<
+  | { ok: true; url: string; type: 'image' | 'video'; fileName: string }
+  | { ok: false; error: string }
+> {
+  try {
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch('/api/admin/media', {
+      method: 'POST',
+      headers: { ...adminAuthHeaders() },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data.error || 'Upload failed.' };
+    }
+    return {
+      ok: true,
+      url: data.url,
+      type: data.type === 'video' ? 'video' : 'image',
+      fileName: data.fileName || file.name,
+    };
+  } catch {
+    return { ok: false, error: 'Could not upload media. Try again.' };
   }
 }

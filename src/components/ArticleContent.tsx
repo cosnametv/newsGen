@@ -30,11 +30,24 @@ export function prefixTextareaLines(
   const lineEndIdx = value.indexOf('\n', end);
   const lineEnd = lineEndIdx === -1 ? value.length : lineEndIdx;
   const block = value.slice(lineStart, lineEnd);
+  const isHeadingPrefix = /^#{1,6}\s/.test(prefix);
   const lines = block.split('\n').map((line) => {
-    const trimmed = line.replace(/^\s+/, '');
+    const leading = line.match(/^\s*/)?.[0] || '';
+    let trimmed = line.replace(/^\s+/, '');
     if (!trimmed) return line;
+
+    if (isHeadingPrefix) {
+      trimmed = trimmed.replace(/^#{1,6}\s+/, '');
+      return `${leading}${prefix}${trimmed}`;
+    }
+
+    if (prefix === '> ') {
+      if (/^>\s?/.test(trimmed)) return line;
+      return `${leading}${prefix}${trimmed}`;
+    }
+
     if (trimmed.startsWith(prefix)) return line;
-    return `${prefix}${trimmed}`;
+    return `${leading}${prefix}${trimmed}`;
   });
   const replaced = lines.join('\n');
   const next = value.slice(0, lineStart) + replaced + value.slice(lineEnd);
@@ -111,11 +124,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   return nodes.length > 0 ? nodes : [text];
 }
 
-function stripBlockMarker(block: string, marker: string): string {
-  return block.replace(new RegExp(`^${marker}\\s*`), '').trim();
-}
-
-/** Renders article body with title, subtitle, headings, caps, roman, bold, quotes, lists. */
+/** Renders article body with Markdown (+ legacy bracket tags). */
 export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
   if (!content?.trim()) return null;
 
@@ -130,23 +139,24 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
       {blocks.map((block, idx) => {
         const key = `block-${idx}`;
 
-        if (/^\[title\]/i.test(block) || block.startsWith('# ')) {
-          const text = block.startsWith('# ')
-            ? stripBlockMarker(block, '#')
-            : block.replace(/^\[title\]/i, '').replace(/\[\/title\]$/i, '').trim();
+        // Check ### before ## before # so markdown levels don't collide
+        if (/^\[heading\]/i.test(block) || /^###\s/.test(block)) {
+          const text = /^###\s/.test(block)
+            ? block.replace(/^###\s+/, '').trim()
+            : block.replace(/^\[heading\]/i, '').replace(/\[\/heading\]$/i, '').trim();
           return (
-            <h1
+            <h3
               key={key}
-              className="text-3xl sm:text-4xl font-black tracking-tight text-neutral-950 leading-tight"
+              className="text-xl font-bold text-neutral-900 pt-2 pb-1 border-b border-neutral-200"
             >
               {renderInline(text, key)}
-            </h1>
+            </h3>
           );
         }
 
-        if (/^\[subtitle\]/i.test(block) || block.startsWith('## ')) {
-          const text = block.startsWith('## ')
-            ? stripBlockMarker(block, '##')
+        if (/^\[subtitle\]/i.test(block) || /^##\s/.test(block)) {
+          const text = /^##\s/.test(block)
+            ? block.replace(/^##\s+/, '').trim()
             : block.replace(/^\[subtitle\]/i, '').replace(/\[\/subtitle\]$/i, '').trim();
           return (
             <h2
@@ -158,17 +168,17 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
           );
         }
 
-        if (/^\[heading\]/i.test(block) || block.startsWith('### ')) {
-          const text = block.startsWith('### ')
-            ? stripBlockMarker(block, '###')
-            : block.replace(/^\[heading\]/i, '').replace(/\[\/heading\]$/i, '').trim();
+        if (/^\[title\]/i.test(block) || /^#\s/.test(block)) {
+          const text = /^#\s/.test(block)
+            ? block.replace(/^#\s+/, '').trim()
+            : block.replace(/^\[title\]/i, '').replace(/\[\/title\]$/i, '').trim();
           return (
-            <h3
+            <h1
               key={key}
-              className="text-xl font-bold text-neutral-900 pt-2 pb-1 border-b border-neutral-200"
+              className="text-3xl sm:text-4xl font-black tracking-tight text-neutral-950 leading-tight"
             >
               {renderInline(text, key)}
-            </h3>
+            </h1>
           );
         }
 

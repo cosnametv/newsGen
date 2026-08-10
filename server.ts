@@ -1,361 +1,958 @@
 import express from 'express';
 import path from 'path';
-import crypto from 'crypto';
 import dotenv from 'dotenv';
+import multer from 'multer';
+import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
-import { INITIAL_ARTICLES } from './src/data/initialNews.js';
 import { generateSlug } from './src/utils/slug.js';
 import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
+import { pickTrendingIds } from './src/utils/trending.js';
 import { buildAuthorFromName } from './src/utils/author.js';
-import { Article } from './src/types.js';
+import {
+  getBearerToken,
+  getSupabaseAdmin,
+  getSupabaseAnon,
+} from './src/server/supabase.js';
+import {
+  ArticleRow,
+  mapArticle,
+  readTimeFromContent,
+} from './src/server/articles.js';
+import {
+  LIMITS,
+  clampText,
+  commentRateLimit,
+  consumeEngagementBudget,
+  engagementRateLimit,
+  isAdminUser,
+  likeRateLimit,
+  loginRateLimit,
+  publicOrigin,
+  requireArticleUuid,
+  sanitizeMediaUrl,
+  sanitizeTags,
+  secureMediaObjectName,
+  trustProxyIfNeeded,
+  validateUploadedMedia,
+  viewRateLimit,
+  writeRateLimit,
+} from './src/server/security.js';
 
 dotenv.config();
 
-// In-memory store initialized with seed articles
-let articles: Article[] = [...INITIAL_ARTICLES];
-
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+trustProxyIfNeeded(app);
 
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'genzadmin';
-const adminSessions = new Set<string>();
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // Vite/dev + React assets; enable strict CSP at the CDN in production
+    crossOriginEmbedderPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  })
+);
+app.disable('x-powered-by');
 
-app.use(express.json({ limit: '15mb' }));
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 8 * 1024 * 1024,
+    files: 1,
+    fields: 5,
+    parts: 8,
+    fieldNameSize: 100,
+  },
+});
 
-function getBearerToken(req: express.Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  return header.slice(7).trim() || null;
-}
+app.use(express.json({ limit: '512kb' }));
 
-function requireAdmin(
+async function requireAdmin(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction
 ) {
-  const token = getBearerToken(req);
-  if (!token || !adminSessions.has(token)) {
+  try {
+    const token = getBearerToken(req);
+    if (!token) {
+      return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
+    }
+    const { data, error } = await getSupabaseAnon().auth.getUser(token);
+    if (error || !data.user || !isAdminUser(data.user)) {
+      return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
+    }
+    (req as express.Request & { userId?: string }).userId = data.user.id;
+    next();
+  } catch (err) {
+    console.error('Auth check failed:', err);
     return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
   }
-  next();
 }
 
-// Admin auth
-app.post('/api/admin/login', (req, res) => {
-  const username = String(req.body?.username || '').trim();
-  const password = String(req.body?.password || '');
+function normalizeSlugLookup(slug: string) {
+  return slug.replace(/^\/article\/*/, '').toLowerCase();
+}
 
-  if (username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD) {
-    return res.status(401).json({ error: 'Invalid username or password.' });
+async function listArticleRows(filters: {
+  category?: string;
+  search?: string;
+  trending?: boolean;
+  featured?: boolean;
+}): Promise<ArticleRow[]> {
+  const db = getSupabaseAdmin();
+  let query = db.from('articles').select('*').order('published_at', {
+    ascending: false,
+  });
+
+  if (filters.category && filters.category !== 'All') {
+    query = query.ilike('category', filters.category);
+  }
+  if (filters.trending) query = query.eq('is_trending', true);
+  if (filters.featured) query = query.eq('is_featured', true);
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  let rows = (data || []) as ArticleRow[];
+  if (filters.search?.trim()) {
+    const q = filters.search.toLowerCase().trim();
+    rows = rows.filter(
+      (a) =>
+        a.title.toLowerCase().includes(q) ||
+        (a.subtitle || '').toLowerCase().includes(q) ||
+        (a.content || '').toLowerCase().includes(q) ||
+        (a.tags || []).some((t) => t.toLowerCase().includes(q))
+    );
+  }
+  return rows;
+}
+
+async function fetchArticleWithComments(
+  match: { column: 'id' | 'slug'; value: string }
+): Promise<ArticleRow | null> {
+  const db = getSupabaseAdmin();
+
+  if (match.column === 'id') {
+    const { data, error } = await db
+      .from('articles')
+      .select('*, comments(*)')
+      .eq('id', match.value)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as ArticleRow) || null;
   }
 
-  const token = crypto.randomBytes(32).toString('hex');
-  adminSessions.add(token);
-  res.json({ ok: true, token });
+  const want = normalizeSlugLookup(match.value).slice(0, LIMITS.slugQuery);
+  const candidates = [
+    match.value.slice(0, LIMITS.slugQuery),
+    want.startsWith('/') ? want : `/article/${want}`,
+    `/article/${want.replace(/^\/article\/*/, '')}`,
+  ];
+
+  for (const candidate of [...new Set(candidates)]) {
+    const { data, error } = await db
+      .from('articles')
+      .select('*, comments(*)')
+      .ilike('slug', candidate)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return data as ArticleRow;
+  }
+
+  // Fallback: normalized slug match without loading every comment row
+  const { data: slim, error: slimError } = await db
+    .from('articles')
+    .select('id, slug')
+    .limit(500);
+  if (slimError) throw slimError;
+  const hit = (slim || []).find((a) => {
+    if (a.slug.toLowerCase() === match.value.toLowerCase()) return true;
+    return normalizeSlugLookup(a.slug) === want;
+  });
+  if (!hit) return null;
+
+  const { data, error } = await db
+    .from('articles')
+    .select('*, comments(*)')
+    .eq('id', hit.id)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as ArticleRow) || null;
+}
+
+async function bumpViews(id: string, current: number) {
+  await getSupabaseAdmin()
+    .from('articles')
+    .update({ views: current + 1 })
+    .eq('id', id);
+  await recomputeTrendingFlags();
+}
+
+/**
+ * Mark top articles as trending from views + accumulated reading time.
+ */
+async function recomputeTrendingFlags() {
+  const db = getSupabaseAdmin();
+  let rows: Array<{
+    id: string;
+    views: number;
+    read_seconds?: number;
+    published_at: string;
+    read_time?: string;
+    is_trending: boolean;
+  }> = [];
+
+  const withRead = await db
+    .from('articles')
+    .select('id, views, read_seconds, published_at, read_time, is_trending');
+
+  if (withRead.error) {
+    const fallback = await db
+      .from('articles')
+      .select('id, views, published_at, read_time, is_trending');
+    if (fallback.error) {
+      console.error('Trending recompute load failed:', fallback.error.message);
+      return;
+    }
+    rows = (fallback.data || []) as typeof rows;
+  } else {
+    rows = (withRead.data || []) as typeof rows;
+  }
+
+  const trendingIds = pickTrendingIds(
+    rows.map((r) => ({
+      id: r.id,
+      views: r.views || 0,
+      readSeconds: r.read_seconds || 0,
+      publishedAt: r.published_at,
+      readTime: r.read_time,
+    }))
+  );
+
+  const updates = rows.filter(
+    (r) => Boolean(r.is_trending) !== trendingIds.has(r.id)
+  );
+
+  await Promise.all(
+    updates.map((r) =>
+      db
+        .from('articles')
+        .update({ is_trending: trendingIds.has(r.id) })
+        .eq('id', r.id)
+    )
+  );
+}
+
+async function clearOtherFeatured(exceptId?: string) {
+  const db = getSupabaseAdmin();
+  let query = db.from('articles').update({ is_featured: false }).eq('is_featured', true);
+  if (exceptId) query = query.neq('id', exceptId);
+  await query;
+}
+
+async function ensureUniqueSlug(title: string, excludeId?: string) {
+  let finalSlug = generateSlug(title);
+  const db = getSupabaseAdmin();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const { data } = await db.from('articles').select('id, slug').ilike('slug', finalSlug);
+    const clash = (data || []).find((row) => !excludeId || row.id !== excludeId);
+    if (!clash) return finalSlug;
+    finalSlug = generateSlug(title);
+  }
+  return finalSlug;
+}
+
+// --- Admin auth (Supabase Auth email + password) ---
+
+function friendlyAuthError(message?: string) {
+  const raw = (message || '').toLowerCase();
+  if (raw.includes('invalid login') || raw.includes('invalid credentials')) {
+    return 'Invalid email or password.';
+  }
+  if (raw.includes('email not confirmed')) {
+    return 'Email is not confirmed. Re-run scripts/ensure-admin-user.ts or confirm in Supabase.';
+  }
+  if (raw.includes('too many requests')) {
+    return 'Too many login attempts. Wait a moment and try again.';
+  }
+  return 'Invalid email or password.';
+}
+
+app.post('/api/admin/login', loginRateLimit, async (req, res) => {
+  try {
+    const email = clampText(
+      String(req.body?.email || req.body?.username || '').toLowerCase(),
+      120,
+      ''
+    );
+    const password = String(req.body?.password || '');
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required.' });
+    }
+
+    if (!email.includes('@') || password.length > 200) {
+      return res.status(400).json({
+        error: 'Use your staff email address (for example admin@genztv.news).',
+      });
+    }
+
+    const { data, error } = await getSupabaseAnon().auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error || !data.session?.access_token || !data.user) {
+      return res.status(401).json({
+        error: friendlyAuthError(error?.message),
+      });
+    }
+
+    if (!isAdminUser(data.user)) {
+      try {
+        await getSupabaseAdmin().auth.admin.signOut(
+          data.session.access_token,
+          'global'
+        );
+      } catch {
+        /* ignore */
+      }
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+
+    res.json({
+      ok: true,
+      token: data.session.access_token,
+      expiresAt: data.session.expires_at,
+      user: { id: data.user.id, email: data.user.email },
+    });
+  } catch (err) {
+    console.error('Login failed:', err);
+    res.status(500).json({ error: 'Login failed. Check Supabase configuration.' });
+  }
 });
 
-app.post('/api/admin/logout', (req, res) => {
-  const token = getBearerToken(req);
-  if (token) adminSessions.delete(token);
+app.post('/api/admin/logout', async (req, res) => {
+  try {
+    const token = getBearerToken(req);
+    if (token) {
+      await getSupabaseAdmin().auth.admin.signOut(token, 'global');
+    }
+  } catch (err) {
+    console.error('Logout revoke failed:', err);
+  }
   res.json({ ok: true });
 });
 
-app.get('/api/admin/session', (req, res) => {
-  const token = getBearerToken(req);
-  res.json({ authenticated: Boolean(token && adminSessions.has(token)) });
+app.get('/api/admin/session', async (req, res) => {
+  try {
+    const token = getBearerToken(req);
+    if (!token) return res.json({ authenticated: false });
+    const { data, error } = await getSupabaseAnon().auth.getUser(token);
+    const ok = Boolean(!error && data.user && isAdminUser(data.user));
+    res.json({ authenticated: ok });
+  } catch {
+    res.json({ authenticated: false });
+  }
 });
 
-// --- API ROUTES ---
+// --- Settings ---
 
-// 1. Get all articles with optional filters
-app.get('/api/news', (req, res) => {
-  const { category, search, trending, featured } = req.query;
-  let filtered = [...articles];
+app.get('/api/settings', async (_req, res) => {
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from('site_settings')
+      .select('*')
+      .eq('id', 'default')
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) {
+      return res.json({
+        authors: ['Kevine Omondi', 'GenZ TV Editorial'],
+        defaultAuthor: 'Kevine Omondi',
+        categories: ['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'],
+      });
+    }
+    res.json({
+      authors: data.authors || [],
+      defaultAuthor: data.default_author,
+      categories: data.categories || [],
+    });
+  } catch (err) {
+    console.error('Load settings failed:', err);
+    res.status(500).json({ error: 'Failed to load settings' });
+  }
+});
 
-  if (category && category !== 'All') {
-    filtered = filtered.filter(
-      (a) => a.category.toLowerCase() === String(category).toLowerCase()
+app.put('/api/settings', requireAdmin, writeRateLimit, async (req, res) => {
+  try {
+    const authors = Array.isArray(req.body?.authors)
+      ? req.body.authors
+          .map((a: unknown) => clampText(a, LIMITS.settingsItem, ''))
+          .filter(Boolean)
+          .slice(0, LIMITS.settingsList)
+      : [];
+    const categories = Array.isArray(req.body?.categories)
+      ? req.body.categories
+          .map((c: unknown) => clampText(c, LIMITS.settingsItem, ''))
+          .filter(Boolean)
+          .slice(0, LIMITS.settingsList)
+      : [];
+    const defaultAuthor = clampText(
+      req.body?.defaultAuthor || authors[0] || '',
+      LIMITS.settingsItem,
+      authors[0] || ''
     );
-  }
 
-  if (trending === 'true') {
-    filtered = filtered.filter((a) => a.isTrending);
-  }
+    if (authors.length === 0 || categories.length === 0) {
+      return res.status(400).json({ error: 'Authors and categories are required.' });
+    }
 
-  if (featured === 'true') {
-    filtered = filtered.filter((a) => a.isFeatured);
-  }
+    const { data, error } = await getSupabaseAdmin()
+      .from('site_settings')
+      .upsert({
+        id: 'default',
+        authors,
+        default_author: authors.includes(defaultAuthor) ? defaultAuthor : authors[0],
+        categories,
+      })
+      .select('*')
+      .single();
 
-  if (search && typeof search === 'string' && search.trim()) {
-    const q = search.toLowerCase().trim();
-    filtered = filtered.filter(
-      (a) =>
-        a.title.toLowerCase().includes(q) ||
-        a.subtitle.toLowerCase().includes(q) ||
-        a.content.toLowerCase().includes(q) ||
-        a.tags.some((t) => t.toLowerCase().includes(q))
-    );
+    if (error) throw error;
+    res.json({
+      authors: data.authors,
+      defaultAuthor: data.default_author,
+      categories: data.categories,
+    });
+  } catch (err) {
+    console.error('Save settings failed:', err);
+    res.status(500).json({ error: 'Failed to save settings' });
   }
-
-  // Sort by publishedAt / newest first
-  res.json(filtered);
 });
 
-// 2. Get article by exact slug or query slug
-app.get('/api/news/by-slug', (req, res) => {
-  let slug = req.query.slug as string;
-  if (!slug) {
-    return res.status(400).json({ error: 'Slug parameter is required' });
-  }
+// --- Media upload (Storage) ---
 
-  const article = articles.find((a) => {
-    if (a.slug.toLowerCase() === slug.toLowerCase()) return true;
+app.post(
+  '/api/admin/media',
+  requireAdmin,
+  writeRateLimit,
+  upload.single('file'),
+  async (req, res) => {
+    try {
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ error: 'No file uploaded.' });
+      }
 
-    const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
-    const cleanQuerySlug = slug.replace(/^\/article\/*/, '').toLowerCase();
-    return cleanArticleSlug === cleanQuerySlug;
-  });
+      const checked = validateUploadedMedia(file);
+      if (checked.ok === false) {
+        return res.status(400).json({ error: checked.error });
+      }
 
-  if (!article) {
-    return res.status(404).json({ error: 'Article not found for slug ' + slug });
-  }
+      const objectPath = secureMediaObjectName(checked.ext);
 
-  // Increment views counter
-  article.views += 1;
+      const db = getSupabaseAdmin();
+      const { error: uploadError } = await db.storage
+        .from('media')
+        .upload(objectPath, file.buffer, {
+          contentType: checked.contentType,
+          upsert: false,
+        });
 
-  res.json(article);
-});
+      if (uploadError) {
+        console.error(uploadError);
+        return res.status(500).json({ error: 'Upload failed.' });
+      }
 
-// 3. Get single article by ID
-app.get('/api/news/:id', (req, res) => {
-  const article = articles.find((a) => a.id === req.params.id);
-  if (!article) {
-    return res.status(404).json({ error: 'Article not found' });
-  }
-  article.views += 1;
-  res.json(article);
-});
-
-// 4. Create new article (Admin)
-app.post('/api/news', requireAdmin, (req, res) => {
-  const data = req.body;
-
-  if (!data.title || !data.content) {
-    return res.status(400).json({ error: 'Title and content are required' });
-  }
-
-  // Always auto-generate slug from title
-  let finalSlug = generateSlug(data.title);
-  let attempts = 0;
-  while (articles.some((a) => a.slug.toLowerCase() === finalSlug.toLowerCase()) && attempts < 10) {
-    finalSlug = generateSlug(data.title);
-    attempts++;
-  }
-
-  const subtitle = data.subtitle || '';
-  const category = data.category || 'Tech & AI';
-  const tags = Array.isArray(data.tags)
-    ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
-    : generateTagsFromText(
-        [data.title, subtitle, data.content].filter(Boolean).join('\n'),
-        category
-      );
-  const flags = computeFeedFlags(data.title, subtitle, articles);
-  const isBreaking =
-    data.isTopNews !== undefined
-      ? Boolean(data.isTopNews)
-      : data.isBreaking !== undefined
-        ? Boolean(data.isBreaking)
-        : flags.isBreaking;
-
-  // Only one featured hero at a time
-  if (flags.isFeatured) {
-    articles = articles.map((a) => ({ ...a, isFeatured: false }));
-  }
-
-  const newArticle: Article = {
-    id: 'art-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
-    title: data.title,
-    subtitle,
-    slug: finalSlug,
-    category,
-    author: buildAuthorFromName(data.authorName || 'GenZ TV Editorial'),
-    publishedAt: 'Just Now',
-    readTime: `${Math.max(2, Math.ceil(String(data.content).split(' ').length / 180))} min read`,
-    imageUrl:
-      data.imageUrl ||
-      (data.videoUrl
-        ? ''
-        : 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'),
-    imageCaption: data.imageCaption || '',
-    content: data.content,
-    summaryBullets: Array.isArray(data.summaryBullets) && data.summaryBullets.length > 0
-      ? data.summaryBullets
-      : [
-          'Breaking news report published on GenZ TV News.',
-          'Read full analysis and community discussions below.',
-        ],
-    views: 1,
-    likes: 0,
-    isTrending: flags.isTrending,
-    isBreaking,
-    isFeatured: flags.isFeatured,
-    tags,
-    videoUrl: data.videoUrl || undefined,
-    comments: [],
-  };
-
-  articles.unshift(newArticle);
-  res.status(201).json(newArticle);
-});
-
-// 5. Update article (Admin)
-app.put('/api/news/:id', requireAdmin, (req, res) => {
-  const index = articles.findIndex((a) => a.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ error: 'Article not found' });
-  }
-
-  const current = articles[index];
-  const data = req.body;
-
-  const title = data.title || current.title;
-  const subtitle = data.subtitle ?? current.subtitle;
-  const category = data.category || current.category;
-
-  // Keep existing slug on update; regenerate only if title changed and no slug lock needed
-  let newSlug = current.slug;
-  if (data.title && data.title !== current.title) {
-    newSlug = generateSlug(data.title);
-    let attempts = 0;
-    while (
-      articles.some((a) => a.id !== current.id && a.slug.toLowerCase() === newSlug.toLowerCase()) &&
-      attempts < 10
-    ) {
-      newSlug = generateSlug(data.title);
-      attempts++;
+      const { data } = db.storage.from('media').getPublicUrl(objectPath);
+      res.status(201).json({
+        url: data.publicUrl,
+        type: checked.kind,
+        path: objectPath,
+        fileName: `upload${checked.ext}`,
+      });
+    } catch (err) {
+      console.error('Media upload failed:', err);
+      res.status(500).json({ error: 'Upload failed.' });
     }
   }
+);
 
-  const tags = Array.isArray(data.tags)
-    ? data.tags.map((t: string) => String(t).trim().replace(/^#/, '')).filter(Boolean)
-    : generateTagsFromText(
-        [title, subtitle, data.content ?? current.content].filter(Boolean).join('\n'),
-        category
-      );
-  const others = articles.filter((a) => a.id !== current.id);
-  const flags = computeFeedFlags(title, subtitle, others, {
-    isUpdate: true,
-    currentlyFeatured: current.isFeatured,
-  });
-  const isBreaking =
-    data.isTopNews !== undefined
-      ? Boolean(data.isTopNews)
-      : data.isBreaking !== undefined
-        ? Boolean(data.isBreaking)
-        : flags.isBreaking;
+// --- News API ---
 
-  if (flags.isFeatured) {
-    articles = articles.map((a) =>
-      a.id === current.id ? a : { ...a, isFeatured: false }
+app.get('/api/news', async (req, res) => {
+  try {
+    const rows = await listArticleRows({
+      category: req.query.category
+        ? clampText(req.query.category, LIMITS.category, '')
+        : undefined,
+      search: req.query.search
+        ? clampText(req.query.search, LIMITS.search, '')
+        : undefined,
+      trending: req.query.trending === 'true',
+      featured: req.query.featured === 'true',
+    });
+    res.json(rows.map((row) => mapArticle({ ...row, comments: [] })));
+  } catch (err) {
+    console.error('List news failed:', err);
+    res.status(500).json({ error: 'Failed to load articles' });
+  }
+});
+
+app.get('/api/news/by-slug', viewRateLimit, async (req, res) => {
+  try {
+    const slug = clampText(req.query.slug, LIMITS.slugQuery, '');
+    if (!slug) {
+      return res.status(400).json({ error: 'Slug parameter is required' });
+    }
+
+    const row = await fetchArticleWithComments({ column: 'slug', value: slug });
+    if (!row) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    await bumpViews(row.id, row.views || 0);
+    res.json(mapArticle({ ...row, views: (row.views || 0) + 1 }));
+  } catch (err) {
+    console.error('Get by slug failed:', err);
+    res.status(500).json({ error: 'Failed to load article' });
+  }
+});
+
+app.get(
+  '/api/news/:id',
+  requireArticleUuid,
+  viewRateLimit,
+  async (req, res) => {
+    try {
+      const row = await fetchArticleWithComments({
+        column: 'id',
+        value: req.params.id,
+      });
+      if (!row) {
+        return res.status(404).json({ error: 'Article not found' });
+      }
+      await bumpViews(row.id, row.views || 0);
+      res.json(mapArticle({ ...row, views: (row.views || 0) + 1 }));
+    } catch (err) {
+      console.error('Get article failed:', err);
+      res.status(500).json({ error: 'Failed to load article' });
+    }
+  }
+);
+
+/** Report time spent reading; used with views to auto-set Trending. */
+app.post(
+  '/api/news/:id/engagement',
+  requireArticleUuid,
+  engagementRateLimit,
+  async (req, res) => {
+  try {
+    let seconds = Math.min(
+      120,
+      Math.max(0, Math.floor(Number(req.body?.seconds) || 0))
     );
+    seconds = consumeEngagementBudget(req, seconds);
+    if (seconds < 1) {
+      return res.json({ ok: true, added: 0 });
+    }
+
+    const db = getSupabaseAdmin();
+    const { data: current, error: findError } = await db
+      .from('articles')
+      .select('id, read_seconds')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (findError) {
+      if (/read_seconds/i.test(findError.message)) {
+        console.error(
+          'Reading time requires migration 003_read_engagement.sql:',
+          findError.message
+        );
+        await recomputeTrendingFlags();
+        return res.status(503).json({
+          error:
+            'Reading-time tracking needs DB migration 003_read_engagement.sql',
+        });
+      }
+      throw findError;
+    }
+    if (!current) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    const nextSeconds = (current.read_seconds || 0) + seconds;
+    const { error: updateError } = await db
+      .from('articles')
+      .update({ read_seconds: nextSeconds })
+      .eq('id', current.id);
+
+    if (updateError) {
+      if (/read_seconds/i.test(updateError.message)) {
+        console.error(
+          'Reading time requires migration 003_read_engagement.sql:',
+          updateError.message
+        );
+        await recomputeTrendingFlags();
+        return res.status(503).json({
+          error:
+            'Reading-time tracking needs DB migration 003_read_engagement.sql',
+        });
+      }
+      throw updateError;
+    }
+
+    await recomputeTrendingFlags();
+    res.json({ ok: true, added: seconds, readSeconds: nextSeconds });
+  } catch (err) {
+    console.error('Engagement update failed:', err);
+    res.status(500).json({ error: 'Failed to record reading time' });
   }
-
-  articles[index] = {
-    ...current,
-    title,
-    subtitle,
-    slug: newSlug,
-    category,
-    content: data.content || current.content,
-    imageUrl: data.imageUrl !== undefined ? data.imageUrl : current.imageUrl,
-    imageCaption: data.imageCaption ?? current.imageCaption,
-    isTrending: flags.isTrending,
-    isBreaking,
-    isFeatured: flags.isFeatured,
-    tags,
-    videoUrl: data.videoUrl !== undefined ? (data.videoUrl || undefined) : current.videoUrl,
-    author: data.authorName
-      ? buildAuthorFromName(data.authorName, current.author.role || 'Staff Writer')
-      : current.author,
-  };
-
-  res.json(articles[index]);
 });
 
-// 6. Delete article (Admin)
-app.delete('/api/news/:id', requireAdmin, (req, res) => {
-  const initialLength = articles.length;
-  articles = articles.filter((a) => a.id !== req.params.id);
-  if (articles.length === initialLength) {
-    return res.status(404).json({ error: 'Article not found' });
+app.post('/api/news', requireAdmin, writeRateLimit, async (req, res) => {
+  try {
+    const data = req.body;
+    const title = clampText(data.title, LIMITS.title, '');
+    const content = clampText(data.content, LIMITS.content, '');
+    if (!title || !content) {
+      return res.status(400).json({ error: 'Title and content are required' });
+    }
+
+    const subtitle = clampText(data.subtitle, LIMITS.subtitle, '');
+    const category = clampText(data.category, LIMITS.category, 'Tech & AI') || 'Tech & AI';
+    const tags = Array.isArray(data.tags)
+      ? sanitizeTags(data.tags, LIMITS.tags)
+      : generateTagsFromText(
+          [title, subtitle, content].filter(Boolean).join('\n'),
+          category
+        );
+
+    const existing = await listArticleRows({});
+    const flags = computeFeedFlags(
+      title,
+      subtitle,
+      existing.map((r) => ({ isFeatured: r.is_featured }))
+    );
+    const isBreaking =
+      data.isTopNews !== undefined
+        ? Boolean(data.isTopNews)
+        : data.isBreaking !== undefined
+          ? Boolean(data.isBreaking)
+          : flags.isBreaking;
+
+    if (flags.isFeatured) {
+      await clearOtherFeatured();
+    }
+
+    const finalSlug = await ensureUniqueSlug(title);
+    const author = buildAuthorFromName(
+      clampText(data.authorName, LIMITS.authorName, 'GenZ TV Editorial') ||
+        'GenZ TV Editorial'
+    );
+
+    const insert = {
+      title,
+      subtitle,
+      slug: finalSlug,
+      category,
+      author,
+      read_time: readTimeFromContent(content),
+      image_url:
+        sanitizeMediaUrl(data.imageUrl) ||
+        (data.videoUrl
+          ? ''
+          : 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'),
+      image_caption: clampText(data.imageCaption, LIMITS.imageCaption, ''),
+      content,
+      summary_bullets:
+        Array.isArray(data.summaryBullets) && data.summaryBullets.length > 0
+          ? data.summaryBullets
+              .map((b: unknown) => clampText(b, 200, ''))
+              .filter(Boolean)
+              .slice(0, 8)
+          : [
+              'Breaking news report published on GenZ TV News.',
+              'Read full analysis and community discussions below.',
+            ],
+      views: 1,
+      likes: 0,
+      is_trending: false,
+      is_breaking: isBreaking,
+      is_featured: flags.isFeatured,
+      tags,
+      video_url: sanitizeMediaUrl(data.videoUrl) || null,
+      published_at: new Date().toISOString(),
+    };
+
+    const { data: created, error } = await getSupabaseAdmin()
+      .from('articles')
+      .insert(insert)
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    await recomputeTrendingFlags();
+    const refreshed = await fetchArticleWithComments({
+      column: 'id',
+      value: (created as ArticleRow).id,
+    });
+    res
+      .status(201)
+      .json(mapArticle((refreshed || created) as ArticleRow));
+  } catch (err) {
+    console.error('Create article failed:', err);
+    res.status(500).json({ error: 'Failed to create article' });
   }
-  res.json({ success: true });
 });
 
-// 7. Like article
-app.post('/api/news/:id/like', (req, res) => {
-  const article = articles.find((a) => a.id === req.params.id);
-  if (!article) {
-    return res.status(404).json({ error: 'Article not found' });
+app.put('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, async (req, res) => {
+  try {
+    const db = getSupabaseAdmin();
+    const { data: current, error: findError } = await db
+      .from('articles')
+      .select('*')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (findError) throw findError;
+    if (!current) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    const data = req.body;
+    const title = clampText(data.title || current.title, LIMITS.title, current.title);
+    const subtitle = clampText(
+      data.subtitle ?? current.subtitle,
+      LIMITS.subtitle,
+      current.subtitle || ''
+    );
+    const category =
+      clampText(data.category || current.category, LIMITS.category, current.category) ||
+      current.category;
+    const content = clampText(
+      data.content || current.content,
+      LIMITS.content,
+      current.content
+    );
+
+    let newSlug = current.slug;
+    if (data.title && clampText(data.title, LIMITS.title, '') !== current.title) {
+      newSlug = await ensureUniqueSlug(title, current.id);
+    }
+
+    const tags = Array.isArray(data.tags)
+      ? sanitizeTags(data.tags, LIMITS.tags)
+      : generateTagsFromText(
+          [title, subtitle, content].filter(Boolean).join('\n'),
+          category
+        );
+
+    const others = (await listArticleRows({})).filter((a) => a.id !== current.id);
+    const flags = computeFeedFlags(
+      title,
+      subtitle,
+      others.map((r) => ({ isFeatured: r.is_featured })),
+      {
+        isUpdate: true,
+        currentlyFeatured: current.is_featured,
+      }
+    );
+    const isBreaking =
+      data.isTopNews !== undefined
+        ? Boolean(data.isTopNews)
+        : data.isBreaking !== undefined
+          ? Boolean(data.isBreaking)
+          : flags.isBreaking;
+
+    if (flags.isFeatured) {
+      await clearOtherFeatured(current.id);
+    }
+
+    const author = data.authorName
+      ? buildAuthorFromName(
+          clampText(data.authorName, LIMITS.authorName, current.author?.name || 'Staff'),
+          current.author?.role || 'Staff Writer'
+        )
+      : current.author;
+
+    const patch = {
+      title,
+      subtitle,
+      slug: newSlug,
+      category,
+      content,
+      image_url:
+        data.imageUrl !== undefined
+          ? sanitizeMediaUrl(data.imageUrl) || current.image_url
+          : current.image_url,
+      image_caption:
+        data.imageCaption !== undefined
+          ? clampText(data.imageCaption, LIMITS.imageCaption, '')
+          : current.image_caption,
+      is_trending: current.is_trending,
+      is_breaking: isBreaking,
+      is_featured: flags.isFeatured,
+      tags,
+      video_url:
+        data.videoUrl !== undefined
+          ? sanitizeMediaUrl(data.videoUrl) || null
+          : current.video_url,
+      author,
+      read_time: readTimeFromContent(content),
+    };
+
+    const { data: updated, error } = await db
+      .from('articles')
+      .update(patch)
+      .eq('id', current.id)
+      .select('*, comments(*)')
+      .single();
+
+    if (error) throw error;
+    await recomputeTrendingFlags();
+    const refreshed = await fetchArticleWithComments({
+      column: 'id',
+      value: current.id,
+    });
+    res.json(mapArticle((refreshed || updated) as ArticleRow));
+  } catch (err) {
+    console.error('Update article failed:', err);
+    res.status(500).json({ error: 'Failed to update article' });
   }
-  article.likes += 1;
-  res.json({ likes: article.likes });
 });
 
-// 8. Add comment
-app.post('/api/news/:id/comment', (req, res) => {
-  const article = articles.find((a) => a.id === req.params.id);
-  if (!article) {
-    return res.status(404).json({ error: 'Article not found' });
+app.delete('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, async (req, res) => {
+  try {
+    const { data, error } = await getSupabaseAdmin()
+      .from('articles')
+      .delete()
+      .eq('id', req.params.id)
+      .select('id');
+
+    if (error) throw error;
+    if (!data?.length) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+    await recomputeTrendingFlags();
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete article failed:', err);
+    res.status(500).json({ error: 'Failed to delete article' });
   }
-
-  const { author, text } = req.body;
-  if (!text || !text.trim()) {
-    return res.status(400).json({ error: 'Comment text is required' });
-  }
-
-  const newComment = {
-    id: 'c-' + Date.now(),
-    author: author || 'GenZ Reader',
-    text: text.trim(),
-    createdAt: 'Just Now',
-    likes: 0,
-  };
-
-  article.comments.unshift(newComment);
-  res.status(201).json(newComment);
 });
 
-// SEO: robots.txt (admin excluded from indexing)
-app.get('/robots.txt', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
+app.post(
+  '/api/news/:id/like',
+  requireArticleUuid,
+  likeRateLimit,
+  async (req, res) => {
+  try {
+    const db = getSupabaseAdmin();
+    const { data: article, error } = await db
+      .from('articles')
+      .select('id, likes')
+      .eq('id', req.params.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!article) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+    const likes = (article.likes || 0) + 1;
+    const { error: updateError } = await db
+      .from('articles')
+      .update({ likes })
+      .eq('id', article.id);
+    if (updateError) throw updateError;
+    res.json({ likes });
+  } catch (err) {
+    console.error('Like failed:', err);
+    res.status(500).json({ error: 'Failed to like article' });
+  }
+});
+
+app.post(
+  '/api/news/:id/comment',
+  requireArticleUuid,
+  commentRateLimit,
+  async (req, res) => {
+  try {
+    const author = clampText(
+      req.body?.author || 'GenZ Reader',
+      LIMITS.commentAuthor,
+      'GenZ Reader'
+    );
+    const text = clampText(req.body?.text, LIMITS.commentBody, '');
+    if (!text) {
+      return res.status(400).json({ error: 'Comment text is required' });
+    }
+
+    const db = getSupabaseAdmin();
+    const { data: article } = await db
+      .from('articles')
+      .select('id')
+      .eq('id', req.params.id)
+      .maybeSingle();
+    if (!article) {
+      return res.status(404).json({ error: 'Article not found' });
+    }
+
+    const { data: comment, error } = await db
+      .from('comments')
+      .insert({
+        article_id: article.id,
+        author,
+        body: text,
+        likes: 0,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw error;
+    res.status(201).json({
+      id: comment.id,
+      author: comment.author,
+      text: comment.body,
+      createdAt: comment.created_at,
+      likes: comment.likes,
+    });
+  } catch (err) {
+    console.error('Comment failed:', err);
+    res.status(500).json({ error: 'Failed to add comment' });
+  }
+});
+
+// SEO
+app.get('/robots.txt', (_req, res) => {
+  const origin = publicOrigin();
   res.type('text/plain').send(`User-agent: *
 Allow: /
+Disallow: /admin
 Disallow: /genz/admin
 
 Sitemap: ${origin}/sitemap.xml
 `);
 });
 
-// SEO: dynamic sitemap for published articles
-app.get('/sitemap.xml', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
-  const urls = [
-    { loc: `${origin}/`, priority: '1.0' },
-    ...articles.map((a) => ({
-      loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
-      priority: '0.8',
-    })),
-  ];
+app.get('/sitemap.xml', async (_req, res) => {
+  try {
+    const origin = publicOrigin();
+    const rows = await listArticleRows({});
+    const urls = [
+      { loc: `${origin}/`, priority: '1.0' },
+      ...rows.map((a) => ({
+        loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
+        priority: '0.8',
+      })),
+    ];
 
-  const body = `<?xml version="1.0" encoding="UTF-8"?>
+    const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls
   .map(
     (u) => `  <url>
-    <loc>${u.loc}</loc>
+    <loc>${escapeXml(u.loc)}</loc>
     <changefreq>hourly</changefreq>
     <priority>${u.priority}</priority>
   </url>`
@@ -363,12 +960,27 @@ ${urls
   .join('\n')}
 </urlset>`;
 
-  res.type('application/xml').send(body);
+    res.type('application/xml').send(body);
+  } catch (err) {
+    console.error('Sitemap failed:', err);
+    res.status(500).send('Sitemap unavailable');
+  }
 });
 
-// --- VITE MIDDLEWARE & SERVER LISTEN ---
+function escapeXml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
 
 async function startServer() {
+  // Fail fast if env is incomplete
+  getSupabaseAnon();
+  getSupabaseAdmin();
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -383,9 +995,12 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GenZ TV News Server] Listening on http://0.0.0.0:${PORT}`);
+  app.listen(PORT, 'localhost', () => {
+    console.log(`[GenZ TV News Server] Listening on http://localhost:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

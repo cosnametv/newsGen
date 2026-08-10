@@ -11,17 +11,17 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   articles,
   onSelectArticle,
 }) => {
-  const latestArticles = articles.slice(0, 4);
+  const latestArticles = articles.slice(0, 5);
 
   return (
-    <div>
-      <div className="mb-3">
+    <div className="h-full flex flex-col">
+      <div className="mb-3 shrink-0">
         <h2 className="font-extrabold text-lg tracking-tight text-neutral-900 uppercase inline-block pb-1 border-b-2 border-amber-500">
           Latest Stories
         </h2>
       </div>
 
-      <div className="space-y-0">
+      <div className="flex-1 flex flex-col justify-between min-h-0">
         {latestArticles.map((article, idx) => (
           <div
             key={article.id}

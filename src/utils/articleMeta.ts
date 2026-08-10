@@ -16,6 +16,8 @@ const STOP_WORDS = new Set([
 function tokenize(text: string): string[] {
   return (text || '')
     .replace(/\[\/?(?:title|subtitle|heading|bold|roman|caps|quote)\]/gi, ' ')
+    .replace(/^#{1,6}\s+/gm, ' ')
+    .replace(/\*\*|\*|!!|>/g, ' ')
     .replace(/[^\w\s-]/g, ' ')
     .split(/\s+/)
     .map((w) => w.trim())
@@ -33,7 +35,7 @@ function toTag(word: string): string {
 export function generateTagsFromText(
   text: string,
   category?: string,
-  maxTags = 6
+  maxTags = 4
 ): string[] {
   const words = tokenize(text);
   const counts = new Map<string, { tag: string; count: number; firstIndex: number }>();
@@ -95,8 +97,8 @@ export interface FeedFlags {
 /**
  * Auto-calculate feed display flags.
  * - Breaking: urgency keywords in title/subtitle
- * - Trending: new stories start trending
  * - Featured: becomes hero if none exists yet (or first story)
+ * - Trending is computed separately from views + reading time
  */
 export function computeFeedFlags(
   title: string,
@@ -118,7 +120,7 @@ export function computeFeedFlags(
   }
 
   return {
-    isTrending: true,
+    isTrending: false,
     isBreaking,
     isFeatured,
   };

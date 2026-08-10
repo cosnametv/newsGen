@@ -10,6 +10,7 @@ import { ArticleCard } from './ArticleCard';
 import { ArticleMedia } from './ArticleMedia';
 import { ArticleContent } from './ArticleContent';
 import { formatPublishedDate } from '../utils/date';
+import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 
 interface ArticleDetailProps {
   article: Article;
@@ -27,6 +28,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
   onSelectArticle,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
+  useArticleReadTracking(article.id);
 
   // Computed public URL
   const publicUrl = `${window.location.origin}${article.slug}`;
@@ -96,16 +98,16 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         {/* Category & Title */}
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-red-100 text-red-600 border border-red-200 whitespace-nowrap shrink-0">
+            <span className="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-red-50 text-red-700 border border-red-100 whitespace-nowrap shrink-0">
               {article.category}
             </span>
             {article.isBreaking && (
-              <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white animate-pulse whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-red-600 text-white whitespace-nowrap shrink-0">
                 TOP NEWS
               </span>
             )}
             {article.isTrending && (
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+              <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-neutral-900 text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0">
                 <Flame className="w-3 h-3 shrink-0" /> Trending
               </span>
             )}
@@ -116,7 +118,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
           </h1>
 
           {/* Article Subtitle Callout matching reference design */}
-          <div className="border-l-[4px] border-emerald-600 bg-emerald-50/80 text-emerald-950 p-4 sm:p-5 rounded-r-xl font-medium text-sm sm:text-base leading-relaxed mb-6 shadow-xs">
+          <div className="border-l-[4px] border-red-600 bg-neutral-50 text-neutral-700 p-4 sm:p-5 rounded-r-xl font-medium text-sm sm:text-base leading-relaxed mb-6">
             {article.subtitle}
           </div>
 
@@ -127,12 +129,12 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
                 src={article.author.avatar}
                 alt={article.author.name}
                 referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-full object-cover border-2 border-red-500"
+                className="w-11 h-11 rounded-full object-cover border-2 border-neutral-200"
               />
               <div>
                 <p className="font-extrabold text-sm text-neutral-900 flex items-center gap-1">
                   By {article.author.name}
-                  <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                  <ShieldCheck className="w-4 h-4 text-red-600" />
                 </p>
                 <p className="text-xs text-neutral-500 font-medium">
                   {formatPublishedDate(article.publishedAt)}
@@ -146,7 +148,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
                 href="https://whatsapp.com/channel/0029Vb64nfN0QeambIYt5Y3W"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#25D366] hover:bg-[#1ebe57] text-white shadow-sm transition-all"
               >
                 <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
                   <path d="M12.012 2c-5.508 0-9.989 4.478-9.99 9.984 0 1.763.459 3.483 1.332 5.001l-1.417 5.178 5.297-1.389c1.462.798 3.109 1.218 4.775 1.219h.004c5.507 0 9.988-4.479 9.989-9.985 0-2.669-1.038-5.176-2.925-7.062s-4.394-2.946-7.065-2.946zm5.827 14.129c-.244.688-1.229 1.261-1.696 1.328-.468.067-.935.152-3.125-.719-2.617-1.042-4.298-3.708-4.428-3.882-.13-.173-1.058-1.408-1.058-2.688 0-1.28.672-1.908.911-2.167.239-.258.521-.325.695-.325.173 0 .347.002.499.009.16.008.373-.061.583.443.217.521.738 1.8.803 1.93.065.13.109.282.022.456-.087.173-.13.282-.26.434-.13.152-.273.34-.391.456-.13.13-.266.271-.115.531.152.26.674 1.111 1.446 1.799.993.886 1.83 1.161 2.091 1.291.26.13.412.109.564-.065.152-.173.651-.76 0.825-.998.173-.238.347-.195.586-.108.239.087 1.52.716 1.78.846.26.13.434.195.499.303.065.108.065.629-.179 1.317z"/>
@@ -194,12 +196,12 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             <span className="text-xs font-bold text-neutral-500 mr-2">
               TOPICS:
             </span>
-            {article.tags.map((tag) => (
+            {article.tags.slice(0, 4).map((tag) => (
               <span
                 key={tag}
                 className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-700 hover:bg-red-50 cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
-                #{tag}
+                {tag.replace(/^#/, '')}
               </span>
             ))}
           </div>

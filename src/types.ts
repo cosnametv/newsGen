@@ -18,7 +18,7 @@ export interface Article {
   id: string;
   title: string;
   subtitle: string;
-  slug: string; // e.g. "/Explore-Google-models-12HFJF"
+  slug: string; // e.g. "/article/explore-google-models-12HFJF"
   category: CategoryType;
   author: Author;
   publishedAt: string;

@@ -42,48 +42,50 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
 
   return (
     <div
-      className="relative"
+      className="relative flex flex-col min-w-0"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
       <div
         onClick={() => onSelectArticle(article)}
-        className="group cursor-pointer"
+        className="group cursor-pointer min-w-0"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
-          <div className="lg:col-span-6 relative aspect-[16/10] sm:aspect-[16/9] lg:aspect-[4/3] overflow-hidden rounded-xl bg-neutral-100">
-            <ArticleMedia
-              key={article.id}
-              imageUrl={article.imageUrl}
-              videoUrl={article.videoUrl}
-              alt={article.title}
-              className="w-full h-full"
-              imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              videoClassName="w-full h-full object-cover"
-              muted
-              autoPlay={Boolean(article.videoUrl)}
-            />
-            <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md z-10">
-              TOP NEWS
-            </span>
-            {article.videoUrl && (
-              <span className="absolute bottom-3 left-3 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-black/70 text-white z-10">
-                Video
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start min-w-0">
+          <div className="lg:col-span-7 min-w-0 w-full">
+            <div className="relative w-full aspect-[16/10] sm:aspect-[5/4] overflow-hidden rounded-xl bg-neutral-100">
+              <ArticleMedia
+                key={article.id}
+                imageUrl={article.imageUrl}
+                videoUrl={article.videoUrl}
+                alt={article.title}
+                className="absolute inset-0 h-full w-full"
+                imgClassName="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                videoClassName="absolute inset-0 h-full w-full object-cover"
+                muted
+                autoPlay={Boolean(article.videoUrl)}
+              />
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md z-10">
+                TOP NEWS
               </span>
-            )}
+              {article.videoUrl && (
+                <span className="absolute bottom-3 left-3 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-black/70 text-white z-10">
+                  Video
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="lg:col-span-6 flex flex-col justify-between h-full py-0.5 min-h-0">
-            <div>
+          <div className="lg:col-span-5 min-w-0 flex flex-col justify-between gap-4 py-0.5 self-stretch">
+            <div className="min-w-0">
               <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-2">
                 {article.category}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors break-words">
                 {article.title}
               </h1>
 
-              <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4">
+              <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4 break-words">
                 {article.subtitle}
               </p>
             </div>
@@ -96,7 +98,7 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
       </div>
 
       {count > 1 && (
-        <div className="flex items-center justify-center gap-1.5 mt-3">
+        <div className="flex items-center justify-center gap-1.5 mt-3 shrink-0">
           {slides.map((slide, i) => (
             <button
               key={slide.id}

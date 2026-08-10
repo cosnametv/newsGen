@@ -1,0 +1,223 @@
+import { SITE } from '../config/site';
+
+export type LegalDocId = 'privacy' | 'terms' | 'editorial';
+
+export const LEGAL_PATHS: Record<LegalDocId, string> = {
+  privacy: '/privacy',
+  terms: '/terms',
+  editorial: '/editorial-guidelines',
+};
+
+export const LEGAL_TITLES: Record<LegalDocId, string> = {
+  privacy: 'Privacy Policy',
+  terms: 'Terms of Service',
+  editorial: 'Editorial Guidelines',
+};
+
+export function parseLegalPath(pathname: string): LegalDocId | null {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const entry = Object.entries(LEGAL_PATHS).find(([, path]) => path === clean);
+  return (entry?.[0] as LegalDocId) || null;
+}
+
+type Section = { heading: string; paragraphs: string[] };
+
+export type LegalDocument = {
+  id: LegalDocId;
+  title: string;
+  effectiveDate: string;
+  intro: string;
+  sections: Section[];
+  closing: string;
+};
+
+const EFFECTIVE = '10 August 2026';
+
+export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
+  privacy: {
+    id: 'privacy',
+    title: 'Privacy Policy',
+    effectiveDate: EFFECTIVE,
+    intro: `This Privacy Policy describes how ${SITE.legalName} (“we”, “us”, “our”) collects, uses, stores, and discloses information in connection with our websites, applications, and related services (collectively, the “Service”). By accessing or using the Service, you acknowledge and agree to this Policy. If you do not agree, you must discontinue use of the Service.`,
+    sections: [
+      {
+        heading: '1. Scope and governing framework',
+        paragraphs: [
+          `We process information in a manner consistent with applicable law of the Republic of Kenya, including constitutional protections of privacy, freedom of expression, and freedom of the media. Those protections support independent publishing and do not, by themselves, create expanded private claims against ${SITE.legalName} for ordinary editorial, security, analytics, or platform operations.`,
+          `Where privacy interests apply, they are balanced against our legitimate interests as a publisher, our obligation to secure the Service, and lawful limitations recognised under Kenyan law. Nothing in this Policy enlarges your rights beyond what applicable law already provides, and nothing in this Policy waives our rights as a media organisation.`,
+        ],
+      },
+      {
+        heading: '2. Information we collect',
+        paragraphs: [
+          `We may collect: (a) technical data such as IP address, device and browser type, referring URL, pages viewed, approximate location derived from IP, and timestamps; (b) engagement data such as views, reading duration, likes, and similar interaction signals used for ranking, trending, integrity, and product improvement; (c) information you voluntarily submit, including comments, messages, or credentials for authorised staff accounts; and (d) cookies and similar technologies for session management, security, and performance.`,
+          `We may collect information reasonably necessary or useful to operate, protect, analyse, improve, and sustain the Service, except where a specific statute expressly prohibits such collection.`,
+        ],
+      },
+      {
+        heading: '3. How we use information',
+        paragraphs: [
+          `We use information to publish and distribute news; measure audience and engagement; prevent fraud, abuse, spam, and attacks; enforce our Terms of Service; prioritise content surfaces (including featured and trending placements); send operational notices; comply with legal obligations; and establish, exercise, or defend legal claims.`,
+          `We may use aggregated or de-identified data for commercial, research, reporting, and promotional purposes without further notice or compensation.`,
+        ],
+      },
+      {
+        heading: '4. Sharing and service providers',
+        paragraphs: [
+          `We may share information with hosting providers, analytics tools, authentication and database vendors, security services, professional advisers, and other processors that help us operate the Service. We may also disclose information where we believe disclosure is required by law, court order, or regulator, or is reasonably necessary to protect ${SITE.legalName}, our personnel, users, or the public.`,
+          `We do not operate a primary business of selling personal data. We reserve the right to transfer information in connection with a merger, acquisition, financing, reorganisation, or sale of assets involving ${SITE.legalName}.`,
+        ],
+      },
+      {
+        heading: '5. Retention, security, and requests',
+        paragraphs: [
+          `We retain information for as long as we consider necessary for journalism, security, legal defence, analytics, and operations. We apply reasonable technical and organisational measures, but we do not warrant that the Service is free from breach, interception, or unauthorised access.`,
+          `Where applicable law affords access, correction, or deletion rights, you may contact us. We may refuse, limit, or delay requests that are unfounded, excessive, legally privileged, harmful to editorial independence, inconsistent with our archives, or not clearly required by law. Where permitted, we may charge a reasonable fee.`,
+        ],
+      },
+      {
+        heading: '6. Children and third-party services',
+        paragraphs: [
+          `The Service is intended for a general audience. We do not knowingly target children in a manner that creates duties beyond those imposed by applicable law. Third-party websites, embeds, and advertisements are governed by their own practices; we are not responsible for them.`,
+        ],
+      },
+      {
+        heading: '7. Changes to this Policy',
+        paragraphs: [
+          `We may update this Policy at any time by posting a revised version on the Service. Continued use after posting constitutes acceptance. The effective date shown above (or any later date we publish) controls.`,
+        ],
+      },
+    ],
+    closing: `Questions about this Policy may be directed to the site administrator through the channels published on the Service. This Policy describes our practices and reservations of rights; it is not a warranty and does not constitute legal advice to you.`,
+  },
+
+  terms: {
+    id: 'terms',
+    title: 'Terms of Service',
+    effectiveDate: EFFECTIVE,
+    intro: `These Terms of Service (“Terms”) govern access to and use of ${SITE.legalName} and the Service. By using the Service, you agree to these Terms, which are designed to protect the operational, editorial, and commercial interests of ${SITE.legalName}. If you do not agree, do not use the Service.`,
+    sections: [
+      {
+        heading: '1. Media independence and publishing discretion',
+        paragraphs: [
+          `Kenyan constitutional law protects freedom of expression and freedom of the media, including the right to gather, produce, and disseminate information through electronic and other means. ${SITE.legalName} relies on that framework to select, edit, prioritise, correct, withhold, archive, or remove content in its sole discretion.`,
+          `Your ability to read, share, or submit material does not oblige us to publish, host, amplify, or retain your submissions. Ranking, moderation, and removal are editorial and operational decisions reserved to us, subject only to mandatory applicable law.`,
+        ],
+      },
+      {
+        heading: '2. Licence to access the Service',
+        paragraphs: [
+          `We grant you a limited, personal, non-exclusive, non-transferable, revocable licence to access publicly available pages for lawful personal, non-commercial use. We may suspend, throttle, restrict, or terminate access at any time, with or without notice, for any reason or for no reason.`,
+          `You may not scrape, crawl, mirror, frame, reverse engineer, bulk-download, or commercially exploit the Service or its content except with our prior written consent. Automated access that unreasonably burdens our systems is prohibited.`,
+        ],
+      },
+      {
+        heading: '3. Ownership and user submissions',
+        paragraphs: [
+          `Articles, branding, layouts, software, databases, trademarks, and compilations on the Service are owned by ${SITE.legalName} or its licensors. Access does not transfer ownership to you.`,
+          `If you submit comments or other material, you grant ${SITE.legalName} a worldwide, perpetual, irrevocable, royalty-free, transferable licence to use, reproduce, edit, publish, translate, distribute, display, and create derivative works from that material in any media, without compensation, attribution, or further approval. You waive moral rights to the maximum extent permitted by Kenyan law.`,
+        ],
+      },
+      {
+        heading: '4. Acceptable use',
+        paragraphs: [
+          `You must not use the Service to commit crime; threaten violence; harass; defame; invade privacy unlawfully; infringe intellectual property; distribute malware; attempt unauthorised access; manipulate rankings, views, likes, or other engagement metrics; or post content that we judge unlawful, misleading, spammy, or inconsistent with our Editorial Guidelines.`,
+          `Recognised legal limits on expression—including restrictions on propaganda for war, incitement to violence, hate speech, and advocacy of hatred—inform our enforcement approach. They do not limit our broader right to remove content we consider harmful to the Service, our audience, or our reputation.`,
+        ],
+      },
+      {
+        heading: '5. Disclaimers and limitation of liability',
+        paragraphs: [
+          `THE SERVICE AND ALL CONTENT ARE PROVIDED “AS IS” AND “AS AVAILABLE”. TO THE MAXIMUM EXTENT PERMITTED BY THE LAWS OF KENYA, ${SITE.legalName.toUpperCase()} DISCLAIMS ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, COMPLETENESS, AND NON-INFRINGEMENT.`,
+          `News reporting involves evolving facts. We do not guarantee that any article is complete, current, or error-free. Reliance on content is at your sole risk. We are not liable for decisions you make based on the Service.`,
+          `TO THE MAXIMUM EXTENT PERMITTED BY LAW, ${SITE.legalName.toUpperCase()} AND ITS OWNERS, EDITORS, STAFF, CONTRACTORS, AND SUPPLIERS SHALL NOT BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES, OR FOR LOSS OF PROFITS, DATA, GOODWILL, OR OPPORTUNITY, ARISING FROM THE SERVICE OR THESE TERMS, WHETHER IN CONTRACT, TORT, OR OTHERWISE.`,
+          `OUR TOTAL AGGREGATE LIABILITY FOR ANY CLAIM RELATING TO THE SERVICE SHALL NOT EXCEED ONE THOUSAND KENYA SHILLINGS (KES 1,000), OR THE MINIMUM AMOUNT REQUIRED BY MANDATORY LAW, WHICHEVER IS LOWER.`,
+        ],
+      },
+      {
+        heading: '6. Indemnity',
+        paragraphs: [
+          `You agree to indemnify, defend, and hold harmless ${SITE.legalName} and its personnel from and against any claim, loss, damage, liability, cost, or expense (including reasonable legal fees) arising out of your use of the Service, your submissions, or your breach of these Terms.`,
+        ],
+      },
+      {
+        heading: '7. Governing law and disputes',
+        paragraphs: [
+          `These Terms are governed by the laws of the Republic of Kenya. The courts of Kenya have exclusive jurisdiction, provided that we may seek injunctive or other urgent relief in any forum to protect our intellectual property, security, or reputation.`,
+          `To the extent enforceable, any claim must be brought within six (6) months after the cause of action arises, after which it is permanently barred.`,
+        ],
+      },
+      {
+        heading: '8. Changes and severability',
+        paragraphs: [
+          `We may amend these Terms at any time by posting an updated version. Continued use constitutes acceptance. If any provision is held unenforceable, the remainder remains in effect and shall be interpreted to preserve our intended protections to the fullest lawful extent.`,
+        ],
+      },
+    ],
+    closing: `These Terms protect ${SITE.legalName} as an independent digital publisher. They are not an invitation to negotiate and do not constitute consumer advice. Use of the Service constitutes acceptance of these Terms as published.`,
+  },
+
+  editorial: {
+    id: 'editorial',
+    title: 'Editorial Guidelines',
+    effectiveDate: EFFECTIVE,
+    intro: `These Editorial Guidelines explain how ${SITE.legalName} exercises publishing judgement. They are internal standards for our newsroom and for public transparency. They do not create contractual rights for readers, sources, subjects of coverage, advertisers, or contributors unless we expressly agree in a signed writing.`,
+    sections: [
+      {
+        heading: '1. Independence and public interest',
+        paragraphs: [
+          `We publish as an independent digital news service under Kenyan law that protects freedom of expression and freedom of the media, including freedom from improper State control over broadcasting, publication, and dissemination of information. Editorial independence is central to how we work.`,
+          `We also observe lawful limits on expression. We may refuse or remove material that promotes war propaganda, incites violence, constitutes hate speech, or otherwise falls outside lawful publication. Such decisions are reserved to our editorial judgement.`,
+        ],
+      },
+      {
+        heading: '2. Final editorial authority',
+        paragraphs: [
+          `${SITE.legalName} alone decides what to commission, write, edit, headline, illustrate, prioritise, correct, update, withhold, archive, or delete. No reader, commenter, source, or external party is entitled to dictate coverage, placement, tone, or removal merely because they disagree.`,
+          `We may decline stories, kill drafts, revise published pieces, or add editor’s notes without prior notice to subjects or audiences. Where we judge that news value outweighs delay, we may publish while facts are still developing.`,
+        ],
+      },
+      {
+        heading: '3. Accuracy and corrections',
+        paragraphs: [
+          `We aim for accuracy appropriate to digital newsroom conditions. We do not promise perfection. When we become aware of a material error we consider significant, we may correct, update, or clarify in the form we choose, including an in-place edit, note, replacement, or removal.`,
+          `Correction requests must be specific and supported by evidence. We are not obliged to publish a requester’s preferred wording, apology, or reply article. Silence in response to a complaint does not imply agreement.`,
+        ],
+      },
+      {
+        heading: '4. Fairness, sources, and newsgathering',
+        paragraphs: [
+          `Where practical, we seek relevant perspectives. Public-interest reporting on governance, youth affairs, technology, business, politics, culture, and sport may proceed without prior consent of the subjects.`,
+          `We may use anonymous or confidential sources when we judge that necessary. We are not obliged to disclose internal methods, unpublished material, or confidential source identities except as required by a competent court applying applicable law.`,
+        ],
+      },
+      {
+        heading: '5. Audience contributions',
+        paragraphs: [
+          `Comments and similar contributions are a privilege, not a right. We may moderate, edit, hide, or delete user content at our discretion. Engagement signals may inform ranking; attempts to manipulate them may result in removal or access restrictions.`,
+          `Publication of a comment does not mean endorsement. Removal of a comment does not imply a finding of illegality.`,
+        ],
+      },
+      {
+        heading: '6. Advertising and sponsorship',
+        paragraphs: [
+          `Editorial decisions are not for sale. Where advertising or sponsored material appears, we may label it as we consider adequate. Sponsors do not acquire control over news judgement by purchasing placement.`,
+        ],
+      },
+      {
+        heading: '7. Complaints and takedown requests',
+        paragraphs: [
+          `We take seriously credible reports of unlawful content. We also resist attempts to silence lawful journalism through intimidation, reputational pressure, or speculative legal threats.`,
+          `Takedown demands should identify the URL, the specific wording objected to, and the legal basis under Kenyan law. We will determine the response. Interim refusal to remove content pending review is not an admission of liability.`,
+        ],
+      },
+      {
+        heading: '8. Updates',
+        paragraphs: [
+          `We may revise these Guidelines at any time. They guide our newsroom practice and do not promise fixed procedures to the public.`,
+        ],
+      },
+    ],
+    closing: `${SITE.legalName} publishes in the public interest while retaining maximum lawful control over its platform, archives, and voice. Questions may be directed to the editorial desk through the Service.`,
+  },
+};

@@ -7,6 +7,7 @@ import { ArticleDetail } from './components/ArticleDetail';
 import { AdminStudio, AdminStudioTab, PublishResult } from './components/AdminStudio';
 import { AdminLogin } from './components/AdminLogin';
 import { Footer } from './components/Footer';
+import { LegalPage } from './components/LegalPage';
 import { Article, CategoryType } from './types';
 import { INITIAL_ARTICLES } from './data/initialNews';
 import { Sparkles, ChevronRight } from 'lucide-react';
@@ -24,6 +25,12 @@ import {
 } from './utils/adminAuth';
 import { useSeo } from './hooks/useSeo';
 import { SITE } from './config/site';
+import {
+  LEGAL_PATHS,
+  LEGAL_TITLES,
+  parseLegalPath,
+  type LegalDocId,
+} from './content/legal';
 
 const ADMIN_BASE = '/admin';
 
@@ -60,6 +67,9 @@ export default function App() {
   
   // Navigation State
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
+  const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() =>
+    typeof window !== 'undefined' ? parseLegalPath(window.location.pathname) : null
+  );
   const [showAdmin, setShowAdmin] = useState(() =>
     typeof window !== 'undefined' && isAdminPath(window.location.pathname)
   );
@@ -85,6 +95,12 @@ export default function App() {
           path: adminPathForTab(adminTab),
           noIndex: true,
         }
+      : legalDoc
+        ? {
+            title: LEGAL_TITLES[legalDoc],
+            description: `${LEGAL_TITLES[legalDoc]} for ${SITE.name}.`,
+            path: LEGAL_PATHS[legalDoc],
+          }
       : selectedArticle
         ? {
             title: selectedArticle.title,
@@ -191,7 +207,7 @@ export default function App() {
     }
   }, [articles, selectedArticle]);
 
-  // Sync UI from URL (admin at /admin/*, articles by slug)
+  // Sync UI from URL (admin at /admin/*, legal pages, articles by slug)
   const syncRouteFromUrl = () => {
     const path = window.location.pathname;
     const tab = parseAdminTab(path);
@@ -200,6 +216,7 @@ export default function App() {
       setShowAdmin(true);
       setAdminTab(tab);
       setSelectedArticle(null);
+      setLegalDoc(null);
       // Normalize legacy /genz/admin → /admin/write
       if (path.replace(/\/+$/, '') === '/genz/admin') {
         window.history.replaceState({}, '', adminPathForTab(tab));
@@ -208,6 +225,15 @@ export default function App() {
     }
 
     setShowAdmin(false);
+
+    const legal = parseLegalPath(path);
+    if (legal) {
+      setLegalDoc(legal);
+      setSelectedArticle(null);
+      return;
+    }
+
+    setLegalDoc(null);
 
     if (path && path !== '/' && path !== '/index.html') {
       const match = articles.find((a) => {
@@ -244,8 +270,21 @@ export default function App() {
   const handleOpenAdmin = () => {
     setShowAdmin(true);
     setSelectedArticle(null);
+    setLegalDoc(null);
     setAdminTab('create');
     const next = adminPathForTab('create');
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLegal = (doc: LegalDocId) => {
+    setLegalDoc(doc);
+    setSelectedArticle(null);
+    setShowAdmin(false);
+    setSearchQuery('');
+    const next = LEGAL_PATHS[doc];
     if (window.location.pathname !== next) {
       window.history.pushState({}, '', next);
     }
@@ -265,6 +304,7 @@ export default function App() {
   const handleSelectArticle = (article: Article) => {
     setSelectedArticle(article);
     setShowAdmin(false);
+    setLegalDoc(null);
     window.history.pushState({}, '', article.slug);
     // Increment views; server recomputes Trending from views + reading time
     fetch(`/api/news/${article.id}`)
@@ -282,6 +322,7 @@ export default function App() {
   const handleGoHome = () => {
     setSelectedArticle(null);
     setShowAdmin(false);
+    setLegalDoc(null);
     setActiveCategory('All');
     setSearchQuery('');
     if (window.location.pathname !== '/') {
@@ -473,6 +514,7 @@ export default function App() {
           }
           setActiveCategory(cat);
           setSelectedArticle(null);
+          setLegalDoc(null);
           setShowAdmin(false);
           setSearchQuery('');
           if (window.location.pathname !== '/') {
@@ -515,6 +557,11 @@ export default function App() {
               onCancel={handleGoHome}
             />
           )
+        ) : legalDoc ? (
+          <LegalPage
+            docId={legalDoc}
+            onBack={handleGoHome}
+          />
         ) : selectedArticle ? (
           /* Article Detail View (e.g. /Explore-Google-models-12HFJF) */
           <ArticleDetail
@@ -635,6 +682,7 @@ export default function App() {
           }
           setActiveCategory(cat);
           setSelectedArticle(null);
+          setLegalDoc(null);
           setShowAdmin(false);
           setSearchQuery('');
           if (window.location.pathname !== '/') {
@@ -643,6 +691,7 @@ export default function App() {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenAdmin={handleOpenAdmin}
+        onOpenLegal={handleOpenLegal}
       />
     </div>
   );

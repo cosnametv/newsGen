@@ -3,17 +3,22 @@ import { ShieldCheck } from 'lucide-react';
 import { CategoryType } from '../types';
 import { GenZTVLogo } from './GenZTVLogo';
 import { SITE } from '../config/site';
+import { LEGAL_TITLES, type LegalDocId } from '../content/legal';
 
 interface FooterProps {
   categories: string[];
   onSelectCategory: (cat: CategoryType) => void;
   onOpenAdmin: () => void;
+  onOpenLegal: (doc: LegalDocId) => void;
 }
+
+const LEGAL_ORDER: LegalDocId[] = ['privacy', 'terms', 'editorial'];
 
 export const Footer: React.FC<FooterProps> = ({
   categories,
   onSelectCategory,
   onOpenAdmin,
+  onOpenLegal,
 }) => {
   return (
     <footer className="mt-auto bg-neutral-50 text-neutral-700 border-t border-neutral-200">
@@ -60,21 +65,17 @@ export const Footer: React.FC<FooterProps> = ({
               Legal
             </h4>
             <ul className="space-y-2 text-xs font-semibold text-neutral-600">
-              <li>
-                <span className="hover:text-red-600 cursor-pointer transition-colors">
-                  Privacy Policy
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer transition-colors">
-                  Terms of Service
-                </span>
-              </li>
-              <li>
-                <span className="hover:text-red-600 cursor-pointer transition-colors">
-                  Editorial Guidelines
-                </span>
-              </li>
+              {LEGAL_ORDER.map((id) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal(id)}
+                    className="hover:text-red-600 transition-colors text-left"
+                  >
+                    {LEGAL_TITLES[id]}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
         </div>

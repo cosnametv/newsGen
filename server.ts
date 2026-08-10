@@ -941,6 +941,9 @@ app.get('/sitemap.xml', async (_req, res) => {
     const rows = await listArticleRows({});
     const urls = [
       { loc: `${origin}/`, priority: '1.0' },
+      { loc: `${origin}/privacy`, priority: '0.3' },
+      { loc: `${origin}/terms`, priority: '0.3' },
+      { loc: `${origin}/editorial-guidelines`, priority: '0.3' },
       ...rows.map((a) => ({
         loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
         priority: '0.8',

@@ -39,8 +39,15 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
 
         <div className="flex-1 flex flex-col justify-between py-1">
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
-              {article.category}
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
+                {article.category}
+              </span>
+              {article.readTime ? (
+                <span className="text-[11px] font-semibold text-neutral-500 whitespace-nowrap shrink-0">
+                  {article.readTime}
+                </span>
+              ) : null}
             </div>
             <h3 className="font-bold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug mb-1.5 transition-colors line-clamp-3">
               {article.title}
@@ -83,9 +90,16 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
       </div>
 
       <div className="mt-3 flex flex-col flex-1">
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600 mb-1">
-          {article.category}
-        </span>
+        <div className="flex items-center justify-between gap-3 mb-1">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
+            {article.category}
+          </span>
+          {article.readTime ? (
+            <span className="text-[11px] font-semibold text-neutral-500 whitespace-nowrap shrink-0">
+              {article.readTime}
+            </span>
+          ) : null}
+        </div>
 
         <h3 className="font-extrabold text-base sm:text-lg text-neutral-900 group-hover:text-red-600 leading-snug line-clamp-3 mb-1.5 transition-colors">
           {article.title}

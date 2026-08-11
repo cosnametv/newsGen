@@ -1,18 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroStory } from './components/HeroStory';
 import { TrendingSidebar } from './components/TrendingSidebar';
 import { ArticleCard } from './components/ArticleCard';
 import { ArticleDetail } from './components/ArticleDetail';
+import { ArticleDetailSkeleton } from './components/ArticleDetailSkeleton';
 import { AdminStudio, AdminStudioTab, PublishResult } from './components/AdminStudio';
 import { AdminLogin } from './components/AdminLogin';
 import { Footer } from './components/Footer';
 import { LegalPage } from './components/LegalPage';
 import { Article, CategoryType } from './types';
-import { INITIAL_ARTICLES } from './data/initialNews';
 import { Sparkles, ChevronRight } from 'lucide-react';
 import {
+  categoryPath,
+  findCategoryByPath,
+} from './utils/categoryPath';
+import {
+  findArticleByPath,
+  isHomePath,
+  isUnresolvedDeepPath,
+} from './utils/routeMatch';
+import {
+  loadArticlesCache,
+  saveArticlesCache,
+} from './utils/articlesCache';
+import { HomeFeedSkeleton } from './components/HomeFeedSkeleton';
+import {
   AdminSettings,
+  DEFAULT_CATEGORIES,
   fetchAdminSettings,
   getDefaultAdminSettings,
   persistAdminSettings,
@@ -57,16 +72,44 @@ const parseAdminTab = (path: string): AdminStudioTab | null => {
 const isAdminPath = (path: string) => parseAdminTab(path) !== null;
 
 export default function App() {
-  const [articles, setArticles] = useState<Article[]>(INITIAL_ARTICLES);
-  const [isLoading, setIsLoading] = useState(false);
-  const [activeCategory, setActiveCategory] = useState<CategoryType>('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const initialPath =
+    typeof window !== 'undefined' ? window.location.pathname : '/';
+  const cachedArticles =
+    typeof window !== 'undefined' ? loadArticlesCache() : null;
+  const [articles, setArticles] = useState<Article[]>(() => cachedArticles || []);
+  const [isLoading, setIsLoading] = useState(() => !cachedArticles?.length);
+  const [articlesReady, setArticlesReady] = useState(() =>
+    Boolean(cachedArticles && cachedArticles.length > 0)
+  );
   const [adminSettings, setAdminSettings] = useState<AdminSettings>(() =>
     getDefaultAdminSettings()
   );
-  
-  // Navigation State
-  const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
+  const [activeCategory, setActiveCategory] = useState<CategoryType>(() => {
+    if (typeof window === 'undefined') return 'All';
+    return (
+      findCategoryByPath(initialPath, [...DEFAULT_CATEGORIES]) || 'All'
+    );
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Navigation State — resolve article from URL on first paint when possible
+  const [selectedArticle, setSelectedArticle] = useState<Article | null>(() =>
+    typeof window !== 'undefined' && cachedArticles
+      ? findArticleByPath(initialPath, cachedArticles) || null
+      : null
+  );
+  const selectedArticleRef = useRef<Article | null>(selectedArticle);
+  selectedArticleRef.current = selectedArticle;
+  const [routePending, setRoutePending] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return isUnresolvedDeepPath(initialPath, {
+      articles: cachedArticles || [],
+      categories: [...DEFAULT_CATEGORIES],
+      isAdmin: isAdminPath,
+      parseLegal: parseLegalPath,
+      findCategory: findCategoryByPath,
+    });
+  });
   const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() =>
     typeof window !== 'undefined' ? parseLegalPath(window.location.pathname) : null
   );
@@ -116,7 +159,7 @@ export default function App() {
           ? {
               title: `${activeCategory} News`,
               description: `${activeCategory} stories and updates from ${SITE.name}. ${SITE.tagline}.`,
-              path: `/`,
+              path: categoryPath(activeCategory),
               keywords: [activeCategory, ...SITE.keywords],
             }
           : searchQuery.trim()
@@ -171,7 +214,7 @@ export default function App() {
     }
   };
 
-  // Fetch articles from Express backend
+  // Fetch live articles (+ cache). Never use demo/seed content.
   const fetchArticles = async () => {
     try {
       setIsLoading(true);
@@ -180,19 +223,65 @@ export default function App() {
         const data = await res.json();
         if (Array.isArray(data)) {
           setArticles(data);
+          saveArticlesCache(data);
         }
       }
     } catch (err) {
-      console.error('Failed to fetch news from API, using initial state:', err);
+      console.error('Failed to fetch news from API:', err);
     } finally {
       setIsLoading(false);
+      setArticlesReady(true);
     }
   };
 
   useEffect(() => {
-    fetchArticles();
-    fetchAdminSettings().then(setAdminSettings);
+    let cancelled = false;
+    const path = window.location.pathname;
+    const cached = loadArticlesCache() || [];
+
+    const boot = async () => {
+      fetchAdminSettings().then((settings) => {
+        if (!cancelled) setAdminSettings(settings);
+      });
+
+      // Direct article link: fetch by slug first so we never paint the home feed
+      const needsArticleResolve =
+        !isHomePath(path) &&
+        !isAdminPath(path) &&
+        !parseLegalPath(path) &&
+        !findCategoryByPath(path, [...DEFAULT_CATEGORIES]) &&
+        !findArticleByPath(path, cached);
+
+      if (needsArticleResolve) {
+        try {
+          const slugRes = await fetch(
+            `/api/news/by-slug?slug=${encodeURIComponent(path)}`
+          );
+          if (!cancelled && slugRes.ok) {
+            const article = (await slugRes.json()) as Article;
+            if (article?.id) {
+              setSelectedArticle(article);
+              setRoutePending(false);
+            }
+          }
+        } catch {
+          // Fall through to list fetch + sync
+        }
+      }
+
+      if (!cancelled) await fetchArticles();
+    };
+
+    boot();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!articlesReady) return;
+    saveArticlesCache(articles);
+  }, [articles, articlesReady]);
 
   // Keep open article badges (e.g. Trending) in sync after engagement recomputes
   useEffect(() => {
@@ -207,7 +296,7 @@ export default function App() {
     }
   }, [articles, selectedArticle]);
 
-  // Sync UI from URL (admin at /admin/*, legal pages, articles by slug)
+  // Sync UI from URL (admin at /admin/*, legal pages, categories, articles by slug)
   const syncRouteFromUrl = () => {
     const path = window.location.pathname;
     const tab = parseAdminTab(path);
@@ -217,6 +306,7 @@ export default function App() {
       setAdminTab(tab);
       setSelectedArticle(null);
       setLegalDoc(null);
+      setRoutePending(false);
       // Normalize legacy /genz/admin → /admin/write
       if (path.replace(/\/+$/, '') === '/genz/admin') {
         window.history.replaceState({}, '', adminPathForTab(tab));
@@ -230,34 +320,74 @@ export default function App() {
     if (legal) {
       setLegalDoc(legal);
       setSelectedArticle(null);
+      setRoutePending(false);
       return;
     }
 
     setLegalDoc(null);
 
-    if (path && path !== '/' && path !== '/index.html') {
-      const match = articles.find((a) => {
-        if (a.slug.toLowerCase() === path.toLowerCase()) return true;
-
-        const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
-        const cleanPath = path.replace(/^\/article\/*/, '').toLowerCase();
-        return cleanArticleSlug === cleanPath;
-      });
+    if (!isHomePath(path)) {
+      const match = findArticleByPath(path, articles);
       if (match) {
         setSelectedArticle(match);
+        setRoutePending(false);
         return;
       }
+
+      const category = findCategoryByPath(path, adminSettings.categories);
+      if (category) {
+        setSelectedArticle(null);
+        setActiveCategory(category);
+        setSearchQuery('');
+        setRoutePending(false);
+        return;
+      }
+
+      // Already viewing this URL from Visit / by-slug — keep it, never flash empty
+      const current = selectedArticleRef.current;
+      if (current && findArticleByPath(path, [current])) {
+        setRoutePending(false);
+        return;
+      }
+
+      // Deep link not resolved in the list yet — wait for articles
+      if (!articlesReady) {
+        setRoutePending(true);
+        return;
+      }
+
+      setSelectedArticle(null);
+      setRoutePending(false);
+      return;
     }
 
     setSelectedArticle(null);
+    setRoutePending(false);
+    setActiveCategory('All');
   };
 
   useEffect(() => {
     syncRouteFromUrl();
     window.addEventListener('popstate', syncRouteFromUrl);
     return () => window.removeEventListener('popstate', syncRouteFromUrl);
-  }, [articles]);
+  }, [articles, adminSettings.categories, articlesReady]);
 
+  const handleSelectCategory = (cat: CategoryType) => {
+    if (cat === 'All') {
+      handleGoHome();
+      return;
+    }
+    setActiveCategory(cat);
+    setSelectedArticle(null);
+    setLegalDoc(null);
+    setShowAdmin(false);
+    setSearchQuery('');
+    const next = categoryPath(cat);
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const handleAdminTabChange = (tab: AdminStudioTab) => {
     setAdminTab(tab);
     const next = adminPathForTab(tab);
@@ -302,10 +432,18 @@ export default function App() {
 
   // Article selection handler (updates browser history URL slug cleanly)
   const handleSelectArticle = (article: Article) => {
-    setSelectedArticle(article);
-    setShowAdmin(false);
+    const slug = article.slug?.startsWith('/')
+      ? article.slug
+      : `/${article.slug || ''}`.replace(/\/+/g, '/');
+    if (!slug || slug === '/') return;
+
+    setRoutePending(false);
     setLegalDoc(null);
-    window.history.pushState({}, '', article.slug);
+    setShowAdmin(false);
+    setSelectedArticle({ ...article, slug });
+    window.history.pushState({}, '', slug);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
     // Increment views; server recomputes Trending from views + reading time
     fetch(`/api/news/${article.id}`)
       .then(() =>
@@ -507,21 +645,7 @@ export default function App() {
         activeCategory={activeCategory}
         categories={adminSettings.categories}
         articles={articles}
-        onSelectCategory={(cat) => {
-          if (cat === 'All') {
-            handleGoHome();
-            return;
-          }
-          setActiveCategory(cat);
-          setSelectedArticle(null);
-          setLegalDoc(null);
-          setShowAdmin(false);
-          setSearchQuery('');
-          if (window.location.pathname !== '/') {
-            window.history.pushState({}, '', '/');
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onSelectCategory={handleSelectCategory}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSelectArticle={handleSelectArticle}
@@ -572,6 +696,10 @@ export default function App() {
             onLikeArticle={handleLikeArticle}
             onAddComment={handleAddComment}
           />
+        ) : routePending ? (
+          <ArticleDetailSkeleton />
+        ) : !articlesReady && articles.length === 0 ? (
+          <HomeFeedSkeleton />
         ) : (
           /* Main Feed View */
           <div className="space-y-5">
@@ -593,24 +721,44 @@ export default function App() {
               </div>
             )}
 
+            {/* Category page title */}
+            {activeCategory !== 'All' && !searchQuery && (
+              <div className="flex items-center gap-2 pb-1 border-b-2 border-neutral-200">
+                <span className="w-1 h-6 bg-red-600 rounded-full" />
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-900 uppercase">
+                  {activeCategory}
+                </h1>
+              </div>
+            )}
+
+            {/* Search results title on main feed */}
+            {searchQuery.trim() && (
+              <div className="flex items-baseline gap-2 pb-1 border-b-2 border-neutral-200">
+                <span className="w-1 h-6 bg-red-600 rounded-full shrink-0 self-center" />
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-neutral-900">
+                  <span className="text-red-600 uppercase tracking-wider text-xs sm:text-sm">
+                    Showing results for
+                  </span>{' '}
+                  <span>“{searchQuery.trim()}”</span>
+                </h1>
+              </div>
+            )}
+
             {/* News Articles Grid / Feed */}
             {filteredArticles.length === 0 ? (
               <div className="text-center py-12 border border-neutral-200 p-6 space-y-3">
                 <Sparkles className="w-10 h-10 text-red-500 mx-auto" />
                 <h3 className="font-extrabold text-lg text-neutral-900">
-                  No News Stories Found
+                  No stories found
                 </h3>
                 <p className="text-xs text-neutral-500 max-w-md mx-auto">
-                  No articles matched your filter or search query. Try searching for a different keyword or check the Admin Studio to write a new article!
+                  Nothing matched this search or category. Try another keyword, or browse Home for the latest stories.
                 </p>
                 <button
-                  onClick={() => {
-                    setActiveCategory('All');
-                    setSearchQuery('');
-                  }}
+                  onClick={handleGoHome}
                   className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md hover:bg-red-700 transition-colors"
                 >
-                  Reset Filters
+                  Back to Home
                 </button>
               </div>
             ) : activeCategory === 'All' && !searchQuery ? (
@@ -628,14 +776,14 @@ export default function App() {
                         {/* Subtopic Header with Title and More Link */}
                         <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
                           <div className="flex items-center gap-2">
-                            <span className="w-1 h-5 bg-amber-500 rounded-full" />
+                            <span className="w-1 h-5 bg-red-600 rounded-full" />
                             <h3 className="text-lg font-extrabold tracking-tight text-neutral-900 uppercase">
                               {subTopic}
                             </h3>
                           </div>
 
                           <button
-                            onClick={() => setActiveCategory(subTopic)}
+                            onClick={() => handleSelectCategory(subTopic)}
                             className="flex items-center gap-1 text-xs font-extrabold text-red-600 hover:text-red-700 uppercase tracking-wider group transition-colors"
                           >
                             <span>More</span>
@@ -674,23 +822,6 @@ export default function App() {
 
       {/* Footer */}
       <Footer
-        categories={adminSettings.categories}
-        onSelectCategory={(cat) => {
-          if (cat === 'All') {
-            handleGoHome();
-            return;
-          }
-          setActiveCategory(cat);
-          setSelectedArticle(null);
-          setLegalDoc(null);
-          setShowAdmin(false);
-          setSearchQuery('');
-          if (window.location.pathname !== '/') {
-            window.history.pushState({}, '', '/');
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenAdmin={handleOpenAdmin}
         onOpenLegal={handleOpenLegal}
       />
     </div>

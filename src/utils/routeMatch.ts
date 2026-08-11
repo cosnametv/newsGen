@@ -1,0 +1,42 @@
+import type { Article } from '../types';
+
+export function isHomePath(pathname: string): boolean {
+  const path = (pathname || '').replace(/\/+$/, '') || '/';
+  return path === '/' || path === '/index.html';
+}
+
+/** Match an article by full slug or by the segment after /article/. */
+export function findArticleByPath(
+  pathname: string,
+  articles: Article[]
+): Article | undefined {
+  const path = (pathname || '').replace(/\/+$/, '') || '/';
+  if (isHomePath(path)) return undefined;
+
+  return articles.find((a) => {
+    if (a.slug.toLowerCase() === path.toLowerCase()) return true;
+    const cleanArticleSlug = a.slug.replace(/^\/article\/*/, '').toLowerCase();
+    const cleanPath = path.replace(/^\/article\/*/, '').toLowerCase();
+    return Boolean(cleanArticleSlug) && cleanArticleSlug === cleanPath;
+  });
+}
+
+/** Path that should resolve to an article, category, admin, or legal — not the home feed yet. */
+export function isUnresolvedDeepPath(
+  pathname: string,
+  opts: {
+    articles: Article[];
+    categories: string[];
+    isAdmin: (path: string) => boolean;
+    parseLegal: (path: string) => string | null;
+    findCategory: (path: string, categories: string[]) => string | null;
+  }
+): boolean {
+  const path = (pathname || '').replace(/\/+$/, '') || '/';
+  if (isHomePath(path)) return false;
+  if (opts.isAdmin(path)) return false;
+  if (opts.parseLegal(path)) return false;
+  if (findArticleByPath(path, opts.articles)) return false;
+  if (opts.findCategory(path, opts.categories)) return false;
+  return true;
+}

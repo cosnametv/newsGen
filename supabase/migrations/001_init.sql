@@ -49,7 +49,7 @@ create table if not exists public.site_settings (
   id text primary key default 'default',
   authors text[] not null default array['Kevine Omondi', 'GenZ TV Editorial'],
   default_author text not null default 'Kevine Omondi',
-  categories text[] not null default array['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'],
+  categories text[] not null default array['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
   updated_at timestamptz not null default now()
 );
 

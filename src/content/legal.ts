@@ -1,17 +1,21 @@
 import { SITE } from '../config/site';
 
-export type LegalDocId = 'privacy' | 'terms' | 'editorial';
+export type LegalDocId = 'privacy' | 'terms' | 'editorial' | 'contact' | 'about';
 
 export const LEGAL_PATHS: Record<LegalDocId, string> = {
   privacy: '/privacy',
   terms: '/terms',
   editorial: '/editorial-guidelines',
+  contact: '/contact',
+  about: '/about',
 };
 
 export const LEGAL_TITLES: Record<LegalDocId, string> = {
   privacy: 'Privacy Policy',
   terms: 'Terms of Service',
   editorial: 'Editorial Guidelines',
+  contact: 'Contact Us',
+  about: 'About Us',
 };
 
 export function parseLegalPath(pathname: string): LegalDocId | null {
@@ -219,5 +223,90 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       },
     ],
     closing: `${SITE.legalName} publishes in the public interest while retaining maximum lawful control over its platform, archives, and voice. Questions may be directed to the editorial desk through the Service.`,
+  },
+
+  contact: {
+    id: 'contact',
+    title: 'Contact Us',
+    effectiveDate: EFFECTIVE,
+    intro: `Use this page to reach ${SITE.legalName}. Contact details are published for reader support, partnerships, and advertising enquiries.`,
+    sections: [
+      {
+        heading: '1. Publisher details',
+        paragraphs: [
+          `Business name: ${SITE.legalName}`,
+          `Location: ${SITE.contact.location}, ${SITE.contact.country}`,
+          `Website: operated as ${SITE.name}.`,
+        ],
+      },
+      {
+        heading: '2. Email contacts',
+        paragraphs: [
+          `General enquiries: ${SITE.contact.email}`,
+          `Advertising: ${SITE.contact.adsEmail}`,
+          `Reader support and corrections: ${SITE.contact.supportEmail}`,
+          `Please include your full name, organisation (if any), and a clear subject line. We aim to respond within five (5) business days. Urgent legal notices should be marked “Legal” in the subject.`,
+        ],
+      },
+      {
+        heading: '3. WhatsApp channel',
+        paragraphs: [
+          `Follow updates and announcements on our WhatsApp Channel: [GenZ News Tv](${SITE.contact.whatsappChannel})`,
+          `The channel is for broadcast updates. It is not a guaranteed support inbox and should not be used for confidential legal correspondence.`,
+        ],
+      },
+      {
+        heading: '4. Advertising enquiries',
+        paragraphs: [
+          `For sponsorship, display advertising, verification, or billing questions, email ${SITE.contact.adsEmail}. Provide campaign details, preferred dates, and any documentation your platform requires.`,
+          `Submitting an enquiry does not create a contract. ${SITE.legalName} may accept, decline, or condition advertising at its sole discretion, consistent with our Terms of Service and Editorial Guidelines.`,
+        ],
+      },
+      {
+        heading: '5. Privacy and data requests',
+        paragraphs: [
+          `For privacy-related requests under our Privacy Policy, contact ${SITE.contact.supportEmail} with sufficient detail for us to identify the request. We may verify identity and apply the limits described in that Policy.`,
+        ],
+      },
+    ],
+    closing: `This Contact Us page is maintained so readers and partners can reach ${SITE.legalName} through published channels. Prefer email for formal matters. We may update these details at any time by revising this page.`,
+  },
+
+  about: {
+    id: 'about',
+    title: 'About Us',
+    effectiveDate: EFFECTIVE,
+    intro: `${SITE.legalName} is an independent digital news platform telling the stories that shape GenZ life across Kenya and East Africa.`,
+    sections: [
+      {
+        heading: '1. Who we are',
+        paragraphs: [
+          `${SITE.legalName} publishes news, analysis, and culture coverage for a young, connected audience. We focus on politics, technology and AI, business, entertainment, and sport—with a clear East African lens.`,
+          `We are based in ${SITE.contact.location} and operate online for readers wherever they are.`,
+        ],
+      },
+      {
+        heading: '2. What we do',
+        paragraphs: [
+          `We produce original reporting and commentary for the web. Our newsroom decides what to cover, how to frame it, and when to publish. Platform features such as Top News and Trending help surface stories, but editorial judgement remains ours.`,
+          `We may update, correct, or remove published material as described in our Editorial Guidelines and Terms of Service.`,
+        ],
+      },
+      {
+        heading: '3. Our standards',
+        paragraphs: [
+          `We aim for accuracy appropriate to digital publishing. We value clarity, speed where public interest requires it, and independence from improper influence.`,
+          `Advertising and sponsorship may appear on the Service. Sponsors do not buy editorial control. See our Editorial Guidelines for how we treat sponsored material.`,
+        ],
+      },
+      {
+        heading: '4. Reach us',
+        paragraphs: [
+          `For general enquiries, advertising, or support, visit our [Contact Us](/contact) page or email ${SITE.contact.email}.`,
+          `Follow updates on our WhatsApp Channel: [GenZ News Tv](${SITE.contact.whatsappChannel})`,
+        ],
+      },
+    ],
+    closing: `${SITE.legalName} exists to inform and engage the next generation of readers. This page may be updated as the organisation grows.`,
   },
 };

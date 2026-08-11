@@ -77,15 +77,22 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
 
           <div className="lg:col-span-5 min-w-0 flex flex-col justify-between gap-4 py-0.5 self-stretch">
             <div className="min-w-0">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-2">
-                {article.category}
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-red-600">
+                  {article.category}
+                </span>
+                {article.readTime ? (
+                  <span className="text-xs font-semibold text-neutral-500 whitespace-nowrap shrink-0">
+                    {article.readTime}
+                  </span>
+                ) : null}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors break-words">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors break-words line-clamp-5">
                 {article.title}
               </h1>
 
-              <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-3 mb-4 break-words">
+              <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-4 mb-4 break-words">
                 {article.subtitle}
               </p>
             </div>

@@ -15,12 +15,12 @@ import {
   Tag,
   Heading1,
   Heading2,
-  Heading3,
   Bold,
   Italic,
   CaseUpper,
   Quote,
   List,
+  Image as ImageIcon,
   LogOut,
   CheckCircle2,
   AlertCircle,
@@ -33,6 +33,7 @@ import {
   ArticleContent,
   wrapTextareaSelection,
   prefixTextareaLines,
+  insertTextareaSnippet,
 } from './ArticleContent';
 import { AdminSettings } from '../utils/adminSettings';
 import { generateTagsFromText } from '../utils/articleMeta';
@@ -44,6 +45,7 @@ import {
   saveArticleDraft,
 } from '../utils/articleDraft';
 import { uploadAdminMedia } from '../utils/adminAuth';
+import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption } from '../utils/mediaTitle';
 
 export type AdminStudioTab = 'create' | 'manage' | 'settings';
 
@@ -101,7 +103,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [title, setTitle] = useState(initialDraft?.title || '');
   const [subtitle, setSubtitle] = useState(initialDraft?.subtitle || '');
   const [category, setCategory] = useState<CategoryType>(
-    initialDraft?.category || settings.categories[0] || 'Tech & AI'
+    initialDraft?.category || settings.categories[0] || 'Politics'
   );
   const [authorName, setAuthorName] = useState(
     initialDraft?.authorName || settings.defaultAuthor
@@ -109,13 +111,19 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [imageUrl, setImageUrl] = useState(initialDraft?.imageUrl || '');
   const [videoUrl, setVideoUrl] = useState(initialDraft?.videoUrl || '');
   const [mediaFileName, setMediaFileName] = useState(initialDraft?.mediaFileName || '');
+  const [imageCaption, setImageCaption] = useState(initialDraft?.imageCaption || '');
   const [mediaError, setMediaError] = useState('');
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [inlineImageUploading, setInlineImageUploading] = useState(false);
   const [content, setContent] = useState(initialDraft?.content || '');
   const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
   const [isTopNews, setIsTopNews] = useState(Boolean(initialDraft?.isTopNews));
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
+  const inlineImageInputRef = useRef<HTMLInputElement>(null);
+  const mediaPickKindRef = useRef<'image' | 'video' | 'any'>('any');
+
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const contentSelectionRef = useRef({ start: 0, end: 0 });
   const contentHistoryRef = useRef<{ past: string[]; future: string[] }>({
@@ -254,6 +262,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         imageUrl,
         videoUrl,
         mediaFileName,
+        imageCaption,
         content,
         tags,
         tagsTouched: false,
@@ -279,6 +288,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     imageUrl,
     videoUrl,
     mediaFileName,
+    imageCaption,
     content,
     tags,
     isTopNews,
@@ -297,6 +307,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         imageUrl,
         videoUrl,
         mediaFileName,
+        imageCaption,
         content,
         tags,
         tagsTouched: false,
@@ -320,6 +331,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     imageUrl,
     videoUrl,
     mediaFileName,
+    imageCaption,
     content,
     tags,
     isTopNews,
@@ -340,7 +352,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     mode:
       | 'title'
       | 'subtitle'
-      | 'heading'
       | 'bold'
       | 'roman'
       | 'caps'
@@ -370,9 +381,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         break;
       case 'subtitle':
         result = prefixTextareaLines(el, content, '## ');
-        break;
-      case 'heading':
-        result = prefixTextareaLines(el, content, '### ');
         break;
       case 'bold':
         result = wrapTextareaSelection(el, content, '**', '**', 'bold text');
@@ -423,6 +431,65 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     });
   };
 
+  const insertInlineImageMarkdown = (url: string, alt = 'Image') => {
+    const el = contentRef.current;
+    if (!el) return;
+
+    const remembered = contentSelectionRef.current;
+    el.setSelectionRange(remembered.start, remembered.end);
+    const scrollTop = el.scrollTop;
+    const safeAlt = alt.replace(/[[\]]/g, '').trim() || 'Image';
+    const snippet = `![${safeAlt}](${url})`;
+    const result = insertTextareaSnippet(el, content, snippet);
+    updateContent(result.next);
+    contentSelectionRef.current = {
+      start: result.selectionStart,
+      end: result.selectionEnd,
+    };
+
+    requestAnimationFrame(() => {
+      const textarea = contentRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(result.selectionStart, result.selectionEnd);
+      textarea.scrollTop = scrollTop;
+    });
+  };
+
+  const handleInlineImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name)) {
+      setMediaError('Please select an image file for inline content.');
+      return;
+    }
+    if (file.size > MAX_MEDIA_BYTES) {
+      setMediaError('File is too large. Max size is 8MB.');
+      return;
+    }
+
+    setMediaError('');
+    setInlineImageUploading(true);
+    try {
+      const result = await uploadAdminMedia(file);
+      if (result.ok === false) {
+        setMediaError(result.error);
+        return;
+      }
+      const alt =
+        mediaTitleFromFileName(preferRealFileName(file.name, result.fileName)) ||
+        result.title ||
+        'Image';
+      insertInlineImageMarkdown(result.url, alt);
+    } catch {
+      setMediaError('Could not upload that image. Try another file.');
+    } finally {
+      setInlineImageUploading(false);
+    }
+  };
+
   const hasMedia = Boolean(imageUrl || videoUrl);
 
   const handleMediaPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -431,8 +498,19 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     if (!file) return;
 
     setMediaError('');
+    const want = mediaPickKindRef.current;
+    const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name);
+    const isVideo = file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp|3g2)$/i.test(file.name);
 
-    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+    if (want === 'image' && !isImage) {
+      setMediaError('Please select an image file (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC).');
+      return;
+    }
+    if (want === 'video' && !isVideo) {
+      setMediaError('Please select a video file (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP).');
+      return;
+    }
+    if (!isImage && !isVideo) {
       setMediaError('Please select an image or video file.');
       return;
     }
@@ -450,18 +528,26 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         return;
       }
 
-      setMediaFileName(result.fileName);
+      const realName = preferRealFileName(file.name, result.fileName);
+      setMediaFileName(realName);
+      const caption =
+        mediaTitleFromFileName(realName) ||
+        result.title ||
+        mediaTitleFromFileName(file.name);
       if (result.type === 'video') {
         setVideoUrl(result.url);
         setImageUrl('');
+        setImageCaption('');
       } else {
         setImageUrl(result.url);
         setVideoUrl('');
+        setImageCaption(caption);
       }
     } catch {
       setMediaError('Could not upload that file. Try another image or video.');
     } finally {
       setMediaUploading(false);
+      mediaPickKindRef.current = 'any';
     }
   };
 
@@ -469,6 +555,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setImageUrl('');
     setVideoUrl('');
     setMediaFileName('');
+    setImageCaption('');
     setMediaError('');
   };
 
@@ -481,6 +568,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       return;
     }
 
+    const resolvedCaption =
+      resolveImageCaption(imageCaption, title, mediaFileName) ||
+      imageCaption.trim() ||
+      mediaTitleFromFileName(mediaFileName);
+
     const payload = {
       title: title.trim(),
       subtitle: subtitle.trim(),
@@ -488,6 +580,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       authorName: (authorName || settings.defaultAuthor).trim(),
       imageUrl: imageUrl.trim(),
       videoUrl: videoUrl.trim(),
+      imageCaption: resolvedCaption,
       content: content.trim(),
       tags,
       isTopNews,
@@ -556,10 +649,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setImageUrl('');
     setVideoUrl('');
     setMediaFileName('');
+    setImageCaption('');
     setMediaError('');
     setTags([]);
     setIsTopNews(false);
-    setCategory(settings.categories[0] || 'Tech & AI');
+    setCategory(settings.categories[0] || 'Politics');
     setAuthorName(settings.defaultAuthor);
     setEditingArticleId(null);
     clearArticleDraft();
@@ -570,11 +664,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     skipNextAutosaveRef.current = true;
     setTitle(draft.title);
     setSubtitle(draft.subtitle);
-    setCategory(draft.category || settings.categories[0] || 'Tech & AI');
+    setCategory(draft.category || settings.categories[0] || 'Politics');
     setAuthorName(draft.authorName || settings.defaultAuthor);
     setImageUrl(draft.imageUrl || '');
     setVideoUrl(draft.videoUrl || '');
     setMediaFileName(draft.mediaFileName || '');
+    setImageCaption(draft.imageCaption || mediaTitleFromFileName(draft.mediaFileName || ''));
     setMediaError('');
     setTags(draft.tags || []);
     setIsTopNews(Boolean(draft.isTopNews));
@@ -596,10 +691,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setImageUrl('');
     setVideoUrl('');
     setMediaFileName('');
+    setImageCaption('');
     setMediaError('');
     setTags([]);
     setIsTopNews(false);
-    setCategory(settings.categories[0] || 'Tech & AI');
+    setCategory(settings.categories[0] || 'Politics');
     setAuthorName(settings.defaultAuthor);
     setEditingArticleId(null);
     setActiveTab('create');
@@ -625,7 +721,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setAuthorName(art.author.name);
     setImageUrl(art.imageUrl || '');
     setVideoUrl(art.videoUrl || '');
-    setMediaFileName(art.videoUrl ? 'Saved video' : art.imageUrl ? 'Saved image' : '');
+    setMediaFileName(
+      art.imageCaption ||
+        (art.videoUrl ? 'Saved video' : art.imageUrl ? 'Saved image' : '')
+    );
+    setImageCaption(art.imageCaption || '');
     setMediaError('');
     setTags(art.tags || []);
     setIsTopNews(Boolean(art.isBreaking));
@@ -892,7 +992,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*,video/*"
+                    accept="image/*,.jpg,.jpeg,.jpe,.jfif,.png,.gif,.webp,.bmp,.avif,.heic,.heif"
+                    className="hidden"
+                    onChange={handleMediaPick}
+                  />
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/*,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.avi,.mkv,.3gp,.3g2"
                     className="hidden"
                     onChange={handleMediaPick}
                   />
@@ -902,7 +1009,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <button
                         type="button"
                         disabled={mediaUploading}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => {
+                          mediaPickKindRef.current = 'image';
+                          fileInputRef.current?.click();
+                        }}
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-white text-xs font-bold transition-colors"
                       >
                         <ImagePlus className="w-4 h-4" />
@@ -911,7 +1021,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <button
                         type="button"
                         disabled={mediaUploading}
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() => {
+                          mediaPickKindRef.current = 'video';
+                          videoInputRef.current?.click();
+                        }}
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 disabled:opacity-60 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
                       >
                         <Video className="w-4 h-4" />
@@ -930,7 +1043,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
 
                     <p className="text-[11px] text-neutral-500">
-                      Uploads to Supabase Storage. Image or video, max 8MB.
+                      Uploads to the database. Images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) or videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP), max 8MB.
                     </p>
 
                     {mediaFileName && (
@@ -944,16 +1057,23 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     )}
 
                     {hasMedia && (
-                      <div className="rounded-xl overflow-hidden border border-neutral-200 aspect-video bg-neutral-100">
-                        <ArticleMedia
-                          imageUrl={imageUrl}
-                          videoUrl={videoUrl}
-                          alt="Hero media preview"
-                          className="w-full h-full"
-                          controls={Boolean(videoUrl)}
-                          muted
-                  />
-                </div>
+                      <figure className="rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100">
+                        <div className="aspect-video">
+                          <ArticleMedia
+                            imageUrl={imageUrl}
+                            videoUrl={videoUrl}
+                            alt={imageCaption || 'Hero media preview'}
+                            className="w-full h-full"
+                            controls={Boolean(videoUrl)}
+                            muted
+                          />
+                        </div>
+                        {imageCaption.trim() && !videoUrl ? (
+                          <figcaption className="p-2.5 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
+                            {imageCaption.trim()}
+                          </figcaption>
+                        ) : null}
+                      </figure>
                     )}
               </div>
                 </div>
@@ -991,11 +1111,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                   <div className="rounded-xl border border-neutral-300 overflow-hidden bg-white flex flex-col flex-1 min-h-[28rem]">
                     <div className="flex flex-wrap gap-1 p-2 border-b border-neutral-200 bg-neutral-50 shrink-0">
+                      <input
+                        ref={inlineImageInputRef}
+                        type="file"
+                        accept="image/*,.jpg,.jpeg,.jpe,.jfif,.png,.gif,.webp,.bmp,.avif,.heic,.heif"
+                        className="hidden"
+                        onChange={handleInlineImagePick}
+                      />
                       {(
                         [
                           { mode: 'title', label: 'Title', icon: Heading1 },
                           { mode: 'subtitle', label: 'Subtitle', icon: Heading2 },
-                          { mode: 'heading', label: 'Heading', icon: Heading3 },
                           { mode: 'bold', label: 'Bold', icon: Bold },
                           { mode: 'roman', label: 'Roman', icon: Italic },
                           { mode: 'caps', label: 'Caps', icon: CaseUpper },
@@ -1015,6 +1141,23 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <span className="hidden sm:inline">{label}</span>
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => inlineImageInputRef.current?.click()}
+                        disabled={inlineImageUploading}
+                        title="Insert image"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-neutral-700 bg-white border border-neutral-200 hover:border-red-500 hover:text-red-600 transition-colors disabled:opacity-60"
+                      >
+                        {inlineImageUploading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ImageIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {inlineImageUploading ? 'Uploading...' : 'Image'}
+                        </span>
+                      </button>
                     </div>
 
                     {showContentPreview ? (
@@ -1030,7 +1173,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <textarea
                           ref={contentRef}
                           required
-                          placeholder={`Write your article here.\n\nUse Markdown: # Title, ## Subtitle, ### Heading, **bold**, *roman*, !!CAPS!!, > quote, - list.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
+                          placeholder={`Write your article here.\n\nUse Markdown: # Title, ## Subtitle, **bold**, *roman*, !!CAPS!!, > quote, - list.\nUse the Image button to insert photos in the article.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
                           value={content}
                           onChange={(e) => updateContent(e.target.value)}
                           onSelect={rememberContentSelection}
@@ -1046,7 +1189,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     )}
                   </div>
                   <p className="mt-1.5 text-[11px] text-neutral-500 shrink-0">
-                    Tip: Title uses #, Subtitle ##, Heading ###, Bold **, Roman *, Caps !!text!!, Quote {'>'}, List -.
+                    Tip: Title uses #, Subtitle ##, Bold **, Roman *, Caps !!text!!, Quote {'>'}, List -. Use Image to insert photos in the body.
                   </p>
                 </div>
 
@@ -1443,9 +1586,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const article = publishOverlay.article;
-                          setPublishOverlay(null);
-                          if (article) onViewArticle(article);
+                          if (!publishedUrl) return;
+                          window.open(publishedUrl, '_blank', 'noopener,noreferrer');
                         }}
                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
                       >

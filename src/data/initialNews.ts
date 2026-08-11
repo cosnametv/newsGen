@@ -150,7 +150,7 @@ Parliamentary representatives present pledged to introduce a private member's bi
     title: 'Creative Economy Boom: How Kenyan Digital Creators are Monetizing GenZ Pop Culture',
     subtitle: 'Short-form media production, live podcasting, and digital fashion brands drive $45M industry growth.',
     slug: '/article/Creative-Economy-Boom-Kenyan-Creators-44M91L',
-    category: 'Entertainment',
+    category: 'Global',
     author: {
       name: 'Njeri Chege',
       avatar: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&q=80&w=200',

@@ -16,7 +16,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   return (
     <div className="h-full flex flex-col">
       <div className="mb-3 shrink-0">
-        <h2 className="font-extrabold text-lg tracking-tight text-neutral-900 uppercase inline-block pb-1 border-b-2 border-amber-500">
+        <h2 className="font-extrabold text-lg tracking-tight text-neutral-900 uppercase inline-block pb-1 border-b-2 border-red-600">
           Latest Stories
         </h2>
       </div>
@@ -32,7 +32,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
                 : ''
             }`}
           >
-            <h3 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors">
+            <h3 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors line-clamp-2">
               {article.title}
             </h3>
             <p className="text-xs text-neutral-500 mt-1 font-medium">

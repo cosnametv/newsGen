@@ -1,9 +1,9 @@
 export const DEFAULT_CATEGORIES = [
   'Politics',
-  'Tech & AI',
   'Business',
-  'Entertainment',
+  'Tech & AI',
   'Sports',
+  'Global',
 ] as const;
 
 export const DEFAULT_AUTHORS = ['Kevine Omondi', 'GenZ TV Editorial'] as const;

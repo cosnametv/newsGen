@@ -192,7 +192,7 @@ Parliamentary representatives present pledged to introduce a private member's bi
     subtitle:
       'Short-form media production, live podcasting, and digital fashion brands drive $45M industry growth.',
     slug: SEED_SLUGS[3],
-    category: 'Entertainment',
+    category: 'Global',
     author: {
       name: 'Njeri Chege',
       avatar: avatar('Njeri Chege'),
@@ -306,7 +306,7 @@ async function main() {
       'GenZ TV Editorial',
     ],
     default_author: 'Kevine Omondi',
-    categories: ['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'],
+    categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
   });
   if (settingsError) throw settingsError;
 

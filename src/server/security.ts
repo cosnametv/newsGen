@@ -70,49 +70,92 @@ export function isUuid(value: string): boolean {
   );
 }
 
+const sniffJpeg = (b: Buffer) =>
+  b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const sniffPng = (b: Buffer) =>
+  b.length > 7 &&
+  b[0] === 0x89 &&
+  b[1] === 0x50 &&
+  b[2] === 0x4e &&
+  b[3] === 0x47;
+const sniffGif = (b: Buffer) =>
+  b.length > 5 && b.toString('ascii', 0, 3) === 'GIF';
+const sniffWebp = (b: Buffer) =>
+  b.length > 11 &&
+  b.toString('ascii', 0, 4) === 'RIFF' &&
+  b.toString('ascii', 8, 12) === 'WEBP';
+const sniffBmp = (b: Buffer) =>
+  b.length > 1 && b[0] === 0x42 && b[1] === 0x4d;
+const sniffAvifOrHeic = (b: Buffer) =>
+  b.length > 11 && b.toString('ascii', 4, 8) === 'ftyp';
+const sniffMp4Family = (b: Buffer) =>
+  b.length > 11 && b.toString('ascii', 4, 8) === 'ftyp';
+const sniffWebm = (b: Buffer) =>
+  b.length > 3 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+const sniffOgg = (b: Buffer) =>
+  b.length > 3 && b.toString('ascii', 0, 4) === 'OggS';
+const sniffAvi = (b: Buffer) =>
+  b.length > 11 &&
+  b.toString('ascii', 0, 4) === 'RIFF' &&
+  b.toString('ascii', 8, 12) === 'AVI ';
+
 const ALLOWED_MEDIA: Record<
   string,
   { ext: string; kind: 'image' | 'video'; sniff: (buf: Buffer) => boolean }
 > = {
-  'image/jpeg': {
-    ext: '.jpg',
-    kind: 'image',
-    sniff: (b) => b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
-  },
-  'image/png': {
-    ext: '.png',
-    kind: 'image',
-    sniff: (b) =>
-      b.length > 7 &&
-      b[0] === 0x89 &&
-      b[1] === 0x50 &&
-      b[2] === 0x4e &&
-      b[3] === 0x47,
-  },
-  'image/webp': {
-    ext: '.webp',
-    kind: 'image',
-    sniff: (b) =>
-      b.length > 11 &&
-      b.toString('ascii', 0, 4) === 'RIFF' &&
-      b.toString('ascii', 8, 12) === 'WEBP',
-  },
-  'image/gif': {
-    ext: '.gif',
-    kind: 'image',
-    sniff: (b) => b.length > 5 && b.toString('ascii', 0, 3) === 'GIF',
-  },
-  'video/mp4': {
-    ext: '.mp4',
+  'image/jpeg': { ext: '.jpg', kind: 'image', sniff: sniffJpeg },
+  'image/jpg': { ext: '.jpg', kind: 'image', sniff: sniffJpeg },
+  'image/pjpeg': { ext: '.jpg', kind: 'image', sniff: sniffJpeg },
+  'image/png': { ext: '.png', kind: 'image', sniff: sniffPng },
+  'image/x-png': { ext: '.png', kind: 'image', sniff: sniffPng },
+  'image/webp': { ext: '.webp', kind: 'image', sniff: sniffWebp },
+  'image/gif': { ext: '.gif', kind: 'image', sniff: sniffGif },
+  'image/bmp': { ext: '.bmp', kind: 'image', sniff: sniffBmp },
+  'image/x-ms-bmp': { ext: '.bmp', kind: 'image', sniff: sniffBmp },
+  'image/avif': { ext: '.avif', kind: 'image', sniff: sniffAvifOrHeic },
+  'image/heic': { ext: '.heic', kind: 'image', sniff: sniffAvifOrHeic },
+  'image/heif': { ext: '.heif', kind: 'image', sniff: sniffAvifOrHeic },
+  'video/mp4': { ext: '.mp4', kind: 'video', sniff: sniffMp4Family },
+  'video/webm': { ext: '.webm', kind: 'video', sniff: sniffWebm },
+  'video/quicktime': { ext: '.mov', kind: 'video', sniff: sniffMp4Family },
+  'video/x-m4v': { ext: '.m4v', kind: 'video', sniff: sniffMp4Family },
+  'video/m4v': { ext: '.m4v', kind: 'video', sniff: sniffMp4Family },
+  'video/ogg': { ext: '.ogv', kind: 'video', sniff: sniffOgg },
+  'video/ogv': { ext: '.ogv', kind: 'video', sniff: sniffOgg },
+  'video/x-msvideo': { ext: '.avi', kind: 'video', sniff: sniffAvi },
+  'video/avi': { ext: '.avi', kind: 'video', sniff: sniffAvi },
+  'video/x-matroska': {
+    ext: '.mkv',
     kind: 'video',
-    sniff: (b) => b.length > 11 && b.toString('ascii', 4, 8) === 'ftyp',
+    // EBML header (same family as WebM)
+    sniff: sniffWebm,
   },
-  'video/webm': {
-    ext: '.webm',
-    kind: 'video',
-    sniff: (b) =>
-      b.length > 3 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
-  },
+  'video/3gpp': { ext: '.3gp', kind: 'video', sniff: sniffMp4Family },
+  'video/3gpp2': { ext: '.3g2', kind: 'video', sniff: sniffMp4Family },
+};
+
+const EXT_TO_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.jpe': 'image/jpeg',
+  '.jfif': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/x-m4v',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.ogg': 'video/ogg',
+  '.avi': 'video/x-msvideo',
+  '.mkv': 'video/x-matroska',
+  '.3gp': 'video/3gpp',
+  '.3g2': 'video/3gpp2',
 };
 
 export function validateUploadedMedia(file: {
@@ -122,18 +165,45 @@ export function validateUploadedMedia(file: {
 }):
   | { ok: true; contentType: string; ext: string; kind: 'image' | 'video' }
   | { ok: false; error: string } {
-  const mime = String(file.mimetype || '')
+  const rawMime = String(file.mimetype || '')
     .toLowerCase()
     .split(';')[0]
     .trim();
+  const original = String(file.originalname || '');
+  const extFromName = (
+    original.includes('.') ? original.slice(original.lastIndexOf('.')) : ''
+  ).toLowerCase();
+
+  let mime = rawMime;
+  if (!ALLOWED_MEDIA[mime] && EXT_TO_MIME[extFromName]) {
+    mime = EXT_TO_MIME[extFromName];
+  }
+
   const rule = ALLOWED_MEDIA[mime];
   if (!rule) {
-    return { ok: false, error: 'Only JPEG, PNG, WebP, GIF, MP4, or WebM are allowed.' };
+    return {
+      ok: false,
+      error:
+        'Unsupported file type. Use common images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) or videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP).',
+    };
   }
+
+  // Prefer declared extension when it matches the kind; otherwise use canonical ext
+  const preferredExt =
+    EXT_TO_MIME[extFromName] &&
+    ALLOWED_MEDIA[EXT_TO_MIME[extFromName]]?.kind === rule.kind
+      ? extFromName
+      : rule.ext;
+
   if (!rule.sniff(file.buffer)) {
     return { ok: false, error: 'File content does not match the declared type.' };
   }
-  return { ok: true, contentType: mime, ext: rule.ext, kind: rule.kind };
+  return {
+    ok: true,
+    contentType: mime.startsWith('image/jpg') ? 'image/jpeg' : mime,
+    ext: preferredExt.startsWith('.') ? preferredExt : rule.ext,
+    kind: rule.kind,
+  };
 }
 
 export function secureMediaObjectName(ext: string): string {

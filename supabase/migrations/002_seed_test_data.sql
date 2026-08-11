@@ -17,10 +17,10 @@ set
   default_author = 'Kevine Omondi',
   categories = array[
     'Politics',
-    'Tech & AI',
     'Business',
-    'Entertainment',
-    'Sports'
+    'Tech & AI',
+    'Sports',
+    'Global'
   ]
 where id = 'default';
 
@@ -166,7 +166,7 @@ Parliamentary representatives present pledged to introduce a private member's bi
     'Creative Economy Boom: How Kenyan Digital Creators are Monetizing GenZ Pop Culture',
     'Short-form media production, live podcasting, and digital fashion brands drive $45M industry growth.',
     '/article/Creative-Economy-Boom-Kenyan-Creators-44M91L',
-    'Entertainment',
+    'Global',
     '{"name":"Njeri Chege","avatar":"https://ui-avatars.com/api/?name=Njeri%20Chege&background=dc2626&color=fff&size=128&bold=true","role":"Culture & Lifestyle Writer"}'::jsonb,
     now() - interval '3 hours',
     '4 min read',

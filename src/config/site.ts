@@ -1,5 +1,9 @@
 /** Canonical brand + SEO defaults for GenZ TV News */
 
+/** Shared dark shell for sticky nav + footer (matte near-black → charcoal). */
+export const SHELL_DARK_BG =
+  'bg-gradient-to-r from-[#0f1115] via-[#161a20] to-[#1c2128]';
+
 export const SITE = {
   name: 'GenZ TV News',
   shortName: 'GenZ TV',
@@ -25,6 +29,14 @@ export const SITE = {
   defaultOgImage:
     'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200',
   copyrightYear: 2026,
+  contact: {
+    email: 'hello@genztv.news',
+    adsEmail: 'ads@genztv.news',
+    supportEmail: 'support@genztv.news',
+    whatsappChannel: 'https://whatsapp.com/channel/0029Vb64nfN0QeambIYt5Y3W',
+    location: 'Nairobi, Kenya',
+    country: 'Kenya',
+  },
 } as const;
 
 export function absoluteUrl(path = '/'): string {

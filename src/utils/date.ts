@@ -76,3 +76,20 @@ function formatDateToFull(date: Date): string {
 
   return `${monthName} ${day}, ${year} ${hours}:${minutes}`;
 }
+
+/** Always returns e.g. "August 10, 2026 15:49" for article bylines. */
+export function formatPublishedDateTime(publishedAt: string): string {
+  if (!publishedAt) return '';
+
+  const parsed = new Date(publishedAt);
+  if (!isNaN(parsed.getTime())) {
+    return formatDateToFull(parsed);
+  }
+
+  const relative = formatPublishedDate(publishedAt);
+  if (relative && !/ago|just now/i.test(relative)) {
+    return relative;
+  }
+
+  return formatDateToFull(new Date());
+}

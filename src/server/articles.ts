@@ -91,5 +91,6 @@ export function readTimeFromContent(content: string): string {
     .trim()
     .split(/\s+/)
     .filter(Boolean).length;
-  return `${Math.max(2, Math.ceil(words / 180))} min read`;
+  const mins = Math.max(1, Math.ceil(words / 180));
+  return `${mins} ${mins === 1 ? 'min' : 'mins'} read`;
 }

@@ -5,6 +5,7 @@ import multer from 'multer';
 import helmet from 'helmet';
 import { createServer as createViteServer } from 'vite';
 import { generateSlug } from './src/utils/slug.js';
+import { categoryPath } from './src/utils/categoryPath.js';
 import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
 import { pickTrendingIds } from './src/utils/trending.js';
 import { buildAuthorFromName } from './src/utils/author.js';
@@ -61,8 +62,8 @@ const upload = multer({
     fields: 5,
     parts: 8,
     fieldNameSize: 100,
-  },
-});
+    },
+  });
 
 app.use(express.json({ limit: '512kb' }));
 
@@ -269,7 +270,7 @@ function friendlyAuthError(message?: string) {
     return 'Invalid email or password.';
   }
   if (raw.includes('email not confirmed')) {
-    return 'Email is not confirmed. Re-run scripts/ensure-admin-user.ts or confirm in Supabase.';
+    return 'Email is not confirmed. Re-run scripts/ensure-admin-user.ts or confirm the account in the database.';
   }
   if (raw.includes('too many requests')) {
     return 'Too many login attempts. Wait a moment and try again.';
@@ -327,7 +328,7 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
     });
   } catch (err) {
     console.error('Login failed:', err);
-    res.status(500).json({ error: 'Login failed. Check Supabase configuration.' });
+    res.status(500).json({ error: 'Login failed. Check database configuration.' });
   }
 });
 
@@ -369,7 +370,7 @@ app.get('/api/settings', async (_req, res) => {
       return res.json({
         authors: ['Kevine Omondi', 'GenZ TV Editorial'],
         defaultAuthor: 'Kevine Omondi',
-        categories: ['Politics', 'Tech & AI', 'Business', 'Entertainment', 'Sports'],
+        categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
       });
     }
     res.json({
@@ -465,11 +466,35 @@ app.post(
       }
 
       const { data } = db.storage.from('media').getPublicUrl(objectPath);
+      const fromField = path.basename(
+        String((req.body && req.body.fileName) || '')
+      );
+      const fromMulter = path.basename(file.originalname || '');
+      const rawName = fromMulter || fromField;
+      const originalBase = rawName
+        .replace(/[^a-zA-Z0-9._\-\s]/g, '')
+        .trim();
+      const looksGeneric =
+        !originalBase || /^upload(\.[a-z0-9]+)?$/i.test(originalBase);
+      const fieldClean = fromField
+        .replace(/[^a-zA-Z0-9._\-\s]/g, '')
+        .trim();
+      const displayName =
+        (!looksGeneric ? originalBase : '') ||
+        fieldClean ||
+        originalBase ||
+        `upload${checked.ext}`;
+      const title = displayName
+        .replace(/\.[^.]+$/, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
       res.status(201).json({
         url: data.publicUrl,
         type: checked.kind,
         path: objectPath,
-        fileName: `upload${checked.ext}`,
+        fileName: displayName,
+        title,
       });
     } catch (err) {
       console.error('Media upload failed:', err);
@@ -502,9 +527,9 @@ app.get('/api/news', async (req, res) => {
 app.get('/api/news/by-slug', viewRateLimit, async (req, res) => {
   try {
     const slug = clampText(req.query.slug, LIMITS.slugQuery, '');
-    if (!slug) {
-      return res.status(400).json({ error: 'Slug parameter is required' });
-    }
+  if (!slug) {
+    return res.status(400).json({ error: 'Slug parameter is required' });
+  }
 
     const row = await fetchArticleWithComments({ column: 'slug', value: slug });
     if (!row) {
@@ -579,7 +604,7 @@ app.post(
       throw findError;
     }
     if (!current) {
-      return res.status(404).json({ error: 'Article not found' });
+    return res.status(404).json({ error: 'Article not found' });
     }
 
     const nextSeconds = (current.read_seconds || 0) + seconds;
@@ -613,15 +638,15 @@ app.post(
 
 app.post('/api/news', requireAdmin, writeRateLimit, async (req, res) => {
   try {
-    const data = req.body;
+  const data = req.body;
     const title = clampText(data.title, LIMITS.title, '');
     const content = clampText(data.content, LIMITS.content, '');
     if (!title || !content) {
-      return res.status(400).json({ error: 'Title and content are required' });
-    }
+    return res.status(400).json({ error: 'Title and content are required' });
+  }
 
     const subtitle = clampText(data.subtitle, LIMITS.subtitle, '');
-    const category = clampText(data.category, LIMITS.category, 'Tech & AI') || 'Tech & AI';
+    const category = clampText(data.category, LIMITS.category, 'Politics') || 'Politics';
     const tags = Array.isArray(data.tags)
       ? sanitizeTags(data.tags, LIMITS.tags)
       : generateTagsFromText(
@@ -655,7 +680,7 @@ app.post('/api/news', requireAdmin, writeRateLimit, async (req, res) => {
     const insert = {
       title,
       subtitle,
-      slug: finalSlug,
+    slug: finalSlug,
       category,
       author,
       read_time: readTimeFromContent(content),
@@ -668,16 +693,16 @@ app.post('/api/news', requireAdmin, writeRateLimit, async (req, res) => {
       content,
       summary_bullets:
         Array.isArray(data.summaryBullets) && data.summaryBullets.length > 0
-          ? data.summaryBullets
+      ? data.summaryBullets
               .map((b: unknown) => clampText(b, 200, ''))
               .filter(Boolean)
               .slice(0, 8)
-          : [
-              'Breaking news report published on GenZ TV News.',
-              'Read full analysis and community discussions below.',
-            ],
-      views: 1,
-      likes: 0,
+      : [
+          'Breaking news report published on GenZ TV News.',
+          'Read full analysis and community discussions below.',
+        ],
+    views: 1,
+    likes: 0,
       is_trending: false,
       is_breaking: isBreaking,
       is_featured: flags.isFeatured,
@@ -718,10 +743,10 @@ app.put('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, async
 
     if (findError) throw findError;
     if (!current) {
-      return res.status(404).json({ error: 'Article not found' });
-    }
+    return res.status(404).json({ error: 'Article not found' });
+  }
 
-    const data = req.body;
+  const data = req.body;
     const title = clampText(data.title || current.title, LIMITS.title, current.title);
     const subtitle = clampText(
       data.subtitle ?? current.subtitle,
@@ -780,7 +805,7 @@ app.put('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, async
     const patch = {
       title,
       subtitle,
-      slug: newSlug,
+    slug: newSlug,
       category,
       content,
       image_url:
@@ -833,7 +858,7 @@ app.delete('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, as
 
     if (error) throw error;
     if (!data?.length) {
-      return res.status(404).json({ error: 'Article not found' });
+    return res.status(404).json({ error: 'Article not found' });
     }
     await recomputeTrendingFlags();
     res.json({ success: true });
@@ -856,9 +881,9 @@ app.post(
       .eq('id', req.params.id)
       .maybeSingle();
     if (error) throw error;
-    if (!article) {
-      return res.status(404).json({ error: 'Article not found' });
-    }
+  if (!article) {
+    return res.status(404).json({ error: 'Article not found' });
+  }
     const likes = (article.likes || 0) + 1;
     const { error: updateError } = await db
       .from('articles')
@@ -939,11 +964,26 @@ app.get('/sitemap.xml', async (_req, res) => {
   try {
     const origin = publicOrigin();
     const rows = await listArticleRows({});
+    const { data: settingsRow } = await getSupabaseAdmin()
+      .from('site_settings')
+      .select('categories')
+      .eq('id', 'default')
+      .maybeSingle();
+    const categories: string[] = Array.isArray(settingsRow?.categories)
+      ? settingsRow.categories.map(String).filter(Boolean)
+      : ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'];
+
     const urls = [
       { loc: `${origin}/`, priority: '1.0' },
+      ...categories.map((cat) => ({
+        loc: `${origin}${categoryPath(cat)}`,
+        priority: '0.7',
+      })),
       { loc: `${origin}/privacy`, priority: '0.3' },
       { loc: `${origin}/terms`, priority: '0.3' },
       { loc: `${origin}/editorial-guidelines`, priority: '0.3' },
+      { loc: `${origin}/contact`, priority: '0.4' },
+      { loc: `${origin}/about`, priority: '0.4' },
       ...rows.map((a) => ({
         loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
         priority: '0.8',

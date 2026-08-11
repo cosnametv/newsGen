@@ -58,6 +58,25 @@ export function prefixTextareaLines(
   };
 }
 
+/** Insert text at the current textarea caret (or replace selection). */
+export function insertTextareaSnippet(
+  textarea: HTMLTextAreaElement,
+  value: string,
+  snippet: string
+): { next: string; selectionStart: number; selectionEnd: number } {
+  const start = textarea.selectionStart;
+  const end = textarea.selectionEnd;
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const needsLead =
+    before.length > 0 && !before.endsWith('\n') && !before.endsWith('\n\n');
+  const needsTrail = after.length > 0 && !after.startsWith('\n');
+  const insertion = `${needsLead ? '\n\n' : ''}${snippet}${needsTrail ? '\n\n' : ''}`;
+  const next = before + insertion + after;
+  const caret = before.length + insertion.length;
+  return { next, selectionStart: caret, selectionEnd: caret };
+}
+
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const pattern =
@@ -138,6 +157,26 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
     <div className="max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
       {blocks.map((block, idx) => {
         const key = `block-${idx}`;
+
+        // Inline / block images: ![alt](https://...)
+        const imageMatch = block.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)$/i);
+        if (imageMatch) {
+          const [, alt, src] = imageMatch;
+          return (
+            <figure key={key} className="my-4 rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100">
+              <img
+                src={src}
+                alt={alt || 'Article image'}
+                referrerPolicy="no-referrer"
+                className="w-full max-h-[520px] object-cover"
+                loading="lazy"
+              />
+              <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
+                {alt || 'Image'}
+              </figcaption>
+            </figure>
+          );
+        }
 
         // Check ### before ## before # so markdown levels don't collide
         if (/^\[heading\]/i.test(block) || /^###\s/.test(block)) {

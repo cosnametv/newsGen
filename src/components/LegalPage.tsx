@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { LEGAL_DOCUMENTS, type LegalDocId } from '../content/legal';
 import { SITE } from '../config/site';
@@ -6,6 +6,70 @@ import { SITE } from '../config/site';
 interface LegalPageProps {
   docId: LegalDocId;
   onBack: () => void;
+}
+
+const LINK_CLASS =
+  'font-semibold text-red-600 hover:text-red-700 underline underline-offset-2';
+
+/** Renders [label](url) markdown links and bare emails as clickable anchors. */
+function renderLinkedText(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern =
+    /\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[a-zA-Z0-9/_-]*)\)|([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    if (match[1] && match[2]) {
+      const href = match[2];
+      const external = /^https?:\/\//i.test(href);
+      nodes.push(
+        <a
+          key={`l-${key++}`}
+          href={href}
+          className={LINK_CLASS}
+          {...(external
+            ? { target: '_blank', rel: 'noopener noreferrer' }
+            : {})}
+          onClick={
+            !external
+              ? (e) => {
+                  // Let App routing handle internal legal paths via normal navigation
+                  // when user clicks; pushState for SPA paths that LegalPage owns.
+                  if (href.startsWith('/')) {
+                    e.preventDefault();
+                    window.history.pushState({}, '', href);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }
+                }
+              : undefined
+          }
+        >
+          {match[1]}
+        </a>
+      );
+    } else if (match[3]) {
+      nodes.push(
+        <a key={`e-${key++}`} href={`mailto:${match[3]}`} className={LINK_CLASS}>
+          {match[3]}
+        </a>
+      );
+    }
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes.length > 0 ? nodes : [text];
 }
 
 export const LegalPage: React.FC<LegalPageProps> = ({ docId, onBack }) => {
@@ -38,7 +102,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docId, onBack }) => {
             Effective date: {doc.effectiveDate}
           </p>
           <p className="text-sm sm:text-base text-neutral-700 leading-relaxed">
-            {doc.intro}
+            {renderLinkedText(doc.intro)}
           </p>
         </header>
 
@@ -53,7 +117,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docId, onBack }) => {
                   key={`${section.heading}-${i}`}
                   className="text-sm sm:text-[15px] text-neutral-700 leading-relaxed"
                 >
-                  {p}
+                  {renderLinkedText(p)}
                 </p>
               ))}
             </section>
@@ -61,7 +125,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docId, onBack }) => {
         </div>
 
         <p className="text-sm text-neutral-600 leading-relaxed border-t border-neutral-200 pt-6">
-          {doc.closing}
+          {renderLinkedText(doc.closing)}
         </p>
       </article>
     </div>

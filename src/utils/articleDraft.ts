@@ -6,6 +6,7 @@ export interface ArticleDraft {
   imageUrl: string;
   videoUrl: string;
   mediaFileName: string;
+  imageCaption?: string;
   content: string;
   tags: string[];
   tagsTouched: boolean;
@@ -44,6 +45,7 @@ export function loadArticleDraft(): ArticleDraft | null {
       imageUrl: String(parsed.imageUrl || ''),
       videoUrl: String(parsed.videoUrl || ''),
       mediaFileName: String(parsed.mediaFileName || ''),
+      imageCaption: String(parsed.imageCaption || ''),
       content: String(parsed.content || ''),
       tags: Array.isArray(parsed.tags) ? parsed.tags.map(String) : [],
       tagsTouched: Boolean(parsed.tagsTouched),

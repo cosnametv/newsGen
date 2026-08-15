@@ -3,7 +3,6 @@ import path from 'path';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import helmet from 'helmet';
-import { createServer as createViteServer } from 'vite';
 import { generateSlug } from './src/utils/slug.js';
 import { categoryPath } from './src/utils/categoryPath.js';
 import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
@@ -41,9 +40,26 @@ import {
 
 dotenv.config();
 
-const app = express();
+export const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const isVercel = process.env.VERCEL === '1';
 trustProxyIfNeeded(app);
+
+// Vercel catch-all at /api/[...path] may strip the /api prefix; restore it
+// so existing Express routes (/api/news, /api/settings, …) still match.
+app.use((req, _res, next) => {
+  if (!isVercel) return next();
+  const url = req.url || '/';
+  if (
+    url.startsWith('/api') ||
+    url.startsWith('/sitemap.xml') ||
+    url.startsWith('/robots.txt')
+  ) {
+    return next();
+  }
+  req.url = `/api${url.startsWith('/') ? url : `/${url}`}`;
+  next();
+});
 
 app.use(
   helmet({
@@ -960,7 +976,7 @@ Sitemap: ${origin}/sitemap.xml
 `);
 });
 
-app.get('/sitemap.xml', async (_req, res) => {
+app.get(['/sitemap.xml', '/api/sitemap.xml'], async (_req, res) => {
   try {
     const origin = publicOrigin();
     const rows = await listArticleRows({});
@@ -1019,12 +1035,17 @@ function escapeXml(value: string) {
     .replace(/'/g, '&apos;');
 }
 
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
 async function startServer() {
   // Fail fast if env is incomplete
   getSupabaseAnon();
   getSupabaseAdmin();
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1033,17 +1054,20 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, 'localhost', () => {
-    console.log(`[GenZ TV News Server] Listening on http://localhost:${PORT}`);
+  const host = process.env.HOST || '0.0.0.0';
+  app.listen(PORT, host, () => {
+    console.log(`[GenZ TV News Server] Listening on http://${host}:${PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!isVercel) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

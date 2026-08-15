@@ -362,7 +362,11 @@ export function requireArticleUuid(
 }
 
 export function trustProxyIfNeeded(app: { set: (k: string, v: unknown) => void }) {
-  if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+  const trust =
+    process.env.TRUST_PROXY === '1' ||
+    process.env.TRUST_PROXY === 'true' ||
+    process.env.VERCEL === '1';
+  if (trust) {
     app.set('trust proxy', 1);
   }
 }

@@ -4,7 +4,6 @@ import dotenv from 'dotenv';
 import multer from 'multer';
 import helmet from 'helmet';
 import { generateSlug } from './src/utils/slug.js';
-import { categoryPath } from './src/utils/categoryPath.js';
 import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
 import { pickTrendingIds } from './src/utils/trending.js';
 import { buildAuthorFromName } from './src/utils/author.js';
@@ -42,6 +41,13 @@ import {
   viewRateLimit,
   writeRateLimit,
 } from './src/server/security.js';
+import {
+  robotsTxt,
+  sitemapArticlesXml,
+  sitemapIndexXml,
+  sitemapNewsXml,
+  sitemapPagesXml,
+} from './src/server/sitemaps.js';
 
 dotenv.config();
 
@@ -57,7 +63,7 @@ app.use((req, _res, next) => {
   const url = req.url || '/';
   if (
     url.startsWith('/api') ||
-    url.startsWith('/sitemap.xml') ||
+    url.startsWith('/sitemap') ||
     url.startsWith('/robots.txt')
   ) {
     return next();
@@ -894,75 +900,69 @@ app.post(
 });
 
 // SEO
-app.get('/robots.txt', (_req, res) => {
-  const origin = publicOrigin();
-  res.type('text/plain').send(`User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /genz/admin
+function sendXml(res: express.Response, body: string) {
+  res
+    .type('application/xml; charset=utf-8')
+    .set('Cache-Control', 'public, max-age=300, s-maxage=600')
+    .send(body);
+}
 
-Sitemap: ${origin}/sitemap.xml
-`);
+async function sitemapCategories(): Promise<string[]> {
+  const { data: settingsRow } = await getSupabaseAdmin()
+    .from('site_settings')
+    .select('categories')
+    .eq('id', 'default')
+    .maybeSingle();
+  return Array.isArray(settingsRow?.categories)
+    ? settingsRow.categories.map(String).filter(Boolean)
+    : [];
+}
+
+app.get('/robots.txt', (req, res) => {
+  res
+    .type('text/plain; charset=utf-8')
+    .set('Cache-Control', 'public, max-age=3600')
+    .send(robotsTxt(publicOrigin(req)));
 });
 
-app.get(['/sitemap.xml', '/api/sitemap.xml'], async (_req, res) => {
+app.get(['/sitemap.xml', '/api/sitemap.xml'], async (req, res) => {
   try {
-    const origin = publicOrigin();
+    const origin = publicOrigin(req);
     const rows = await listArticleRows({});
-    const { data: settingsRow } = await getSupabaseAdmin()
-      .from('site_settings')
-      .select('categories')
-      .eq('id', 'default')
-      .maybeSingle();
-    const categories: string[] = Array.isArray(settingsRow?.categories)
-      ? settingsRow.categories.map(String).filter(Boolean)
-      : ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'];
-
-    const urls = [
-      { loc: `${origin}/`, priority: '1.0' },
-      ...categories.map((cat) => ({
-        loc: `${origin}${categoryPath(cat)}`,
-        priority: '0.7',
-      })),
-      { loc: `${origin}/privacy`, priority: '0.3' },
-      { loc: `${origin}/terms`, priority: '0.3' },
-      { loc: `${origin}/editorial-guidelines`, priority: '0.3' },
-      { loc: `${origin}/contact`, priority: '0.4' },
-      { loc: `${origin}/about`, priority: '0.4' },
-      ...rows.map((a) => ({
-        loc: `${origin}${a.slug.startsWith('/') ? a.slug : `/${a.slug}`}`,
-        priority: '0.8',
-      })),
-    ];
-
-    const body = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls
-  .map(
-    (u) => `  <url>
-    <loc>${escapeXml(u.loc)}</loc>
-    <changefreq>hourly</changefreq>
-    <priority>${u.priority}</priority>
-  </url>`
-  )
-  .join('\n')}
-</urlset>`;
-
-    res.type('application/xml').send(body);
+    const latest = rows[0]?.updated_at || rows[0]?.published_at || null;
+    sendXml(res, sitemapIndexXml(origin, latest));
   } catch (err) {
-    console.error('Sitemap failed:', err);
+    console.error('Sitemap index failed:', err);
     res.status(500).send('Sitemap unavailable');
   }
 });
 
-function escapeXml(value: string) {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+app.get(['/sitemap-pages.xml', '/api/sitemap-pages.xml'], async (req, res) => {
+  try {
+    sendXml(res, sitemapPagesXml(publicOrigin(req), await sitemapCategories()));
+  } catch (err) {
+    console.error('Pages sitemap failed:', err);
+    res.status(500).send('Sitemap unavailable');
+  }
+});
+
+app.get(['/sitemap-articles.xml', '/api/sitemap-articles.xml'], async (req, res) => {
+  try {
+    sendXml(res, sitemapArticlesXml(publicOrigin(req), await listArticleRows({})));
+  } catch (err) {
+    console.error('Articles sitemap failed:', err);
+    res.status(500).send('Sitemap unavailable');
+  }
+});
+
+app.get(['/sitemap-news.xml', '/api/sitemap-news.xml'], async (req, res) => {
+  try {
+    sendXml(res, sitemapNewsXml(publicOrigin(req), await listArticleRows({})));
+  } catch (err) {
+    console.error('News sitemap failed:', err);
+    res.status(500).send('Sitemap unavailable');
+  }
+});
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });

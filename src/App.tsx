@@ -40,7 +40,7 @@ import {
 } from './utils/adminAuth';
 import { useSeo } from './hooks/useSeo';
 import { useMonetagAds } from './hooks/useMonetagAds';
-import { SITE } from './config/site';
+import { SITE, mergeKeywords } from './config/site';
 import {
   LEGAL_PATHS,
   LEGAL_TITLES,
@@ -144,26 +144,37 @@ export default function App() {
       : legalDoc
         ? {
             title: LEGAL_TITLES[legalDoc],
-            description: `${LEGAL_TITLES[legalDoc]} for ${SITE.name}.`,
+            description: `${LEGAL_TITLES[legalDoc]} for ${SITE.name}, Kenya's youth digital news network.`,
             path: LEGAL_PATHS[legalDoc],
+            keywords: mergeKeywords(LEGAL_TITLES[legalDoc], SITE.name),
           }
       : selectedArticle
         ? {
             title: selectedArticle.title,
             description: selectedArticle.subtitle || SITE.description,
             path: selectedArticle.slug,
-            image: selectedArticle.imageUrl || selectedArticle.videoUrl,
+            image: selectedArticle.imageUrl || SITE.defaultOgImage,
             type: 'article',
-            keywords: selectedArticle.tags,
+            keywords: mergeKeywords(
+              selectedArticle.tags,
+              selectedArticle.category,
+              `${selectedArticle.category} news Kenya`
+            ),
             author: selectedArticle.author?.name,
             section: selectedArticle.category,
+            publishedTime: selectedArticle.publishedAt,
+            modifiedTime: selectedArticle.updatedAt || selectedArticle.publishedAt,
           }
         : activeCategory !== 'All'
           ? {
               title: `${activeCategory} News`,
-              description: `${activeCategory} stories and updates from ${SITE.name}. ${SITE.tagline}.`,
+              description: `Latest ${activeCategory} news from Kenya and East Africa on ${SITE.name}. ${SITE.tagline}.`,
               path: categoryPath(activeCategory),
-              keywords: [activeCategory, ...SITE.keywords],
+              keywords: mergeKeywords(
+                `${activeCategory} news Kenya`,
+                `${activeCategory} East Africa`,
+                activeCategory
+              ),
             }
           : searchQuery.trim()
             ? {
@@ -397,19 +408,6 @@ export default function App() {
     if (window.location.pathname !== next) {
       window.history.pushState({}, '', next);
     }
-  };
-
-  // Open Admin Studio at /admin/write (login required)
-  const handleOpenAdmin = () => {
-    setShowAdmin(true);
-    setSelectedArticle(null);
-    setLegalDoc(null);
-    setAdminTab('create');
-    const next = adminPathForTab('create');
-    if (window.location.pathname !== next) {
-      window.history.pushState({}, '', next);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenLegal = (doc: LegalDocId) => {
@@ -652,7 +650,6 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSelectArticle={handleSelectArticle}
-        onOpenAdmin={handleOpenAdmin}
         onGoHome={handleGoHome}
         isDarkMode={isDarkMode}
         studioMode={showAdmin && adminAuthenticated}

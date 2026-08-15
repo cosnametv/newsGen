@@ -22,6 +22,7 @@ export interface Article {
   category: CategoryType;
   author: Author;
   publishedAt: string;
+  updatedAt?: string;
   readTime: string;
   imageUrl: string;
   imageCaption?: string;

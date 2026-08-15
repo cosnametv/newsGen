@@ -9,6 +9,7 @@ export type ArticleRow = {
   category: string;
   author: { name?: string; avatar?: string; role?: string } | null;
   published_at: string;
+  updated_at?: string | null;
   read_time: string;
   image_url: string;
   image_caption: string | null;
@@ -70,6 +71,7 @@ export function mapArticle(row: ArticleRow): Article {
     category: row.category,
     author,
     publishedAt: row.published_at,
+    updatedAt: row.updated_at || row.published_at,
     readTime: row.read_time,
     imageUrl: row.image_url || '',
     imageCaption: row.image_caption || '',

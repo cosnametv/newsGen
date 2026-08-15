@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { SITE, absoluteUrl, buildPageTitle } from '../config/site';
+import { SITE, absoluteUrl, buildPageTitle, mergeKeywords } from '../config/site';
+import { categoryPath } from '../utils/categoryPath';
 
 export interface SeoProps {
   title?: string | null;
@@ -10,6 +11,7 @@ export interface SeoProps {
   noIndex?: boolean;
   keywords?: string[];
   publishedTime?: string | null;
+  modifiedTime?: string | null;
   author?: string | null;
   section?: string | null;
 }
@@ -28,7 +30,7 @@ function upsertMeta(
   if (content != null) el.setAttribute('content', content);
 }
 
-function upsertLink(rel: string, href: string) {
+function upsertLink(rel: string, href: string, extra?: Record<string, string>) {
   let el = document.head.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
   if (!el) {
     el = document.createElement('link');
@@ -36,6 +38,9 @@ function upsertLink(rel: string, href: string) {
     document.head.appendChild(el);
   }
   el.setAttribute('href', href);
+  if (extra) {
+    Object.entries(extra).forEach(([key, value]) => el!.setAttribute(key, value));
+  }
 }
 
 function upsertJsonLd(id: string, data: Record<string, unknown>) {
@@ -49,6 +54,23 @@ function upsertJsonLd(id: string, data: Record<string, unknown>) {
   el.textContent = JSON.stringify(data);
 }
 
+function setRepeatedMeta(property: string, values: string[]) {
+  document.head
+    .querySelectorAll(`meta[property="${property}"]`)
+    .forEach((el) => el.remove());
+  for (const value of values) {
+    if (!value.trim()) continue;
+    const el = document.createElement('meta');
+    el.setAttribute('property', property);
+    el.setAttribute('content', value.trim());
+    document.head.appendChild(el);
+  }
+}
+
+function removeMeta(selector: string) {
+  document.head.querySelectorAll(selector).forEach((el) => el.remove());
+}
+
 /** Keeps document title + social/SEO meta tags in sync with the current view. */
 export function useSeo({
   title,
@@ -59,6 +81,7 @@ export function useSeo({
   noIndex = false,
   keywords,
   publishedTime,
+  modifiedTime,
   author,
   section,
 }: SeoProps) {
@@ -66,32 +89,40 @@ export function useSeo({
     const pageTitle = buildPageTitle(title);
     const pageDescription = (description || SITE.description).trim();
     const pageUrl = absoluteUrl(path);
-    const pageImage = image || SITE.defaultOgImage;
-    const keywordList = (keywords && keywords.length > 0 ? keywords : [...SITE.keywords]).join(
-      ', '
-    );
+    const pageImage = absoluteUrl(image || SITE.defaultOgImage);
+    const keywordList = mergeKeywords(keywords, SITE.keywords);
+    const robots = noIndex
+      ? 'noindex, nofollow'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
     document.title = pageTitle;
     document.documentElement.lang = SITE.language;
 
     upsertMeta('meta[name="description"]', { name: 'description' }, pageDescription);
-    upsertMeta('meta[name="keywords"]', { name: 'keywords' }, keywordList);
+    upsertMeta('meta[name="keywords"]', { name: 'keywords' }, keywordList.join(', '));
     upsertMeta('meta[name="author"]', { name: 'author' }, author || SITE.name);
-    upsertMeta(
-      'meta[name="robots"]',
-      { name: 'robots' },
-      noIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
-    );
+    upsertMeta('meta[name="robots"]', { name: 'robots' }, robots);
+    upsertMeta('meta[name="googlebot"]', { name: 'googlebot' }, robots);
     upsertMeta('meta[name="theme-color"]', { name: 'theme-color' }, SITE.themeColor);
+    upsertMeta('meta[name="application-name"]', { name: 'application-name' }, SITE.name);
+    upsertMeta('meta[name="geo.region"]', { name: 'geo.region' }, SITE.geo.region);
+    upsertMeta('meta[name="geo.placename"]', { name: 'geo.placename' }, SITE.geo.placename);
     upsertMeta(
-      'meta[name="application-name"]',
-      { name: 'application-name' },
-      SITE.name
+      'meta[name="geo.position"]',
+      { name: 'geo.position' },
+      `${SITE.geo.latitude};${SITE.geo.longitude}`
+    );
+    upsertMeta(
+      'meta[name="ICBM"]',
+      { name: 'ICBM' },
+      `${SITE.geo.latitude}, ${SITE.geo.longitude}`
     );
 
     upsertLink('canonical', pageUrl);
+    upsertLink('sitemap', absoluteUrl('/sitemap.xml'), {
+      type: 'application/xml',
+    });
 
-    // Open Graph
     upsertMeta('meta[property="og:site_name"]', { property: 'og:site_name' }, SITE.name);
     upsertMeta('meta[property="og:locale"]', { property: 'og:locale' }, SITE.locale);
     upsertMeta('meta[property="og:type"]', { property: 'og:type' }, type);
@@ -103,10 +134,26 @@ export function useSeo({
     );
     upsertMeta('meta[property="og:url"]', { property: 'og:url' }, pageUrl);
     upsertMeta('meta[property="og:image"]', { property: 'og:image' }, pageImage);
+    upsertMeta(
+      'meta[property="og:image:secure_url"]',
+      { property: 'og:image:secure_url' },
+      pageImage
+    );
+    upsertMeta('meta[property="og:image:alt"]', { property: 'og:image:alt' }, pageTitle);
+    upsertMeta(
+      'meta[property="og:image:width"]',
+      { property: 'og:image:width' },
+      String(SITE.ogImageWidth)
+    );
+    upsertMeta(
+      'meta[property="og:image:height"]',
+      { property: 'og:image:height' },
+      String(SITE.ogImageHeight)
+    );
 
-    // Twitter
     upsertMeta('meta[name="twitter:card"]', { name: 'twitter:card' }, 'summary_large_image');
     upsertMeta('meta[name="twitter:site"]', { name: 'twitter:site' }, SITE.twitterHandle);
+    upsertMeta('meta[name="twitter:creator"]', { name: 'twitter:creator' }, SITE.twitterHandle);
     upsertMeta('meta[name="twitter:title"]', { name: 'twitter:title' }, pageTitle);
     upsertMeta(
       'meta[name="twitter:description"]',
@@ -114,13 +161,26 @@ export function useSeo({
       pageDescription
     );
     upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image' }, pageImage);
+    upsertMeta('meta[name="twitter:image:alt"]', { name: 'twitter:image:alt' }, pageTitle);
 
     if (type === 'article') {
+      upsertMeta(
+        'meta[name="news_keywords"]',
+        { name: 'news_keywords' },
+        keywordList.slice(0, 10).join(', ')
+      );
       if (publishedTime) {
         upsertMeta(
           'meta[property="article:published_time"]',
           { property: 'article:published_time' },
           publishedTime
+        );
+      }
+      if (modifiedTime || publishedTime) {
+        upsertMeta(
+          'meta[property="article:modified_time"]',
+          { property: 'article:modified_time' },
+          modifiedTime || publishedTime || ''
         );
       }
       if (author) {
@@ -133,8 +193,17 @@ export function useSeo({
           section
         );
       }
+      setRepeatedMeta('article:tag', keywords || []);
+    } else {
+      removeMeta('meta[name="news_keywords"]');
+      removeMeta('meta[property="article:published_time"]');
+      removeMeta('meta[property="article:modified_time"]');
+      removeMeta('meta[property="article:author"]');
+      removeMeta('meta[property="article:section"]');
+      removeMeta('meta[property="article:tag"]');
     }
 
+    const logoUrl = absoluteUrl('/favicon.svg');
     upsertJsonLd('seo-jsonld-org', {
       '@context': 'https://schema.org',
       '@type': 'NewsMediaOrganization',
@@ -143,18 +212,37 @@ export function useSeo({
       url: absoluteUrl('/'),
       description: SITE.description,
       slogan: SITE.tagline,
-      logo: absoluteUrl('/'),
-      sameAs: [],
+      inLanguage: SITE.language,
+      logo: {
+        '@type': 'ImageObject',
+        url: logoUrl,
+      },
+      image: pageImage,
+      email: SITE.contact.email,
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: SITE.contact.location,
+        addressCountry: SITE.contact.country,
+      },
+      sameAs: [SITE.twitterUrl, SITE.contact.whatsappChannel].filter(Boolean),
     });
 
     if (type === 'article' && title) {
+      const existingWebsite = document.getElementById('seo-jsonld-website');
+      if (existingWebsite) existingWebsite.remove();
       upsertJsonLd('seo-jsonld-article', {
         '@context': 'https://schema.org',
         '@type': 'NewsArticle',
         headline: title,
         description: pageDescription,
         image: [pageImage],
-        mainEntityOfPage: pageUrl,
+        mainEntityOfPage: {
+          '@type': 'WebPage',
+          '@id': pageUrl,
+        },
+        url: pageUrl,
+        inLanguage: SITE.language,
+        isAccessibleForFree: true,
         author: {
           '@type': 'Person',
           name: author || SITE.name,
@@ -162,19 +250,60 @@ export function useSeo({
         publisher: {
           '@type': 'NewsMediaOrganization',
           name: SITE.name,
+          logo: {
+            '@type': 'ImageObject',
+            url: logoUrl,
+          },
         },
         articleSection: section || undefined,
+        keywords: keywordList.join(', '),
         datePublished: publishedTime || undefined,
+        dateModified: modifiedTime || publishedTime || undefined,
+      });
+      upsertJsonLd('seo-jsonld-breadcrumb', {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: absoluteUrl('/'),
+          },
+          ...(section
+            ? [
+                {
+                  '@type': 'ListItem',
+                  position: 2,
+                  name: section,
+                  item: absoluteUrl(categoryPath(section)),
+                },
+              ]
+            : []),
+          {
+            '@type': 'ListItem',
+            position: section ? 3 : 2,
+            name: title,
+            item: pageUrl,
+          },
+        ],
       });
     } else {
-      const existing = document.getElementById('seo-jsonld-article');
-      if (existing) existing.remove();
+      const existingArticle = document.getElementById('seo-jsonld-article');
+      if (existingArticle) existingArticle.remove();
+      const existingBreadcrumb = document.getElementById('seo-jsonld-breadcrumb');
+      if (existingBreadcrumb) existingBreadcrumb.remove();
       upsertJsonLd('seo-jsonld-website', {
         '@context': 'https://schema.org',
         '@type': 'WebSite',
         name: SITE.name,
         url: absoluteUrl('/'),
         description: SITE.description,
+        inLanguage: SITE.language,
+        publisher: {
+          '@type': 'NewsMediaOrganization',
+          name: SITE.name,
+        },
         potentialAction: {
           '@type': 'SearchAction',
           target: `${absoluteUrl('/')}?q={search_term_string}`,
@@ -191,6 +320,7 @@ export function useSeo({
     noIndex,
     keywords,
     publishedTime,
+    modifiedTime,
     author,
     section,
   ]);

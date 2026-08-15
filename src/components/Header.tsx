@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ShieldCheck, Menu, X, BookOpen } from 'lucide-react';
+import { Search, Menu, X, BookOpen } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { GenZTVLogo } from './GenZTVLogo';
 import { SHELL_DARK_BG } from '../config/site';
@@ -13,7 +13,6 @@ interface HeaderProps {
   onSelectArticle: (article: Article) => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  onOpenAdmin: () => void;
   onGoHome: () => void;
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
@@ -28,7 +27,6 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectArticle,
   searchQuery,
   onSearchChange,
-  onOpenAdmin,
   onGoHome,
   studioMode = false,
 }) => {
@@ -191,14 +189,6 @@ export const Header: React.FC<HeaderProps> = ({
               ) : (
                 <>
               <button
-                onClick={onOpenAdmin}
-                className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all shadow-sm"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Publish Studio</span>
-              </button>
-
-              <button
                 onClick={() => (isSearchOpen ? closeSearch() : openSearch())}
                 className="p-1.5 text-red-500 hover:text-red-400 transition-colors"
                 title="Search"
@@ -323,7 +313,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {!studioMode && isMenuOpen && (
         <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
-          <div className="w-full max-w-xs sm:max-w-sm bg-slate-50 border-l border-slate-200 text-slate-900 p-6 h-full overflow-y-auto flex flex-col justify-between shadow-2xl">
+          <div className="w-full max-w-xs sm:max-w-sm bg-slate-50 border-l border-slate-200 text-slate-900 p-6 h-full overflow-y-auto shadow-2xl">
             <div className="space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-slate-200">
                 <GenZTVLogo size="sm" showBackgroundBox={true} />
@@ -371,19 +361,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </a>
                 ))}
               </div>
-            </div>
-
-            <div className="pt-6 border-t border-slate-200 space-y-3">
-              <button
-                onClick={() => {
-                  onOpenAdmin();
-                  setIsMenuOpen(false);
-                }}
-                className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs transition-all flex items-center justify-center gap-2 shadow-sm"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Publish Studio</span>
-              </button>
             </div>
           </div>
         </div>

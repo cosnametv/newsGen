@@ -1,6 +1,13 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /admin/
 Disallow: /genz/admin
 
-Sitemap: /sitemap.xml
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /genz/admin
+
+Sitemap: https://www.genztvnews.co.ke/sitemap.xml
+Sitemap: https://www.genztvnews.co.ke/sitemap-news.xml

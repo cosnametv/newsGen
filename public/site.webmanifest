@@ -1,0 +1,21 @@
+{
+  "name": "GenZ TV News",
+  "short_name": "GenZ TV",
+  "description": "Independent GenZ journalism from Kenya and East Africa. Breaking news, tech & AI, politics, business, entertainment, and sports.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#dc2626",
+  "lang": "en-KE",
+  "dir": "ltr",
+  "categories": ["news", "magazines"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -8,8 +8,14 @@ export function publicOrigin(req?: { protocol?: string; get?: (h: string) => str
     .replace(/\/+$/, '');
   if (fromEnv) return fromEnv;
   if (req?.get) {
-    const host = req.get('host');
-    if (host) return `${req.protocol || 'https'}://${host}`;
+    const host = (req.get('host') || '').split(',')[0].trim();
+    if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+      const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+      return `${proto.split(',')[0].trim()}://${host}`.replace(/\/+$/, '');
+    }
+  }
+  if (process.env.VERCEL === '1' || process.env.NODE_ENV === 'production') {
+    return 'https://www.genztvnews.co.ke';
   }
   return 'http://localhost:3000';
 }

@@ -8,6 +8,7 @@
   },
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap.xml" },
+    { "source": "/sitemap-:kind.xml", "destination": "/api/sitemap-:kind.xml" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

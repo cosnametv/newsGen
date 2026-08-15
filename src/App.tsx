@@ -38,6 +38,14 @@ import {
   logoutAdmin,
   validateAdminSession,
 } from './utils/adminAuth';
+import {
+  canUseStudioSupabase,
+  studioCreateArticle,
+  studioDeleteArticle,
+  studioUpdateArticle,
+} from './utils/studioNews';
+import { publicSupabase } from './utils/studioClient';
+import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
 import { useMonetagAds } from './hooks/useMonetagAds';
 import { SITE, mergeKeywords } from './config/site';
@@ -232,6 +240,19 @@ export default function App() {
   const fetchArticles = async () => {
     try {
       setIsLoading(true);
+      const db = publicSupabase();
+      if (db) {
+        const { data, error } = await db
+          .from('articles')
+          .select('*')
+          .order('published_at', { ascending: false });
+        if (!error && Array.isArray(data)) {
+          const mapped = data.map((row) => mapArticle(row as ArticleRow));
+          setArticles(mapped);
+          saveArticlesCache(mapped);
+          return;
+        }
+      }
       const res = await fetch('/api/news');
       if (res.ok) {
         const data = await res.json();
@@ -480,6 +501,13 @@ export default function App() {
   // Admin Article Creation
   const handleCreateArticle = async (articleData: any): Promise<PublishResult> => {
     try {
+      if (canUseStudioSupabase()) {
+        const result = await studioCreateArticle(articleData);
+        if (!result.ok) return result;
+        setArticles((prev) => [result.article, ...prev]);
+        fetchArticles();
+        return result;
+      }
       const res = await fetch('/api/news', {
         method: 'POST',
         headers: {
@@ -514,6 +542,13 @@ export default function App() {
     articleData: any
   ): Promise<PublishResult> => {
     try {
+      if (canUseStudioSupabase()) {
+        const result = await studioUpdateArticle(id, articleData);
+        if (!result.ok) return result;
+        setArticles((prev) => prev.map((a) => (a.id === id ? result.article : a)));
+        if (selectedArticle?.id === id) setSelectedArticle(result.article);
+        return result;
+      }
       const res = await fetch(`/api/news/${id}`, {
         method: 'PUT',
         headers: {
@@ -547,6 +582,13 @@ export default function App() {
   // Admin Article Delete
   const handleDeleteArticle = async (id: string): Promise<PublishResult> => {
     try {
+      if (canUseStudioSupabase()) {
+        const result = await studioDeleteArticle(id);
+        if (!result.ok) return result;
+        setArticles((prev) => prev.filter((a) => a.id !== id));
+        if (selectedArticle?.id === id) handleGoHome();
+        return result;
+      }
       const res = await fetch(`/api/news/${id}`, {
         method: 'DELETE',
         headers: { ...adminAuthHeaders() },

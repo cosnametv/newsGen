@@ -161,6 +161,30 @@ export async function uploadAdminMedia(
   | { ok: false; error: string }
 > {
   try {
+    const { studioSupabase } = await import('./studioClient');
+    const db = studioSupabase();
+    if (db) {
+      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const objectPath = `articles/${Date.now()}-${crypto.randomUUID()}.${ext || 'bin'}`;
+      const { error } = await db.storage.from('media').upload(objectPath, file, {
+        cacheControl: '3600',
+        upsert: false,
+        contentType: file.type || undefined,
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      const { data } = db.storage.from('media').getPublicUrl(objectPath);
+      const fileName = file.name || objectPath;
+      const title = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      return {
+        ok: true,
+        url: data.publicUrl,
+        type: file.type.startsWith('video/') ? 'video' : 'image',
+        fileName,
+        title,
+      };
+    }
     const form = new FormData();
     form.append('file', file, file.name);
     if (file.name) {

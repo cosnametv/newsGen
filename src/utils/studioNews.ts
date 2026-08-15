@@ -71,18 +71,78 @@ function rlsHint(message: string): string {
   return message;
 }
 
+async function studioFunction(
+  action: string,
+  body: Record<string, unknown>
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> } | null> {
+  const url = String(import.meta.env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  let token = '';
+  try {
+    token = sessionStorage.getItem('genztv_admin_token') || '';
+  } catch {
+    token = '';
+  }
+  if (!url || !anon || !token) return null;
+  try {
+    const res = await fetch(`${url}/functions/v1/admin-auth`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anon,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ action, ...body }),
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return null;
+  }
+}
+
+function functionError(result: { status: number; data: Record<string, unknown> }): string {
+  const fromServer = String(result.data.error || '').trim();
+  if (/email and password/i.test(fromServer)) {
+    return 'Redeploy the admin-auth Edge Function so studio can save and delete: supabase functions deploy admin-auth';
+  }
+  return fromServer || `Studio request failed (${result.status}).`;
+}
+
 export function canUseStudioSupabase(): boolean {
   return Boolean(studioSupabase());
 }
 
 export async function studioDeleteArticle(id: string): Promise<PublishResult> {
+  const fn = await studioFunction('delete-article', { id });
+  if (fn?.ok) return { ok: true, article: { id } as Article };
+  if (fn && !/email and password/i.test(String(fn.data.error || ''))) {
+    return { ok: false, error: functionError(fn) };
+  }
+
   const db = studioSupabase();
-  if (!db) return { ok: false, error: 'Not signed in.' };
+  if (!db) {
+    return {
+      ok: false,
+      error:
+        fn
+          ? functionError(fn)
+          : 'Redeploy the admin-auth Edge Function: supabase functions deploy admin-auth',
+    };
+  }
 
   await db.from('comments').delete().eq('article_id', id);
   const { data, error } = await db.from('articles').delete().eq('id', id).select('id');
   if (error) return { ok: false, error: rlsHint(error.message) };
-  if (!data?.length) return { ok: false, error: 'Article not found or delete was blocked.' };
+  if (!data?.length) {
+    return {
+      ok: false,
+      error:
+        'Delete was blocked. Redeploy admin-auth with: supabase functions deploy admin-auth',
+    };
+  }
   return { ok: true, article: { id } as Article };
 }
 
@@ -90,6 +150,14 @@ export async function studioUpdateArticle(
   id: string,
   articleData: Record<string, unknown>
 ): Promise<PublishResult> {
+  const fn = await studioFunction('update-article', { id, article: articleData });
+  if (fn?.ok && fn.data.article) {
+    return { ok: true, article: fn.data.article as Article };
+  }
+  if (fn && !/email and password/i.test(String(fn.data.error || ''))) {
+    return { ok: false, error: functionError(fn) };
+  }
+
   const db = studioSupabase();
   if (!db) return { ok: false, error: 'Not signed in.' };
 
@@ -183,6 +251,14 @@ export async function studioUpdateArticle(
 export async function studioCreateArticle(
   articleData: Record<string, unknown>
 ): Promise<PublishResult> {
+  const fn = await studioFunction('create-article', { article: articleData });
+  if (fn?.ok && fn.data.article) {
+    return { ok: true, article: fn.data.article as Article };
+  }
+  if (fn && !/email and password/i.test(String(fn.data.error || ''))) {
+    return { ok: false, error: functionError(fn) };
+  }
+
   const db = studioSupabase();
   if (!db) return { ok: false, error: 'Not signed in.' };
 

@@ -225,6 +225,222 @@ async function handleSession(req: Request, origin: string): Promise<Response> {
   }
 }
 
+async function requireStaff(req: Request, origin: string) {
+  const token = bearerToken(req);
+  if (!token) {
+    return {
+      ok: false as const,
+      response: json(origin, 401, { error: 'Unauthorized. Please sign in.' }),
+    };
+  }
+  const { data, error } = await getAnon().auth.getUser(token);
+  if (error || !data.user || !(await isRegisteredAdmin(data.user.id))) {
+    return {
+      ok: false as const,
+      response: json(origin, 401, { error: 'Unauthorized. Please sign in.' }),
+    };
+  }
+  return { ok: true as const, userId: data.user.id };
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value
+  );
+}
+
+function mapArticleRow(row: Record<string, unknown>) {
+  const author = (row.author || {}) as { name?: string; avatar?: string; role?: string };
+  return {
+    id: row.id,
+    title: row.title,
+    subtitle: row.subtitle || '',
+    slug: row.slug,
+    category: row.category,
+    author: {
+      name: author.name || 'GenZ TV Editorial',
+      avatar: author.avatar || '',
+      role: author.role || 'Staff Writer',
+    },
+    publishedAt: row.published_at,
+    updatedAt: row.updated_at || row.published_at,
+    readTime: row.read_time,
+    imageUrl: row.image_url || '',
+    imageCaption: row.image_caption || '',
+    content: row.content || '',
+    summaryBullets: row.summary_bullets || [],
+    views: row.views ?? 0,
+    likes: row.likes ?? 0,
+    isTrending: Boolean(row.is_trending),
+    isBreaking: Boolean(row.is_breaking),
+    isFeatured: Boolean(row.is_featured),
+    tags: row.tags || [],
+    videoUrl: row.video_url || undefined,
+    comments: [],
+  };
+}
+
+function readTimeFromContent(content: string): string {
+  const words = String(content || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const mins = Math.max(1, Math.ceil(words / 180));
+  return `${mins} ${mins === 1 ? 'min' : 'mins'} read`;
+}
+
+async function handleDeleteArticle(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const id = String(payload.id || '').trim();
+  if (!isUuid(id)) return json(origin, 400, { error: 'Invalid article id.' });
+
+  const db = getService();
+  await db.from('comments').delete().eq('article_id', id);
+  const { data, error } = await db.from('articles').delete().eq('id', id).select('id');
+  if (error) {
+    console.error('delete-article failed:', error.message);
+    return json(origin, 500, { error: error.message });
+  }
+  if (!data?.length) return json(origin, 404, { error: 'Article not found.' });
+  return json(origin, 200, { ok: true, id });
+}
+
+async function handleUpdateArticle(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const id = String(payload.id || '').trim();
+  if (!isUuid(id)) return json(origin, 400, { error: 'Invalid article id.' });
+  const articleData = (payload.article || {}) as Record<string, unknown>;
+  const db = getService();
+  const { data: current, error: findError } = await db
+    .from('articles')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  if (findError) return json(origin, 500, { error: findError.message });
+  if (!current) return json(origin, 404, { error: 'Article not found.' });
+
+  const title = clampText(articleData.title || current.title, 200, current.title);
+  const subtitle = clampText(
+    articleData.subtitle ?? current.subtitle,
+    500,
+    current.subtitle || ''
+  );
+  const category =
+    clampText(articleData.category || current.category, 60, current.category) ||
+    current.category;
+  const content = clampText(
+    articleData.content || current.content,
+    200000,
+    current.content
+  );
+  const authorName = clampText(
+    articleData.authorName || current.author?.name || 'GenZ TV Editorial',
+    80,
+    'GenZ TV Editorial'
+  );
+
+  const { data: updated, error } = await db
+    .from('articles')
+    .update({
+      title,
+      subtitle,
+      category,
+      content,
+      image_url:
+        articleData.imageUrl !== undefined
+          ? String(articleData.imageUrl || current.image_url)
+          : current.image_url,
+      image_caption:
+        articleData.imageCaption !== undefined
+          ? clampText(articleData.imageCaption, 300, '')
+          : current.image_caption,
+      video_url:
+        articleData.videoUrl !== undefined
+          ? String(articleData.videoUrl || '') || null
+          : current.video_url,
+      is_breaking:
+        articleData.isTopNews !== undefined
+          ? Boolean(articleData.isTopNews)
+          : current.is_breaking,
+      tags: Array.isArray(articleData.tags) ? articleData.tags : current.tags,
+      author: {
+        name: authorName,
+        avatar: current.author?.avatar || '',
+        role: current.author?.role || 'Staff Writer',
+      },
+      read_time: readTimeFromContent(content),
+    })
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error) return json(origin, 500, { error: error.message });
+  return json(origin, 200, { ok: true, article: mapArticleRow(updated) });
+}
+
+async function handleCreateArticle(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const articleData = (payload.article || payload) as Record<string, unknown>;
+  const title = clampText(articleData.title, 200, '');
+  const content = clampText(articleData.content, 200000, '');
+  if (!title || !content) {
+    return json(origin, 400, { error: 'Title and content are required' });
+  }
+  const code = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+  const words = title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 7)
+    .join('-');
+  const slug = `/article/${words || 'article'}-${code}`;
+  const authorName = clampText(articleData.authorName, 80, 'GenZ TV Editorial');
+  const { data: created, error } = await getService()
+    .from('articles')
+    .insert({
+      title,
+      subtitle: clampText(articleData.subtitle, 500, ''),
+      slug,
+      category: clampText(articleData.category, 60, 'Politics') || 'Politics',
+      author: { name: authorName || 'GenZ TV Editorial', avatar: '', role: 'Staff Writer' },
+      read_time: readTimeFromContent(content),
+      image_url: String(articleData.imageUrl || ''),
+      image_caption: clampText(articleData.imageCaption, 300, ''),
+      content,
+      summary_bullets: [
+        'Breaking news report published on GenZ TV News.',
+        'Read full analysis and community discussions below.',
+      ],
+      views: 1,
+      likes: 0,
+      is_trending: false,
+      is_breaking: Boolean(articleData.isTopNews || articleData.isBreaking),
+      is_featured: false,
+      tags: Array.isArray(articleData.tags) ? articleData.tags : [],
+      video_url: String(articleData.videoUrl || '') || null,
+      published_at: new Date().toISOString(),
+    })
+    .select('*')
+    .single();
+  if (error) return json(origin, 500, { error: error.message });
+  return json(origin, 200, { ok: true, article: mapArticleRow(created) });
+}
+
 Deno.serve(async (req) => {
   const origin = requestOrigin(req);
   if (!originAllowed(origin)) {
@@ -248,16 +464,26 @@ Deno.serve(async (req) => {
   } catch {
     payload = {};
   }
-  const action = String(payload.action || 'login').toLowerCase();
+  const action = String(payload.action || '').toLowerCase();
 
   try {
+    if (action === 'login' || !action) return await handleLogin(req, origin, payload);
     if (action === 'logout') return await handleLogout(req, origin);
     if (action === 'session') return await handleSession(req, origin);
-    return await handleLogin(req, origin, payload);
+    if (action === 'delete-article') {
+      return await handleDeleteArticle(req, origin, payload);
+    }
+    if (action === 'update-article') {
+      return await handleUpdateArticle(req, origin, payload);
+    }
+    if (action === 'create-article') {
+      return await handleCreateArticle(req, origin, payload);
+    }
+    return json(origin, 400, { error: 'Unknown action' });
   } catch (err) {
     console.error('admin-auth failed:', err);
     return json(origin, 500, {
-      error: 'Login failed. Check database configuration.',
+      error: 'Studio request failed. Check database configuration.',
     });
   }
 });

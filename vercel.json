@@ -2,9 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "functions": {
-    "api/[...path].ts": {
-      "maxDuration": 30
-    }
+    "api/news.ts": { "maxDuration": 30 },
+    "api/news/[...path].ts": { "maxDuration": 30 },
+    "api/settings.ts": { "maxDuration": 30 }
   },
   "headers": [
     {

@@ -2,9 +2,9 @@ import {
   getBearerToken,
   getSupabaseAdmin,
   getSupabaseAnon,
-} from './supabase.js';
-import { clampText } from './security.js';
-import { isRegisteredAdmin } from './adminRoster.js';
+} from './supabase';
+import { clampText } from './security';
+import { isRegisteredAdmin } from './adminRoster';
 
 export type HttpResult = {
   status: number;

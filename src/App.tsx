@@ -545,7 +545,7 @@ export default function App() {
   };
 
   // Admin Article Delete
-  const handleDeleteArticle = async (id: string) => {
+  const handleDeleteArticle = async (id: string): Promise<PublishResult> => {
     try {
       const res = await fetch(`/api/news/${id}`, {
         method: 'DELETE',
@@ -553,16 +553,20 @@ export default function App() {
       });
       if (res.status === 401) {
         setAdminAuthenticated(false);
-        return;
+        return { ok: false, error: 'Session expired. Please sign in again.' };
       }
-      if (res.ok) {
-        setArticles((prev) => prev.filter((a) => a.id !== id));
-        if (selectedArticle?.id === id) {
-          handleGoHome();
-        }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Failed to delete article.' };
       }
+      setArticles((prev) => prev.filter((a) => a.id !== id));
+      if (selectedArticle?.id === id) {
+        handleGoHome();
+      }
+      return { ok: true, article: { id } as Article };
     } catch (err) {
       console.error('Failed to delete article:', err);
+      return { ok: false, error: 'Could not reach the server.' };
     }
   };
 

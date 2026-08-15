@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from './supabase.js';
+import { getSupabaseAdmin } from './supabase';
 
 export async function isRegisteredAdmin(userId?: string | null): Promise<boolean> {
   if (!userId) return false;

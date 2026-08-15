@@ -1,5 +1,5 @@
-import { Article, Comment } from '../types.js';
-import { buildAuthorFromName } from '../utils/author.js';
+import { Article, Comment } from '../types';
+import { buildAuthorFromName } from '../utils/author';
 
 export type ArticleRow = {
   id: string;

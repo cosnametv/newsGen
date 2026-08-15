@@ -61,7 +61,7 @@ interface AdminStudioProps {
   onSettingsChange: (settings: AdminSettings) => void;
   onCreateArticle: (articleData: any) => Promise<PublishResult>;
   onUpdateArticle: (id: string, articleData: any) => Promise<PublishResult>;
-  onDeleteArticle: (id: string) => void;
+  onDeleteArticle: (id: string) => Promise<PublishResult>;
   onViewArticle: (article: Article) => void;
   onLogout?: () => void;
   activeTab?: AdminStudioTab;
@@ -821,7 +821,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setConfirmDelete({ type: 'category', name });
   };
 
-  const confirmPendingDelete = () => {
+  const confirmPendingDelete = async () => {
     if (!confirmDelete) return;
 
     if (confirmDelete.type === 'author') {
@@ -839,7 +839,15 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       if (category === confirmDelete.name) setCategory(categories[0]);
       showSettingsMsg('Category removed.');
     } else if (confirmDelete.type === 'article') {
-      onDeleteArticle(confirmDelete.id);
+      const result = await onDeleteArticle(confirmDelete.id);
+      if (!result.ok) {
+        setPublishOverlay({
+          status: 'error',
+          message: 'error' in result ? result.error : 'Failed to delete article.',
+        });
+        setConfirmDelete(null);
+        return;
+      }
     }
 
     setConfirmDelete(null);

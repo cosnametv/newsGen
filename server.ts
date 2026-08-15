@@ -3,26 +3,26 @@ import path from 'path';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import helmet from 'helmet';
-import { generateSlug } from './src/utils/slug.js';
-import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta.js';
-import { pickTrendingIds } from './src/utils/trending.js';
-import { buildAuthorFromName } from './src/utils/author.js';
+import { generateSlug } from './src/utils/slug';
+import { generateTagsFromText, computeFeedFlags } from './src/utils/articleMeta';
+import { pickTrendingIds } from './src/utils/trending';
+import { buildAuthorFromName } from './src/utils/author';
 import {
   getBearerToken,
   getSupabaseAdmin,
   getSupabaseAnon,
-} from './src/server/supabase.js';
-import { isRegisteredAdmin } from './src/server/adminRoster.js';
+} from './src/server/supabase';
+import { isRegisteredAdmin } from './src/server/adminRoster';
 import {
   handleAdminLogin,
   handleAdminLogout,
   handleAdminSession,
-} from './src/server/adminAuthApi.js';
+} from './src/server/adminAuthApi';
 import {
   ArticleRow,
   mapArticle,
   readTimeFromContent,
-} from './src/server/articles.js';
+} from './src/server/articles';
 import {
   LIMITS,
   clampText,
@@ -40,14 +40,14 @@ import {
   validateUploadedMedia,
   viewRateLimit,
   writeRateLimit,
-} from './src/server/security.js';
+} from './src/server/security';
 import {
   robotsTxt,
   sitemapArticlesXml,
   sitemapIndexXml,
   sitemapNewsXml,
   sitemapPagesXml,
-} from './src/server/sitemaps.js';
+} from './src/server/sitemaps';
 
 dotenv.config();
 
@@ -697,7 +697,7 @@ app.put('/api/news/:id', requireAdmin, requireArticleUuid, writeRateLimit, async
     return res.status(404).json({ error: 'Article not found' });
   }
 
-  const data = req.body;
+    const data = req.body || {};
     const title = clampText(data.title || current.title, LIMITS.title, current.title);
     const subtitle = clampText(
       data.subtitle ?? current.subtitle,

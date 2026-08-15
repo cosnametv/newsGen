@@ -621,7 +621,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         ? await onUpdateArticle(editingArticleId as string, payload)
         : await onCreateArticle(payload);
 
-      if (result.ok) {
+      if ('error' in result) {
+        setPublishOverlay({
+          status: 'error',
+          message: result.error || 'Publish failed. Please try again.',
+        });
+      } else {
         clearArticleDraft();
         setShowDraftRecovery(false);
         setDraftSavedAt('');
@@ -633,11 +638,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             ? 'Article updated and live on the feed.'
             : 'News published successfully.',
           article: result.article,
-        });
-      } else {
-        setPublishOverlay({
-          status: 'error',
-          message: result.error || 'Publish failed. Please try again.',
         });
       }
     } catch {

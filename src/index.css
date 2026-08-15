@@ -4,7 +4,9 @@
   color-scheme: light;
 }
 
-body {
-  background-color: #ffffff;
-  color: #171717;
+html.no-monetag iframe[src*="n6wxm.com"],
+html.no-monetag iframe[src*="nap5k.com"],
+html.no-monetag iframe[src*="monetag"] {
+  display: none !important;
+  pointer-events: none !important;
 }

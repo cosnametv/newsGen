@@ -39,6 +39,7 @@ import {
   validateAdminSession,
 } from './utils/adminAuth';
 import { useSeo } from './hooks/useSeo';
+import { useMonetagAds } from './hooks/useMonetagAds';
 import { SITE } from './config/site';
 import {
   LEGAL_PATHS,
@@ -128,6 +129,8 @@ export default function App() {
 
   // Light Mode Only
   const isDarkMode = false;
+
+  useMonetagAds(!showAdmin);
 
   // Dynamic SEO / document naming
   useSeo(

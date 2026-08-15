@@ -2,13 +2,18 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "functions": {
+    "api/sitemap.ts": {
+      "maxDuration": 30
+    },
     "api/[...path].ts": {
       "maxDuration": 30
     }
   },
   "rewrites": [
-    { "source": "/sitemap.xml", "destination": "/api/sitemap.xml" },
-    { "source": "/sitemap-:kind.xml", "destination": "/api/sitemap-:kind.xml" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/sitemap-pages.xml", "destination": "/api/sitemap?kind=pages" },
+    { "source": "/sitemap-articles.xml", "destination": "/api/sitemap?kind=articles" },
+    { "source": "/sitemap-news.xml", "destination": "/api/sitemap?kind=news" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

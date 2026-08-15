@@ -1,7 +1,5 @@
-import { SITE } from '../config/site.js';
-import { LEGAL_PATHS } from '../content/legal.js';
-import { categoryPath } from '../utils/categoryPath.js';
-import type { ArticleRow } from './articles.js';
+import { SITE } from '../config/site';
+import { categoryPath } from '../utils/categoryPath';
 
 const FALLBACK_CATEGORIES = [
   'Politics',
@@ -11,7 +9,25 @@ const FALLBACK_CATEGORIES = [
   'Global',
 ];
 
+const PAGE_PATHS = [
+  '/privacy',
+  '/terms',
+  '/editorial-guidelines',
+  '/contact',
+  '/about',
+];
+
 const NEWS_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+export type SitemapArticle = {
+  title: string;
+  slug: string;
+  published_at: string;
+  updated_at?: string | null;
+  image_url?: string | null;
+  is_breaking?: boolean | null;
+  is_featured?: boolean | null;
+};
 
 export function escapeXml(value: string) {
   return String(value || '')
@@ -128,7 +144,7 @@ export function sitemapPagesXml(origin: string, categories: string[]): string {
         priority: '0.8',
       })
     ),
-    ...Object.values(LEGAL_PATHS).map((path) =>
+    ...PAGE_PATHS.map((path) =>
       urlEntry({
         loc: `${origin}${path}`,
         changefreq: 'monthly',
@@ -143,7 +159,7 @@ ${urls.join('\n')}
 </urlset>`;
 }
 
-export function sitemapArticlesXml(origin: string, rows: ArticleRow[]): string {
+export function sitemapArticlesXml(origin: string, rows: SitemapArticle[]): string {
   const urls = rows.map((row) => {
     const lastmod = isoDate(row.updated_at || row.published_at);
     return urlEntry({
@@ -163,7 +179,7 @@ ${urls.join('\n')}
 </urlset>`;
 }
 
-export function sitemapNewsXml(origin: string, rows: ArticleRow[]): string {
+export function sitemapNewsXml(origin: string, rows: SitemapArticle[]): string {
   const cutoff = Date.now() - NEWS_WINDOW_MS;
   const recent = rows
     .filter((row) => {

@@ -87,12 +87,15 @@ async function studioFunction(
   }
   if (!url || !anon || !token) return null;
   try {
+    const { ensureFreshAdminToken } = await import('./adminAuth');
+    const fresh = await ensureFreshAdminToken();
+    if (!fresh) return { ok: false, status: 401, data: { error: 'Session expired. Sign in again.' } };
     const res = await fetch(`${url}/functions/v1/admin-auth`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         apikey: anon,
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${fresh}`,
       },
       body: JSON.stringify({ action, ...body }),
     });

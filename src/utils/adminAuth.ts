@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'genztv_admin_token';
+const REFRESH_KEY = 'genztv_admin_refresh';
 
 export function getAdminToken(): string | null {
   try {
@@ -8,12 +9,79 @@ export function getAdminToken(): string | null {
   }
 }
 
-export function setAdminToken(token: string) {
+function getRefreshToken(): string | null {
+  try {
+    return sessionStorage.getItem(REFRESH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token: string, refreshToken?: string | null) {
   sessionStorage.setItem(TOKEN_KEY, token);
+  if (refreshToken) sessionStorage.setItem(REFRESH_KEY, refreshToken);
 }
 
 export function clearAdminToken() {
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_KEY);
+}
+
+function jwtExpMs(token: string): number | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const padded = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = atob(padded);
+    const payload = JSON.parse(json) as { exp?: number };
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function supabasePublicConfig(): { url: string; anon: string } | null {
+  const url = String(import.meta.env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!url || !anon) return null;
+  return { url, anon };
+}
+
+/** Refresh the staff access token if it is expired or about to expire. */
+export async function ensureFreshAdminToken(force = false): Promise<string | null> {
+  const token = getAdminToken();
+  if (!token) return null;
+  const exp = jwtExpMs(token);
+  const stillValid = exp != null && exp - 90_000 > Date.now();
+  const refreshToken = getRefreshToken();
+  if (stillValid && !(force && refreshToken)) return token;
+
+  const cfg = supabasePublicConfig();
+  if (!refreshToken || !cfg) {
+    if (!stillValid) clearAdminToken();
+    return stillValid ? token : null;
+  }
+
+  try {
+    const { createClient } = await import('@supabase/supabase-js');
+    const client = createClient(cfg.url, cfg.anon, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await client.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (error || !data.session?.access_token) {
+      clearAdminToken();
+      return null;
+    }
+    setAdminToken(data.session.access_token, data.session.refresh_token);
+    return data.session.access_token;
+  } catch {
+    clearAdminToken();
+    return null;
+  }
 }
 
 export function adminAuthHeaders(): HeadersInit {
@@ -118,7 +186,7 @@ export async function loginAdmin(
     if (!token) {
       return { ok: false, error: 'Login failed. No session returned.' };
     }
-    setAdminToken(token);
+    setAdminToken(token, String(result.data.refreshToken || ''));
     return { ok: true };
   } catch {
     return { ok: false, error: 'Could not reach the server. Try again.' };
@@ -139,7 +207,7 @@ export async function logoutAdmin() {
 }
 
 export async function validateAdminSession(): Promise<boolean> {
-  const token = getAdminToken();
+  const token = await ensureFreshAdminToken();
   if (!token) return false;
   try {
     const result = await studioAuthRequest('session', { token });
@@ -153,6 +221,28 @@ export async function validateAdminSession(): Promise<boolean> {
   }
 }
 
+function mediaMeta(file: File, fileName: string, url: string) {
+  const name = fileName || file.name;
+  const title = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  return {
+    ok: true as const,
+    url,
+    type: (file.type.startsWith('video/') ? 'video' : 'image') as 'image' | 'video',
+    fileName: name,
+    title,
+  };
+}
+
+function uploadErrorMessage(raw: string): string {
+  if (/exp/i.test(raw) && /claim|timestamp/i.test(raw)) {
+    return 'Session expired. Sign out and sign in again, then upload the image.';
+  }
+  if (/row-level security|violates row-level/i.test(raw)) {
+    return 'Could not save the file. Deploy the admin-auth function, then sign in again.';
+  }
+  return raw || 'Upload failed.';
+}
+
 /** Upload image/video to database storage via the API. */
 export async function uploadAdminMedia(
   file: File
@@ -161,55 +251,87 @@ export async function uploadAdminMedia(
   | { ok: false; error: string }
 > {
   try {
-    const { studioSupabase } = await import('./studioClient');
-    const db = studioSupabase();
-    if (db) {
-      const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const objectPath = `articles/${Date.now()}-${crypto.randomUUID()}.${ext || 'bin'}`;
-      const { error } = await db.storage.from('media').upload(objectPath, file, {
-        cacheControl: '3600',
-        upsert: false,
-        contentType: file.type || undefined,
-      });
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-      const { data } = db.storage.from('media').getPublicUrl(objectPath);
-      const fileName = file.name || objectPath;
-      const title = fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    const token = await ensureFreshAdminToken(true);
+    if (!token) {
       return {
-        ok: true,
-        url: data.publicUrl,
-        type: file.type.startsWith('video/') ? 'video' : 'image',
-        fileName,
-        title,
+        ok: false,
+        error: 'Session expired. Sign out and sign in again, then upload the image.',
       };
     }
-    const form = new FormData();
-    form.append('file', file, file.name);
-    if (file.name) {
+
+    const edge = edgeAuthConfig();
+    const cfg = supabasePublicConfig();
+    if (edge && cfg) {
+      const form = new FormData();
+      form.append('file', file, file.name);
       form.append('fileName', file.name);
+      form.append('action', 'upload-media');
+      const uploadRes = await fetch(edge.url, {
+        method: 'POST',
+        headers: {
+          apikey: edge.anon,
+          Authorization: `Bearer ${token}`,
+        },
+        body: form,
+      });
+      const uploaded = (await uploadRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        url?: string;
+        fileName?: string;
+        type?: string;
+        error?: string;
+      };
+      if (uploadRes.ok && uploaded.url) {
+        return mediaMeta(file, uploaded.fileName || file.name, uploaded.url);
+      }
+      if (
+        uploaded.error &&
+        !/email and password|unknown action|invalid upload/i.test(uploaded.error)
+      ) {
+        return { ok: false, error: uploadErrorMessage(uploaded.error) };
+      }
+
+      const signRes = await fetch(edge.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: edge.anon,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'sign-upload', fileName: file.name }),
+      });
+      const signed = (await signRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        path?: string;
+        token?: string;
+        signedUrl?: string;
+        error?: string;
+      };
+      if (signRes.ok && signed.signedUrl && signed.path) {
+        const put = await fetch(signed.signedUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+          body: file,
+        });
+        if (!put.ok) {
+          const putText = await put.text().catch(() => '');
+          return { ok: false, error: uploadErrorMessage(putText || 'Upload failed.') };
+        }
+        const { createClient } = await import('@supabase/supabase-js');
+        const client = createClient(cfg.url, cfg.anon, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data } = client.storage.from('media').getPublicUrl(signed.path);
+        return mediaMeta(file, file.name, data.publicUrl);
+      }
+      if (signed.error && !/email and password|unknown action/i.test(signed.error)) {
+        return { ok: false, error: uploadErrorMessage(signed.error) };
+      }
     }
-    const res = await fetch('/api/admin/media', {
-      method: 'POST',
-      headers: { ...adminAuthHeaders() },
-      body: form,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { ok: false, error: data.error || 'Upload failed.' };
-    }
-    const fileName = String(data.fileName || file.name || '');
-    const title = String(
-      data.title ||
-        fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()
-    );
+
     return {
-      ok: true,
-      url: data.url,
-      type: data.type === 'video' ? 'video' : 'image',
-      fileName,
-      title,
+      ok: false,
+      error: 'Could not save the file. Deploy the admin-auth function, then sign in again.',
     };
   } catch {
     return { ok: false, error: 'Could not upload media. Try again.' };

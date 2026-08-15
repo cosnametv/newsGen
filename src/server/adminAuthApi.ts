@@ -147,6 +147,7 @@ export async function handleAdminLogin(
       body: {
         ok: true,
         token: data.session.access_token,
+        refreshToken: data.session.refresh_token,
         expiresAt: data.session.expires_at,
         user: { id: data.user.id, email: data.user.email },
       },

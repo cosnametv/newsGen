@@ -194,6 +194,7 @@ async function handleLogin(
   return json(origin, 200, {
     ok: true,
     token: data.session.access_token,
+    refreshToken: data.session.refresh_token,
     expiresAt: data.session.expires_at,
     user: { id: data.user.id, email: data.user.email },
   });
@@ -441,6 +442,80 @@ async function handleCreateArticle(
   return json(origin, 200, { ok: true, article: mapArticleRow(created) });
 }
 
+function mediaObjectPath(fileName: string): string {
+  const ext =
+    (fileName.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') ||
+    'bin';
+  return `articles/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+}
+
+async function handleSignUpload(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const fileName = clampText(payload.fileName, 180, 'upload.bin');
+  const objectPath = mediaObjectPath(fileName);
+  const { data, error } = await getService()
+    .storage.from('media')
+    .createSignedUploadUrl(objectPath);
+  if (error || !data?.path || !data.token) {
+    return json(origin, 500, { error: error?.message || 'Could not create upload URL.' });
+  }
+  return json(origin, 200, {
+    ok: true,
+    path: data.path,
+    token: data.token,
+    signedUrl: data.signedUrl,
+  });
+}
+
+/** Service-role upload. Browser storage inserts are blocked by RLS. */
+async function handleUploadMedia(req: Request, origin: string): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return json(origin, 400, { error: 'Invalid upload.' });
+  }
+  const file = form.get('file');
+  if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') {
+    return json(origin, 400, { error: 'Choose an image or video file.' });
+  }
+  if (file.size < 1) {
+    return json(origin, 400, { error: 'Choose an image or video file.' });
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    return json(origin, 400, { error: 'File is too large. Max size is 8MB.' });
+  }
+  const fileName = clampText(
+    ('name' in file && typeof file.name === 'string' ? file.name : '') ||
+      String(form.get('fileName') || ''),
+    180,
+    'upload.bin'
+  );
+  const objectPath = mediaObjectPath(fileName);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const { error } = await getService().storage.from('media').upload(objectPath, bytes, {
+    cacheControl: '3600',
+    upsert: false,
+    contentType: file.type || undefined,
+  });
+  if (error) return json(origin, 500, { error: error.message });
+  const { data } = getService().storage.from('media').getPublicUrl(objectPath);
+  return json(origin, 200, {
+    ok: true,
+    url: data.publicUrl,
+    path: objectPath,
+    fileName,
+    type: (file.type || '').startsWith('video/') ? 'video' : 'image',
+  });
+}
+
 Deno.serve(async (req) => {
   const origin = requestOrigin(req);
   if (!originAllowed(origin)) {
@@ -456,6 +531,18 @@ Deno.serve(async (req) => {
 
   if (req.method !== 'POST') {
     return json(origin, 405, { error: 'Method not allowed' });
+  }
+
+  const contentType = req.headers.get('content-type') || '';
+  if (contentType.includes('multipart/form-data')) {
+    try {
+      return await handleUploadMedia(req, origin);
+    } catch (err) {
+      console.error('admin-auth upload failed:', err);
+      return json(origin, 500, {
+        error: 'Studio request failed. Check database configuration.',
+      });
+    }
   }
 
   let payload: Record<string, unknown> = {};
@@ -478,6 +565,9 @@ Deno.serve(async (req) => {
     }
     if (action === 'create-article') {
       return await handleCreateArticle(req, origin, payload);
+    }
+    if (action === 'sign-upload') {
+      return await handleSignUpload(req, origin, payload);
     }
     return json(origin, 400, { error: 'Unknown action' });
   } catch (err) {

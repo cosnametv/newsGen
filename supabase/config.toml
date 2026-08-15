@@ -1,0 +1,7 @@
+# Publishing Studio auth — deployed as a Supabase Edge Function.
+# Passwords stay in Supabase Auth; staff access is the admin_auth table.
+
+[functions.admin-auth]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/admin-auth/index.ts"

@@ -13,6 +13,12 @@ import {
   getSupabaseAdmin,
   getSupabaseAnon,
 } from './src/server/supabase.js';
+import { isRegisteredAdmin } from './src/server/adminRoster.js';
+import {
+  handleAdminLogin,
+  handleAdminLogout,
+  handleAdminSession,
+} from './src/server/adminAuthApi.js';
 import {
   ArticleRow,
   mapArticle,
@@ -24,7 +30,6 @@ import {
   commentRateLimit,
   consumeEngagementBudget,
   engagementRateLimit,
-  isAdminUser,
   likeRateLimit,
   loginRateLimit,
   publicOrigin,
@@ -94,7 +99,7 @@ async function requireAdmin(
       return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
     }
     const { data, error } = await getSupabaseAnon().auth.getUser(token);
-    if (error || !data.user || !isAdminUser(data.user)) {
+    if (error || !data.user || !(await isRegisteredAdmin(data.user.id))) {
       return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
     }
     (req as express.Request & { userId?: string }).userId = data.user.id;
@@ -280,96 +285,20 @@ async function ensureUniqueSlug(title: string, excludeId?: string) {
 
 // --- Admin auth (Supabase Auth email + password) ---
 
-function friendlyAuthError(message?: string) {
-  const raw = (message || '').toLowerCase();
-  if (raw.includes('invalid login') || raw.includes('invalid credentials')) {
-    return 'Invalid email or password.';
-  }
-  if (raw.includes('email not confirmed')) {
-    return 'Email is not confirmed. Re-run scripts/ensure-admin-user.ts or confirm the account in the database.';
-  }
-  if (raw.includes('too many requests')) {
-    return 'Too many login attempts. Wait a moment and try again.';
-  }
-  return 'Invalid email or password.';
-}
-
 app.post('/api/admin/login', loginRateLimit, async (req, res) => {
-  try {
-    const email = clampText(
-      String(req.body?.email || req.body?.username || '').toLowerCase(),
-      120,
-      ''
-    );
-    const password = String(req.body?.password || '');
-
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required.' });
-    }
-
-    if (!email.includes('@') || password.length > 200) {
-      return res.status(400).json({
-        error: 'Use your staff email address (for example admin@genztv.news).',
-      });
-    }
-
-    const { data, error } = await getSupabaseAnon().auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error || !data.session?.access_token || !data.user) {
-      return res.status(401).json({
-        error: friendlyAuthError(error?.message),
-      });
-    }
-
-    if (!isAdminUser(data.user)) {
-      try {
-        await getSupabaseAdmin().auth.admin.signOut(
-          data.session.access_token,
-          'global'
-        );
-      } catch {
-        /* ignore */
-      }
-      return res.status(401).json({ error: 'Invalid email or password.' });
-    }
-
-    res.json({
-      ok: true,
-      token: data.session.access_token,
-      expiresAt: data.session.expires_at,
-      user: { id: data.user.id, email: data.user.email },
-    });
-  } catch (err) {
-    console.error('Login failed:', err);
-    res.status(500).json({ error: 'Login failed. Check database configuration.' });
-  }
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const result = await handleAdminLogin(req.body || {}, ip);
+  res.status(result.status).json(result.body);
 });
 
 app.post('/api/admin/logout', async (req, res) => {
-  try {
-    const token = getBearerToken(req);
-    if (token) {
-      await getSupabaseAdmin().auth.admin.signOut(token, 'global');
-    }
-  } catch (err) {
-    console.error('Logout revoke failed:', err);
-  }
-  res.json({ ok: true });
+  const result = await handleAdminLogout(req.headers.authorization);
+  res.status(result.status).json(result.body);
 });
 
 app.get('/api/admin/session', async (req, res) => {
-  try {
-    const token = getBearerToken(req);
-    if (!token) return res.json({ authenticated: false });
-    const { data, error } = await getSupabaseAnon().auth.getUser(token);
-    const ok = Boolean(!error && data.user && isAdminUser(data.user));
-    res.json({ authenticated: ok });
-  } catch {
-    res.json({ authenticated: false });
-  }
+  const result = await handleAdminSession(req.headers.authorization);
+  res.status(result.status).json(result.body);
 });
 
 // --- Settings ---

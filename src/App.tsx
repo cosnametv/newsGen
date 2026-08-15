@@ -652,10 +652,17 @@ export default function App() {
         onOpenAdmin={handleOpenAdmin}
         onGoHome={handleGoHome}
         isDarkMode={isDarkMode}
+        studioMode={showAdmin && adminAuthenticated}
       />
 
       {/* Main App Body */}
-      <main className="w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-4">
+      <main
+        className={
+          showAdmin && adminAuthenticated
+            ? 'w-full flex-1 min-h-0'
+            : 'w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-4'
+        }
+      >
         {/* Admin Studio View at /admin/* */}
         {showAdmin ? (
           !adminSessionChecked ? (

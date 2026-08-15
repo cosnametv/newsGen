@@ -37,8 +37,14 @@ export function getSupabaseAdmin(): SupabaseClient {
   return adminClient;
 }
 
-export function getBearerToken(req: { headers: { authorization?: string } }): string | null {
-  const header = req.headers.authorization;
+export function getBearerToken(req: {
+  headers: {
+    authorization?: string | string[];
+    Authorization?: string | string[];
+  };
+}): string | null {
+  const raw = req.headers.authorization ?? req.headers.Authorization;
+  const header = Array.isArray(raw) ? raw[0] : raw;
   if (!header || !header.startsWith('Bearer ')) return null;
   return header.slice(7).trim() || null;
 }

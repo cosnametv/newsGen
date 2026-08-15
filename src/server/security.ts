@@ -1,44 +1,6 @@
 import crypto from 'crypto';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import type { User } from '@supabase/supabase-js';
-
-/** Allowed admin emails from env (comma-separated) + ADMIN_EMAIL. */
-export function adminEmailAllowlist(): Set<string> {
-  const raw = [
-    process.env.ADMIN_EMAIL || '',
-    process.env.ADMIN_EMAILS || '',
-  ]
-    .join(',')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return new Set(raw);
-}
-
-export function isAdminUser(user: User | null | undefined): boolean {
-  if (!user) return false;
-
-  const appRole = String(
-    (user.app_metadata as { role?: string } | undefined)?.role || ''
-  ).toLowerCase();
-  const userRole = String(
-    (user.user_metadata as { role?: string } | undefined)?.role || ''
-  ).toLowerCase();
-
-  if (appRole === 'admin') return true;
-
-  const email = (user.email || '').trim().toLowerCase();
-  if (!email) return false;
-
-  const allow = adminEmailAllowlist();
-  if (allow.size === 0) {
-    // Fail closed if no allowlist configured
-    return false;
-  }
-  // Prefer app_metadata; allowlist is the hard gate. user_metadata role alone is NOT enough.
-  return allow.has(email);
-}
 
 export function publicOrigin(req?: { protocol?: string; get?: (h: string) => string | undefined }) {
   const fromEnv = (process.env.APP_URL || process.env.PUBLIC_ORIGIN || '')

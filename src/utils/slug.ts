@@ -1,27 +1,28 @@
 /**
  * Generates an automatic slug in the format: /article/explore-google-models-12HFJF
- * Cleans title to hyphenated lowercase words and appends a 6-character random uppercase ID.
+ * Uses the first 5–7 title words, then a 6-character random uppercase ID.
  */
 import crypto from 'crypto';
 
+const SLUG_WORD_MAX = 7;
+
 export function generateSlug(title: string, customId?: string): string {
-  if (!title || !title.trim()) {
-    const randomId = customId || generateRandomCode(6);
-    return `/article/article-${randomId}`;
-  }
-
-  // Clean title: alphanumeric only, hyphenated, always lowercase (never ALL CAPS)
-  const cleanedTitle = title
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
-
   const code = customId || generateRandomCode(6);
 
-  // Format as /article/title-words-CODE
+  if (!title || !title.trim()) {
+    return `/article/article-${code}`;
+  }
+
+  const words = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, SLUG_WORD_MAX);
+
+  const cleanedTitle = words.join('-');
+
   return `/article/${cleanedTitle || 'article'}-${code}`;
 }
 

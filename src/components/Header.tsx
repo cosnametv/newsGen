@@ -17,6 +17,7 @@ interface HeaderProps {
   onGoHome: () => void;
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
+  studioMode?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -29,6 +30,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchChange,
   onOpenAdmin,
   onGoHome,
+  studioMode = false,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -178,6 +180,16 @@ export const Header: React.FC<HeaderProps> = ({
             </nav>
 
             <div className="flex items-center gap-2 sm:gap-3">
+              {studioMode ? (
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-colors"
+                >
+                  View site
+                </button>
+              ) : (
+                <>
               <button
                 onClick={onOpenAdmin}
                 className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-all shadow-sm"
@@ -208,13 +220,15 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
+                </>
+              )}
             </div>
           </div>
         </div>
       </header>
 
       {/* Overlays outside transformed header so fixed positioning uses the viewport */}
-      {isSearchOpen && (
+      {!studioMode && isSearchOpen && (
         <div
           className="fixed inset-x-0 bottom-0 z-[60] flex justify-end"
           style={{ top: headerBottom }}
@@ -307,7 +321,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {isMenuOpen && (
+      {!studioMode && isMenuOpen && (
         <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
           <div className="w-full max-w-xs sm:max-w-sm bg-slate-50 border-l border-slate-200 text-slate-900 p-6 h-full overflow-y-auto flex flex-col justify-between shadow-2xl">
             <div className="space-y-6">

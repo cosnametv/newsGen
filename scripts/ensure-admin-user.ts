@@ -1,8 +1,10 @@
 /**
- * Create or update the Publishing Studio admin in Supabase Auth.
- * Usage: npx tsx scripts/ensure-admin-user.ts
+ * Grant Publishing Studio access to an existing Supabase Auth user.
+ * Does not set or store passwords — create the user in Authentication first.
  *
- * Reads ADMIN_EMAIL + ADMIN_PASSWORD from .env
+ * Usage:
+ *   npx tsx scripts/ensure-admin-user.ts staff@example.com
+ *   npx tsx scripts/ensure-admin-user.ts editor@example.com another@example.com
  */
 import dotenv from 'dotenv';
 import { createClient } from '@supabase/supabase-js';
@@ -11,26 +13,19 @@ dotenv.config();
 
 const url = process.env.SUPABASE_URL?.trim();
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-const password = process.env.ADMIN_PASSWORD || '';
+const emails = process.argv
+  .slice(2)
+  .map((e) => e.trim().toLowerCase())
+  .filter((e) => e.includes('@'));
 
 if (!url || !serviceKey) {
   console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env');
   process.exit(1);
 }
 
-if (!email || !password) {
-  console.error('Missing ADMIN_EMAIL or ADMIN_PASSWORD in .env');
-  process.exit(1);
-}
-
-if (password.length < 12) {
-  console.error('ADMIN_PASSWORD must be at least 12 characters.');
-  process.exit(1);
-}
-
-if (/genzadmin123|password|123456/i.test(password)) {
-  console.error('ADMIN_PASSWORD looks like a default/weak password. Choose a stronger one.');
+if (emails.length === 0) {
+  console.error('Usage: npx tsx scripts/ensure-admin-user.ts staff@example.com');
+  console.error('Create the Auth user in Supabase Authentication first (email + password).');
   process.exit(1);
 }
 
@@ -54,45 +49,45 @@ async function findUserByEmail(target: string) {
   }
 }
 
+async function grant(email: string) {
+  const user = await findUserByEmail(email);
+  if (!user) {
+    throw new Error(
+      `No Auth user for ${email}. Add them in Supabase → Authentication → Users, then re-run.`
+    );
+  }
+
+  const { data, error } = await admin.rpc('grant_studio_admin', {
+    p_email: email,
+  });
+
+  if (error) {
+    const { error: upsertError } = await admin.from('admin_auth').upsert(
+      {
+        user_id: user.id,
+        email,
+        role: 'admin',
+        is_active: true,
+      },
+      { onConflict: 'user_id' }
+    );
+    if (upsertError) {
+      throw new Error(
+        `${upsertError.message}. Run supabase/migrations/005_admin_auth.sql in the SQL editor first.`
+      );
+    }
+    console.log(`Granted studio admin: ${email} (${user.id})`);
+    return;
+  }
+
+  console.log(`Granted studio admin: ${email} (${data || user.id})`);
+}
+
 async function main() {
-  console.log(`Ensuring admin user: ${email}`);
-
-  const existing = await findUserByEmail(email!);
-  const meta = {
-    app_metadata: { role: 'admin' },
-    user_metadata: { role: 'admin', name: 'Publishing Studio' },
-    email_confirm: true,
-    password,
-  };
-
-  if (existing) {
-    const { data, error } = await admin.auth.admin.updateUserById(existing.id, meta);
-    if (error) throw error;
-    console.log(`Updated existing admin (${data.user.id}) with app_metadata.role=admin.`);
-  } else {
-    const { data, error } = await admin.auth.admin.createUser({
-      email,
-      ...meta,
-    });
-    if (error) throw error;
-    console.log(`Created admin (${data.user.id}) with app_metadata.role=admin.`);
+  for (const email of emails) {
+    await grant(email);
   }
-
-  // Smoke-test sign-in with anon key
-  const anon = createClient(url!, process.env.SUPABASE_ANON_KEY!.trim(), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: signedIn, error: signInError } = await anon.auth.signInWithPassword({
-    email,
-    password,
-  });
-  if (signInError || !signedIn.session) {
-    throw new Error(signInError?.message || 'Sign-in smoke test failed.');
-  }
-
-  console.log('Login smoke test OK.');
-  console.log(`Use email "${email}" on /admin/write`);
-  console.log('In Supabase Auth: disable public sign-ups.');
+  console.log('Passwords stay in Supabase Auth only. Sign in at /admin/write.');
 }
 
 main().catch((err) => {

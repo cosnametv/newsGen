@@ -26,6 +26,8 @@ import {
   AlertCircle,
   ExternalLink,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -151,6 +153,28 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     article?: Article;
   }>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [navOpen, setNavOpen] = useState(() => {
+    try {
+      const stored = localStorage.getItem('genztv_studio_nav_open');
+      if (stored === '0') return false;
+      if (stored === '1') return true;
+    } catch {
+      /* ignore */
+    }
+    return typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
+  });
+
+  const toggleNav = () => {
+    setNavOpen((open) => {
+      const next = !open;
+      try {
+        localStorage.setItem('genztv_studio_nav_open', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   const resetContentHistory = (value = '') => {
     contentHistoryRef.current = { past: [], future: [] };
@@ -831,61 +855,186 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       ? [...settings.categories, category]
       : settings.categories;
 
+  const navItemClass = (active: boolean) =>
+    `w-full flex items-center rounded-xl text-xs font-bold transition-all ${
+      navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+    } ${
+      active
+        ? 'bg-red-600 text-white shadow-md'
+        : 'text-neutral-700 hover:bg-neutral-100'
+    }`;
+
+  const articleStatusBadges = (art: Article) => (
+    <div className="flex gap-1 flex-wrap">
+      {art.videoUrl && (
+        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-600 text-white">
+          Video
+        </span>
+      )}
+      {art.isTrending && (
+        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500 text-neutral-950">
+          Trending
+        </span>
+      )}
+      {art.isBreaking && (
+        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-600 text-white">
+          Top
+        </span>
+      )}
+      {art.isFeatured && (
+        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-neutral-900 text-white">
+          Hero
+        </span>
+      )}
+    </div>
+  );
+
+  const articleActions = (art: Article) => (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => onViewArticle(art)}
+        className="p-2.5 md:p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
+        title="View Article"
+        aria-label="View article"
+      >
+        <Eye className="w-4 h-4 md:w-3.5 md:h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => handleCopyLink(art.slug, art.id)}
+        className="p-2.5 md:p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
+        title="Copy link"
+        aria-label="Copy link"
+      >
+        {copiedId === art.id ? (
+          <Check className="w-4 h-4 md:w-3.5 md:h-3.5 text-emerald-500" />
+        ) : (
+          <Copy className="w-4 h-4 md:w-3.5 md:h-3.5" />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => handleEditClick(art)}
+        className="p-2.5 md:p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100"
+        title="Edit Article"
+        aria-label="Edit article"
+      >
+        <Edit className="w-4 h-4 md:w-3.5 md:h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          setConfirmDelete({
+            type: 'article',
+            id: art.id,
+            name: art.title,
+          })
+        }
+        className="p-2.5 md:p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
+        title="Delete Article"
+        aria-label="Delete article"
+      >
+        <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
+      </button>
+    </div>
+  );
+
+  const goTab = (tab: AdminStudioTab) => {
+    if (tab === 'create') resetForm();
+    setActiveTab(tab);
+  };
+
   return (
-    <div className="w-full">
-      <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto pb-3 mb-4 border-b border-neutral-200 -mx-1 px-1">
+    <div className="flex w-full min-h-[calc(100dvh-4.5rem)]">
+      <aside
+        className={`hidden md:flex shrink-0 sticky top-0 self-start h-[calc(100dvh-4.5rem)] border-r border-neutral-200 bg-neutral-50 flex-col transition-[width] duration-200 ease-out ${
+          navOpen ? 'w-[20%] min-w-[12.5rem] max-w-[18rem]' : 'w-16'
+        }`}
+      >
+        <div className={`p-2 border-b border-neutral-200 ${navOpen ? '' : 'flex justify-center'}`}>
           <button
-            onClick={() => {
-              resetForm();
-              setActiveTab('create');
-            }}
-            className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
-              activeTab === 'create' && !editingArticleId
-                ? 'bg-red-600 text-white shadow-md'
-              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
+            type="button"
+            onClick={toggleNav}
+            className={`flex items-center rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/80 hover:text-neutral-900 transition-colors ${
+              navOpen ? 'w-full gap-2.5 px-3 py-2.5' : 'p-2.5'
             }`}
+            aria-expanded={navOpen}
+            aria-label={navOpen ? 'Close studio menu' : 'Open studio menu'}
+            title={navOpen ? 'Close menu' : 'Open menu'}
           >
-            <PlusCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-            <span>Write</span>
+            {navOpen ? (
+              <PanelLeftClose className="w-4 h-4 shrink-0" />
+            ) : (
+              <PanelLeftOpen className="w-4 h-4 shrink-0" />
+            )}
+            {navOpen && <span>Close</span>}
+          </button>
+        </div>
+
+        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+          <button
+            type="button"
+            title={navOpen ? undefined : 'Write'}
+            aria-label="Write"
+            onClick={() => goTab('create')}
+            className={navItemClass(activeTab === 'create')}
+          >
+            <PlusCircle className="w-4 h-4 shrink-0" />
+            {navOpen && <span className="truncate">Write</span>}
           </button>
 
           <button
-            onClick={() => setActiveTab('manage')}
-            className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
-              activeTab === 'manage'
-                ? 'bg-red-600 text-white shadow-md'
-              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
-            }`}
+            type="button"
+            title={navOpen ? undefined : `Feed (${articles.length})`}
+            aria-label={`Feed (${articles.length})`}
+            onClick={() => goTab('manage')}
+            className={navItemClass(activeTab === 'manage')}
           >
-            <Layout className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-            <span>Feed ({articles.length})</span>
+            <span className="relative shrink-0">
+              <Layout className="w-4 h-4" />
+              {!navOpen && articles.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[1rem] h-4 px-0.5 rounded-full bg-red-600 text-white text-[9px] font-extrabold leading-4 text-center">
+                  {articles.length > 99 ? '99+' : articles.length}
+                </span>
+              )}
+            </span>
+            {navOpen && (
+              <span className="truncate">Feed ({articles.length})</span>
+            )}
           </button>
 
           <button
-          onClick={() => setActiveTab('settings')}
-          className={`shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
-            activeTab === 'settings'
-              ? 'bg-red-600 text-white shadow-md'
-              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 border border-neutral-200'
-          }`}
-        >
-          <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span>Settings</span>
+            type="button"
+            title={navOpen ? undefined : 'Settings'}
+            aria-label="Settings"
+            onClick={() => goTab('settings')}
+            className={navItemClass(activeTab === 'settings')}
+          >
+            <Settings className="w-4 h-4 shrink-0" />
+            {navOpen && <span className="truncate">Settings</span>}
           </button>
+        </nav>
 
-          {onLogout && (
+        {onLogout && (
+          <div className="p-2 border-t border-neutral-200">
             <button
               type="button"
+              title={navOpen ? undefined : 'Log out'}
+              aria-label="Log out"
               onClick={onLogout}
-              className="shrink-0 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 bg-white text-neutral-700 hover:bg-neutral-100 border border-neutral-200"
+              className={`w-full flex items-center rounded-xl text-xs font-bold text-neutral-700 hover:bg-white border border-transparent hover:border-neutral-200 transition-all ${
+                navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+              }`}
             >
-              <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span>Log out</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              {navOpen && <span className="truncate">Log out</span>}
             </button>
-          )}
-      </div>
+          </div>
+        )}
+      </aside>
 
-      <div>
+      <div className="flex-1 min-w-0 px-3 sm:px-6 py-4 pb-24 md:pb-4">
         {activeTab === 'create' ? (
           <form onSubmit={handleSubmit} className="space-y-6">
             {showDraftRecovery && (
@@ -954,7 +1103,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelClass}>Category</label>
                     <select
@@ -1094,7 +1243,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col h-full min-h-[36rem]">
+              <div className="flex flex-col h-full min-h-[20rem] md:min-h-[36rem]">
                 <div className="flex flex-col flex-1 min-h-0">
                   <div className="flex items-center justify-between gap-2 mb-1.5 shrink-0">
                     <label className={labelClass + ' mb-0'}>
@@ -1109,7 +1258,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     </button>
                   </div>
 
-                  <div className="rounded-xl border border-neutral-300 overflow-hidden bg-white flex flex-col flex-1 min-h-[28rem]">
+                  <div className="rounded-xl border border-neutral-300 overflow-hidden bg-white flex flex-col flex-1 min-h-[16rem] md:min-h-[28rem]">
                     <div className="flex flex-wrap gap-1 p-2 border-b border-neutral-200 bg-neutral-50 shrink-0">
                       <input
                         ref={inlineImageInputRef}
@@ -1193,7 +1342,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 pt-3 shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 pt-3 shrink-0">
                   <button
                     type="submit"
                     disabled={isPublishing}
@@ -1209,7 +1358,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         ? 'Publishing...'
                         : editingArticleId
                           ? 'Update & Publish'
-                          : 'Publish News to Live Feed'}
+                          : 'Publish'}
                     </span>
                   </button>
 
@@ -1364,7 +1513,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-neutral-200">
               <h3 className="font-extrabold text-base text-neutral-900">
                 Live Published Articles ({articles.length})
               </h3>
@@ -1373,7 +1522,29 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               </p>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
+            <div className="md:hidden space-y-3">
+              {articles.map((art) => (
+                <article
+                  key={art.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-3"
+                >
+                  <h4 className="font-bold text-sm text-neutral-900 leading-snug">
+                    {art.title}
+                  </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-red-600">
+                      {art.category}
+                    </span>
+                    {articleStatusBadges(art)}
+                  </div>
+                  <div className="flex justify-end border-t border-neutral-100 pt-2">
+                    {articleActions(art)}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-neutral-200 bg-white">
               <table className="w-full text-left text-xs text-neutral-800">
                 <thead className="bg-neutral-100 uppercase text-[10px] text-neutral-600 font-bold">
                   <tr>
@@ -1390,73 +1561,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         {art.title}
                       </td>
                       <td className="p-3 font-medium text-red-600">{art.category}</td>
-                      <td className="p-3">
-                        <div className="flex gap-1 flex-wrap">
-                          {art.videoUrl && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-600 text-white">
-                              Video
-                            </span>
-                          )}
-                          {art.isTrending && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500 text-neutral-950">
-                              Trending
-                            </span>
-                          )}
-                          {art.isBreaking && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-600 text-white">
-                              Top
-                            </span>
-                          )}
-                          {art.isFeatured && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-neutral-900 text-white">
-                              Hero
-                            </span>
-                          )}
-                        </div>
-                      </td>
+                      <td className="p-3">{articleStatusBadges(art)}</td>
                       <td className="p-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => onViewArticle(art)}
-                            className="p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
-                            title="View Article"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            onClick={() => handleCopyLink(art.slug, art.id)}
-                            className="p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
-                            title="Copy link"
-                          >
-                            {copiedId === art.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-
-                          <button
-                            onClick={() => handleEditClick(art)}
-                            className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100"
-                            title="Edit Article"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            onClick={() =>
-                              setConfirmDelete({
-                                type: 'article',
-                                id: art.id,
-                                name: art.title,
-                              })
-                            }
-                            className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
-                            title="Delete Article"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="flex items-center justify-end">
+                          {articleActions(art)}
                         </div>
                       </td>
                     </tr>
@@ -1467,6 +1575,55 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           </div>
         )}
       </div>
+
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        aria-label="Studio"
+      >
+        <div className="grid grid-cols-4">
+          {(
+            [
+              { tab: 'create' as const, label: 'Write', icon: PlusCircle },
+              { tab: 'manage' as const, label: 'Feed', icon: Layout, count: articles.length },
+              { tab: 'settings' as const, label: 'Settings', icon: Settings },
+            ] as const
+          ).map(({ tab, label, icon: Icon, ...rest }) => {
+            const count = 'count' in rest ? rest.count : undefined;
+            const active = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => goTab(tab)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold ${
+                  active ? 'text-red-600' : 'text-neutral-500'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span>
+                  {label}
+                  {typeof count === 'number' ? ` (${count})` : ''}
+                </span>
+                {active && (
+                  <span className="absolute top-0 left-3 right-3 h-0.5 rounded-full bg-red-600" />
+                )}
+              </button>
+            );
+          })}
+          {onLogout ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
+            >
+              <LogOut className="w-5 h-5" />
+              <span>Log out</span>
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+      </nav>
 
       {confirmDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">

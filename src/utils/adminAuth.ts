@@ -21,28 +21,104 @@ export function adminAuthHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-/** Sign in with email + password (via Express). */
+function edgeAuthConfig(): { url: string; anon: string } | null {
+  const url = String(import.meta.env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!url || !anon) return null;
+  return { url: `${url}/functions/v1/admin-auth`, anon };
+}
+
+function localAuthPath(action: 'login' | 'logout' | 'session') {
+  if (action === 'login') return '/api/admin/login';
+  if (action === 'logout') return '/api/admin/logout';
+  return '/api/admin/session';
+}
+
+function loginErrorFromResult(
+  result: { ok: boolean; status: number; data: Record<string, unknown> }
+): string {
+  const fromServer = String(result.data.error || '').trim();
+  if (result.status === 404 || result.status === 502 || result.status === 503) {
+    return 'Publishing Studio auth is not available. Deploy the admin-auth Edge Function, or sign in on the local server.';
+  }
+  if (result.status === 403) {
+    return fromServer || 'This site is not allowed to use Publishing Studio auth.';
+  }
+  if (result.status === 429) {
+    return fromServer || 'Too many login attempts. Try again in 15 minutes.';
+  }
+  return fromServer || 'Invalid email or password.';
+}
+
+async function parseAuthResponse(
+  res: Response
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function fetchLocalAuth(
+  action: 'login' | 'logout' | 'session',
+  options: { body?: Record<string, unknown>; token?: string | null }
+) {
+  return fetch(localAuthPath(action), {
+    method: action === 'session' ? 'GET' : 'POST',
+    headers: {
+      ...(action === 'login' ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+    },
+    body: action === 'login' ? JSON.stringify(options.body || {}) : undefined,
+  });
+}
+
+async function studioAuthRequest(
+  action: 'login' | 'logout' | 'session',
+  options: { body?: Record<string, unknown>; token?: string | null } = {}
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  const edge = edgeAuthConfig();
+
+  if (edge) {
+    try {
+      const res = await fetch(edge.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: edge.anon,
+          Authorization: `Bearer ${options.token || edge.anon}`,
+        },
+        body: JSON.stringify({ action, ...(options.body || {}) }),
+      });
+      if (res.status !== 404 && res.status !== 502 && res.status !== 503) {
+        return parseAuthResponse(res);
+      }
+    } catch {
+      // Function not deployed / blocked — try same-origin Express next
+    }
+  }
+
+  const local = await fetchLocalAuth(action, options);
+  return parseAuthResponse(local);
+}
+
+/** Sign in with email + password via the Supabase Edge Function (admin-auth). */
 export async function loginAdmin(
   email: string,
   password: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const res = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+    const result = await studioAuthRequest('login', {
+      body: { email, password },
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: data.error || 'Invalid email or password.',
-      };
+    if (!result.ok) {
+      return { ok: false, error: loginErrorFromResult(result) };
     }
-    if (!data.token) {
+    const token = String(result.data.token || '');
+    if (!token) {
       return { ok: false, error: 'Login failed. No session returned.' };
     }
-    setAdminToken(data.token);
+    setAdminToken(token);
     return { ok: true };
   } catch {
     return { ok: false, error: 'Could not reach the server. Try again.' };
@@ -53,10 +129,7 @@ export async function logoutAdmin() {
   const token = getAdminToken();
   try {
     if (token) {
-      await fetch('/api/admin/logout', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await studioAuthRequest('logout', { token });
     }
   } catch {
     // Ignore network errors on logout
@@ -69,11 +142,8 @@ export async function validateAdminSession(): Promise<boolean> {
   const token = getAdminToken();
   if (!token) return false;
   try {
-    const res = await fetch('/api/admin/session', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!data.authenticated) {
+    const result = await studioAuthRequest('session', { token });
+    if (!result.ok || !result.data.authenticated) {
       clearAdminToken();
       return false;
     }

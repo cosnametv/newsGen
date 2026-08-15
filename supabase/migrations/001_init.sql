@@ -122,4 +122,4 @@ create policy "Public read media"
   using (bucket_id = 'media');
 
 -- Note: uploads are performed by the Express server with the service role key
--- (bypasses RLS). Create an admin user in Authentication → Users (email + password).
+-- (bypasses RLS). Staff accounts: Authentication → Users, then public.admin_auth.

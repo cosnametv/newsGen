@@ -209,3 +209,17 @@ export function sitemapNewsXml(origin: string, rows: SitemapArticle[]): string {
 ${urls.join('\n')}
 </urlset>`;
 }
+
+export function buildSitemapFiles(
+  origin: string,
+  rows: SitemapArticle[] = [],
+  categories: string[] = []
+): Record<string, string> {
+  const latest = rows[0]?.updated_at || rows[0]?.published_at || null;
+  return {
+    'sitemap.xml': sitemapIndexXml(origin, latest),
+    'sitemap-pages.xml': sitemapPagesXml(origin, categories),
+    'sitemap-articles.xml': sitemapArticlesXml(origin, rows),
+    'sitemap-news.xml': sitemapNewsXml(origin, rows),
+  };
+}

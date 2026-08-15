@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import dotenv from 'dotenv';
 import {defineConfig} from 'vite';
+import { sitemapBuildPlugin } from './src/server/sitemapPlugin';
 
 dotenv.config();
 
@@ -19,7 +20,7 @@ export default defineConfig(() => {
   ).trim();
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), sitemapBuildPlugin()],
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnon),

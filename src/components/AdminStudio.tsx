@@ -28,6 +28,12 @@ import {
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
+  KeyRound,
+  Mail,
+  EyeOff,
+  BarChart2,
+  Wand2,
+  RefreshCw,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -46,8 +52,15 @@ import {
   loadArticleDraft,
   saveArticleDraft,
 } from '../utils/articleDraft';
-import { uploadAdminMedia } from '../utils/adminAuth';
+import { uploadAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, type StaffProfile } from '../utils/adminAuth';
 import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption } from '../utils/mediaTitle';
+import {
+  fetchArticlePerformance,
+  type ArticlePerformance,
+} from '../utils/articlePerformance';
+import { formatPublishedDateTime } from '../utils/date';
+import { generateStrongPassword } from '../utils/strongPassword';
+import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
 
 export type AdminStudioTab = 'create' | 'manage' | 'settings';
 
@@ -58,12 +71,15 @@ export type PublishResult =
 interface AdminStudioProps {
   articles: Article[];
   settings: AdminSettings;
+  staff?: StaffProfile | null;
+  onStaffProfileChange?: (profile: StaffProfile) => void;
   onSettingsChange: (settings: AdminSettings) => void | Promise<void>;
   onCreateArticle: (articleData: any) => Promise<PublishResult>;
   onUpdateArticle: (id: string, articleData: any) => Promise<PublishResult>;
   onDeleteArticle: (id: string) => Promise<PublishResult>;
-  onViewArticle: (article: Article) => void;
-  onLogout?: () => void;
+  onViewArticle?: (article: Article) => void;
+  onLogout?: () => void | Promise<void>;
+  onRefreshArticles?: () => void | Promise<void>;
   activeTab?: AdminStudioTab;
   onTabChange?: (tab: AdminStudioTab) => void;
 }
@@ -77,12 +93,14 @@ const labelClass = 'block text-xs font-bold text-neutral-800 mb-1.5';
 export const AdminStudio: React.FC<AdminStudioProps> = ({
   articles,
   settings,
+  staff = null,
+  onStaffProfileChange,
   onSettingsChange,
   onCreateArticle,
   onUpdateArticle,
   onDeleteArticle,
-  onViewArticle,
   onLogout,
+  onRefreshArticles,
   activeTab: controlledTab,
   onTabChange,
 }) => {
@@ -108,7 +126,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     initialDraft?.category || settings.categories[0] || 'Politics'
   );
   const [authorName, setAuthorName] = useState(
-    initialDraft?.authorName || settings.defaultAuthor
+    initialDraft?.authorName || staff?.displayName || settings.defaultAuthor
   );
   const [imageUrl, setImageUrl] = useState(initialDraft?.imageUrl || '');
   const [videoUrl, setVideoUrl] = useState(initialDraft?.videoUrl || '');
@@ -135,6 +153,22 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const skipNextAutosaveRef = useRef(false);
 
   const [newAuthor, setNewAuthor] = useState('');
+  const [newAuthorEmail, setNewAuthorEmail] = useState('');
+  const [newAuthorPassword, setNewAuthorPassword] = useState('GenZpass');
+  const [showAuthorPassword, setShowAuthorPassword] = useState(false);
+  const [addEditorOpen, setAddEditorOpen] = useState(false);
+  const [staffList, setStaffList] = useState<StaffProfile[]>(
+    () => loadStaffCache() || []
+  );
+  const [passwordForm, setPasswordForm] = useState({
+    next: '',
+    confirm: '',
+    show: false,
+    open: false,
+    notice: '',
+    noticeError: false,
+    saving: false,
+  });
   const [newCategory, setNewCategory] = useState('');
   const [settingsMessage, setSettingsMessage] = useState('');
   const [settingsMessageError, setSettingsMessageError] = useState(false);
@@ -142,9 +176,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [showContentPreview, setShowContentPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<
     | null
-    | { type: 'author' | 'category'; name: string }
+    | { type: 'author'; name: string; userId: string }
+    | { type: 'category'; name: string }
     | { type: 'article'; id: string; name: string }
   >(null);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [refreshingArticles, setRefreshingArticles] = useState(false);
   const [showDraftRecovery, setShowDraftRecovery] = useState(recoveredOnLoad);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || '');
   const [draftSaveOk, setDraftSaveOk] = useState(true);
@@ -155,6 +193,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     article?: Article;
   }>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [performanceArticle, setPerformanceArticle] = useState<Article | null>(null);
+  const [performance, setPerformance] = useState<ArticlePerformance | null>(null);
+  const [performanceLoading, setPerformanceLoading] = useState(false);
+  const [performanceError, setPerformanceError] = useState('');
   const [navOpen, setNavOpen] = useState(() => {
     try {
       const stored = localStorage.getItem('genztv_studio_nav_open');
@@ -252,13 +294,40 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   useEffect(() => {
+    if (staff?.displayName) {
+      setAuthorName(staff.displayName);
+      return;
+    }
     if (!editingArticleId) {
       setAuthorName((current) => current || settings.defaultAuthor);
     }
     if (!settings.categories.includes(category) && settings.categories.length > 0) {
       setCategory(settings.categories[0]);
     }
-  }, [settings.defaultAuthor, settings.categories]);
+  }, [settings.defaultAuthor, settings.categories, staff?.displayName]);
+
+  const isAdminStaff = staff?.role === 'admin';
+  const isEditorStaff = staff?.role === 'editor';
+
+  useEffect(() => {
+    if (activeTab !== 'settings' || !isAdminStaff) return;
+    let cancelled = false;
+    studioStaffAction('list-staff').then((result) => {
+      if (cancelled || !result.ok || !Array.isArray(result.data.staff)) return;
+      const next = result.data.staff as StaffProfile[];
+      setStaffList(next);
+      saveStaffCache(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, isAdminStaff]);
+
+  useEffect(() => {
+    if (staff?.mustChangePassword) {
+      setPasswordForm((prev) => ({ ...prev, open: true }));
+    }
+  }, [staff?.mustChangePassword]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -603,7 +672,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       title: title.trim(),
       subtitle: subtitle.trim(),
       category,
-      authorName: (authorName || settings.defaultAuthor).trim(),
+      authorName: (staff?.displayName || authorName || settings.defaultAuthor).trim(),
       imageUrl: imageUrl.trim(),
       videoUrl: videoUrl.trim(),
       imageCaption: resolvedCaption,
@@ -656,10 +725,15 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     ? `${window.location.origin}${publishOverlay.article.slug}`
     : '';
 
+  const publishedShareText =
+    publishOverlay?.article && publishedUrl
+      ? `${(publishOverlay.article.subtitle || publishOverlay.article.title).trim()}\n${publishedUrl}`
+      : '';
+
   const handleCopyPublishedLink = async () => {
-    if (!publishedUrl) return;
+    if (!publishedShareText) return;
     try {
-      await navigator.clipboard.writeText(publishedUrl);
+      await navigator.clipboard.writeText(publishedShareText);
       setLinkCopied(true);
       window.setTimeout(() => setLinkCopied(false), 2000);
     } catch {
@@ -680,7 +754,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
-    setAuthorName(settings.defaultAuthor);
+    setAuthorName(staff?.displayName || settings.defaultAuthor);
     setEditingArticleId(null);
     clearArticleDraft();
     setDraftSavedAt('');
@@ -691,7 +765,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTitle(draft.title);
     setSubtitle(draft.subtitle);
     setCategory(draft.category || settings.categories[0] || 'Politics');
-    setAuthorName(draft.authorName || settings.defaultAuthor);
+    setAuthorName(staff?.displayName || draft.authorName || settings.defaultAuthor);
     setImageUrl(draft.imageUrl || '');
     setVideoUrl(draft.videoUrl || '');
     setMediaFileName(draft.mediaFileName || '');
@@ -722,7 +796,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
-    setAuthorName(settings.defaultAuthor);
+    setAuthorName(staff?.displayName || settings.defaultAuthor);
     setEditingArticleId(null);
     setActiveTab('create');
   };
@@ -759,10 +833,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setActiveTab('create');
   };
 
-  const handleCopyLink = (slug: string, id: string) => {
-    const fullUrl = `${window.location.origin}${slug}`;
-    navigator.clipboard.writeText(fullUrl);
-    setCopiedId(id);
+  const handleCopyLink = (art: Article) => {
+    const fullUrl = `${window.location.origin}${art.slug}`;
+    const description = (art.subtitle || art.title).trim();
+    navigator.clipboard.writeText(`${description}\n${fullUrl}`);
+    setCopiedId(art.id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -794,27 +869,66 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   const handleAddAuthor = async () => {
     const name = newAuthor.trim();
-    if (!name) return;
-    if (settings.authors.some((a) => a.toLowerCase() === name.toLowerCase())) {
-      showSettingsMsg('Author already exists.', true);
+    const email = newAuthorEmail.trim().toLowerCase();
+    const password = newAuthorPassword;
+    if (!name || !email || !password) {
+      showSettingsMsg('Name, email, and a default password are required.', true);
       return;
     }
-    const ok = await saveSettings(
-      {
+    if (settingsSaving) return;
+    setSettingsSaving(true);
+    try {
+      const result = await studioStaffAction('create-editor', {
+        displayName: name,
+        email,
+        password,
+      });
+      if (!result.ok) {
+        showSettingsMsg(
+          String(result.data.error || 'Could not add editor.'),
+          true
+        );
+        return;
+      }
+      if (Array.isArray(result.data.staff)) {
+        const next = result.data.staff as StaffProfile[];
+        setStaffList(next);
+        saveStaffCache(next);
+      }
+      const authors = Array.isArray(result.data.authors)
+        ? (result.data.authors as string[])
+        : [...settings.authors, name];
+      await onSettingsChange({
         ...settings,
-        authors: [...settings.authors, name],
-      },
-      'Author added.'
-    );
-    if (ok) setNewAuthor('');
+        authors,
+        defaultAuthor: settings.defaultAuthor || name,
+      });
+      setNewAuthor('');
+      setNewAuthorEmail('');
+      setNewAuthorPassword('GenZpass');
+      setShowAuthorPassword(false);
+      setAddEditorOpen(false);
+      showSettingsMsg('Editor added. They can sign in with that email.');
+    } catch (err) {
+      showSettingsMsg(
+        err instanceof Error ? err.message : 'Could not add editor.',
+        true
+      );
+    } finally {
+      setSettingsSaving(false);
+    }
   };
 
-  const requestRemoveAuthor = (name: string) => {
-    if (settings.authors.length <= 1) {
-      showSettingsMsg('Keep at least one author.');
+  const requestRemoveAuthor = (person: StaffProfile) => {
+    if (person.role === 'admin') {
+      showSettingsMsg('Admin accounts cannot be removed here.', true);
       return;
     }
-    setConfirmDelete({ type: 'author', name });
+    setConfirmDelete({
+      type: 'author',
+      name: person.displayName,
+      userId: person.userId,
+    });
   };
 
   const handleSetDefaultAuthor = async (name: string) => {
@@ -822,7 +936,100 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       { ...settings, defaultAuthor: name },
       `Default author set to ${name}.`
     );
-    if (ok && !editingArticleId) setAuthorName(name);
+    if (ok && !editingArticleId && !isEditorStaff) setAuthorName(name);
+  };
+
+  const handleChangePassword = async () => {
+    const next = passwordForm.next;
+    if (next.length < 8) {
+      setPasswordForm((prev) => ({
+        ...prev,
+        notice: 'Password must be at least 8 characters.',
+        noticeError: true,
+      }));
+      return;
+    }
+    if (next !== passwordForm.confirm) {
+      setPasswordForm((prev) => ({
+        ...prev,
+        notice: 'Passwords do not match.',
+        noticeError: true,
+      }));
+      return;
+    }
+    setPasswordForm((prev) => ({
+      ...prev,
+      saving: true,
+      notice: '',
+      noticeError: false,
+    }));
+    try {
+      const result = await studioStaffAction('change-password', { password: next });
+      if (!result.ok) {
+        setPasswordForm((prev) => ({
+          ...prev,
+          saving: false,
+          notice: String(result.data.error || 'Could not change password.'),
+          noticeError: true,
+        }));
+        return;
+      }
+      const profile = result.data.profile as StaffProfile | undefined;
+      if (staff) {
+        const nextProfile = {
+          ...(profile?.userId ? profile : staff),
+          mustChangePassword: false,
+        };
+        persistStaffProfile(nextProfile);
+        onStaffProfileChange?.(nextProfile);
+      }
+      setPasswordForm({
+        next: '',
+        confirm: '',
+        show: false,
+        open: false,
+        notice: '',
+        noticeError: false,
+        saving: false,
+      });
+      showSettingsMsg('Password updated.');
+    } catch (err) {
+      setPasswordForm((prev) => ({
+        ...prev,
+        saving: false,
+        notice: err instanceof Error ? err.message : 'Could not change password.',
+        noticeError: true,
+      }));
+    }
+  };
+
+  const suggestStrongPassword = () => {
+    const suggested = generateStrongPassword();
+    setPasswordForm((prev) => ({
+      ...prev,
+      next: suggested,
+      confirm: suggested,
+      show: true,
+      notice:
+        'Suggested once in this window. Copy it now — we do not save recommendations.',
+      noticeError: false,
+    }));
+  };
+
+  const handleConfirmLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    await onLogout?.();
+  };
+
+  const handleRefreshArticles = async () => {
+    if (refreshingArticles || !onRefreshArticles) return;
+    setRefreshingArticles(true);
+    try {
+      await onRefreshArticles();
+    } finally {
+      setRefreshingArticles(false);
+    }
   };
 
   const handleAddCategory = async () => {
@@ -854,17 +1061,34 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     if (!confirmDelete) return;
 
     if (confirmDelete.type === 'author') {
-      const authors = settings.authors.filter((a) => a !== confirmDelete.name);
-      const defaultAuthor =
-        settings.defaultAuthor === confirmDelete.name
-          ? authors[0]
-          : settings.defaultAuthor;
-      const ok = await saveSettings(
-        { ...settings, authors, defaultAuthor },
-        'Author removed.'
-      );
-      if (!ok) return;
-      if (authorName === confirmDelete.name) setAuthorName(defaultAuthor);
+      setSettingsSaving(true);
+      try {
+        const result = await studioStaffAction('delete-editor', {
+          userId: confirmDelete.userId,
+        });
+        if (!result.ok) {
+          showSettingsMsg(
+            String(result.data.error || 'Could not remove editor.'),
+            true
+          );
+          return;
+        }
+        if (Array.isArray(result.data.staff)) {
+          const next = result.data.staff as StaffProfile[];
+          setStaffList(next);
+          saveStaffCache(next);
+        }
+        const authors = Array.isArray(result.data.authors)
+          ? (result.data.authors as string[])
+          : settings.authors.filter((a) => a !== confirmDelete.name);
+        const defaultAuthor = authors.includes(settings.defaultAuthor)
+          ? settings.defaultAuthor
+          : authors[0] || settings.defaultAuthor;
+        await onSettingsChange({ ...settings, authors, defaultAuthor });
+        showSettingsMsg('Editor removed.');
+      } finally {
+        setSettingsSaving(false);
+      }
     } else if (confirmDelete.type === 'category') {
       const categories = settings.categories.filter((c) => c !== confirmDelete.name);
       const ok = await saveSettings({ ...settings, categories }, 'Category removed.');
@@ -884,11 +1108,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
     setConfirmDelete(null);
   };
-
-  const authorOptions =
-    authorName && !settings.authors.includes(authorName)
-      ? [...settings.authors, authorName]
-      : settings.authors;
 
   const categoryOptions =
     category && !settings.categories.includes(category)
@@ -929,23 +1148,64 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     </div>
   );
 
+  const openArticlePerformance = async (art: Article) => {
+    setPerformanceArticle(art);
+    setPerformance(null);
+    setPerformanceError('');
+    setPerformanceLoading(true);
+    const result = await fetchArticlePerformance(art.id);
+    setPerformanceLoading(false);
+    if (result.ok === false) {
+      setPerformanceError(result.error);
+      return;
+    }
+    setPerformance(result.data);
+  };
+
+  const closeArticlePerformance = () => {
+    setPerformanceArticle(null);
+    setPerformance(null);
+    setPerformanceError('');
+    setPerformanceLoading(false);
+  };
+
+  const articleViewsCell = (art: Article) => (
+    <button
+      type="button"
+      onClick={() => openArticlePerformance(art)}
+      className="inline-flex items-center gap-1.5 text-left group"
+      title="View performance"
+      aria-label={`View performance for ${art.title}`}
+    >
+      <span className="font-bold tabular-nums text-neutral-900">
+        {(art.views || 0).toLocaleString()}
+      </span>
+      <span className="text-[10px] font-bold uppercase tracking-wide text-red-600 group-hover:underline">
+        View
+      </span>
+    </button>
+  );
+
   const articleActions = (art: Article) => (
     <div className="flex items-center gap-2">
       <button
         type="button"
-        onClick={() => onViewArticle(art)}
+        onClick={() => {
+          const url = `${window.location.origin}${art.slug}`;
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }}
         className="p-2.5 md:p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
-        title="View Article"
-        aria-label="View article"
+        title="View article in a new tab"
+        aria-label="View article in a new tab"
       >
         <Eye className="w-4 h-4 md:w-3.5 md:h-3.5" />
       </button>
       <button
         type="button"
-        onClick={() => handleCopyLink(art.slug, art.id)}
+        onClick={() => handleCopyLink(art)}
         className="p-2.5 md:p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
-        title="Copy link"
-        aria-label="Copy link"
+        title="Copy description and link"
+        aria-label="Copy description and link"
       >
         {copiedId === art.id ? (
           <Check className="w-4 h-4 md:w-3.5 md:h-3.5 text-emerald-500" />
@@ -981,6 +1241,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   );
 
   const goTab = (tab: AdminStudioTab) => {
+    if (tab === 'settings' && !isAdminStaff) return;
     if (tab === 'create') resetForm();
     setActiveTab(tab);
   };
@@ -1044,6 +1305,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             )}
           </button>
 
+          {isAdminStaff && (
           <button
             type="button"
             title={navOpen ? undefined : 'Settings'}
@@ -1054,15 +1316,28 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             <Settings className="w-4 h-4 shrink-0" />
             {navOpen && <span className="truncate">Settings</span>}
           </button>
+          )}
         </nav>
 
-        {onLogout && (
-          <div className="p-2 border-t border-neutral-200">
+        <div className="p-2 border-t border-neutral-200">
+          <button
+            type="button"
+            title={navOpen ? undefined : 'Change password'}
+            aria-label="Change password"
+            onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
+            className={`w-full flex items-center rounded-xl text-xs font-bold text-neutral-700 hover:bg-white border border-transparent hover:border-neutral-200 transition-all mb-1 ${
+              navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+            }`}
+          >
+            <KeyRound className="w-4 h-4 shrink-0" />
+            {navOpen && <span className="truncate">Password</span>}
+          </button>
+          {onLogout && (
             <button
               type="button"
               title={navOpen ? undefined : 'Log out'}
               aria-label="Log out"
-              onClick={onLogout}
+              onClick={() => setConfirmLogout(true)}
               className={`w-full flex items-center rounded-xl text-xs font-bold text-neutral-700 hover:bg-white border border-transparent hover:border-neutral-200 transition-all ${
                 navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
               }`}
@@ -1070,8 +1345,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               <LogOut className="w-4 h-4 shrink-0" />
               {navOpen && <span className="truncate">Log out</span>}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       <div className="flex-1 min-w-0 px-3 sm:px-6 py-4 pb-24 md:pb-4">
@@ -1119,6 +1394,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:items-stretch">
               <div className="space-y-4">
+                <p className="text-lg font-extrabold text-neutral-900">
+                  Welcome, {staff?.displayName || authorName || 'Editor'}
+                </p>
                 <div>
                   <label className={labelClass}>Article Title *</label>
                   <input
@@ -1160,19 +1438,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   </div>
 
                   <div>
-                    <label className={labelClass}>Author Name</label>
-                    <select
-                      value={authorName}
-                      onChange={(e) => setAuthorName(e.target.value)}
-                      className={fieldClass}
+                    <label className={labelClass}>Top News</label>
+                    <label
+                      className={`${fieldClass} flex items-center gap-2.5 cursor-pointer select-none`}
                     >
-                      {authorOptions.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                          {name === settings.defaultAuthor ? ' (default)' : ''}
-                        </option>
-                      ))}
-                    </select>
+                      <input
+                        type="checkbox"
+                        checked={isTopNews}
+                        onChange={(e) => setIsTopNews(e.target.checked)}
+                        className="h-4 w-4 rounded border-neutral-300 text-red-600 focus:ring-red-500 accent-red-600"
+                      />
+                      <span className="text-sm font-bold text-neutral-800">
+                        TOP NEWS badge
+                      </span>
+                    </label>
                   </div>
                 </div>
 
@@ -1205,7 +1484,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-white text-xs font-bold transition-colors"
                       >
                         <ImagePlus className="w-4 h-4" />
-                        {mediaUploading ? 'Uploading...' : 'Pick Image'}
+                        {mediaUploading ? 'Adding logo...' : 'Pick Image'}
                       </button>
                       <button
                         type="button"
@@ -1217,7 +1496,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 disabled:opacity-60 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
                       >
                         <Video className="w-4 h-4" />
-                        Pick Video
+                        {mediaUploading ? 'Adding logo...' : 'Pick Video'}
                       </button>
                       {hasMedia && (
                         <button
@@ -1265,21 +1544,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       </figure>
                     )}
               </div>
-                </div>
-
-                <div>
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                      checked={isTopNews}
-                      onChange={(e) => setIsTopNews(e.target.checked)}
-                      className="h-4 w-4 rounded border-neutral-300 text-red-600 focus:ring-red-500 accent-red-600"
-                    />
-                    <span className="text-sm font-bold text-neutral-800">Top News</span>
-                    </label>
-                  <p className="mt-1.5 text-[11px] text-neutral-500">
-                    Checked shows the TOP NEWS badge. Unchecked publishes as normal news.
-                  </p>
                 </div>
               </div>
 
@@ -1344,7 +1608,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <ImageIcon className="w-3.5 h-3.5" />
                         )}
                         <span className="hidden sm:inline">
-                          {inlineImageUploading ? 'Uploading...' : 'Image'}
+                          {inlineImageUploading ? 'Adding logo...' : 'Image'}
                         </span>
                       </button>
                     </div>
@@ -1420,7 +1684,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             <div>
               <h3 className="font-extrabold text-base text-neutral-900">Admin Settings</h3>
               <p className="text-xs text-neutral-500 mt-1">
-                Manage default authors and news categories used across the site.
+                Manage editors (name, email, login) and news categories.
               </p>
               {settingsMessage && (
                 <p
@@ -1435,76 +1699,76 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <section className="rounded-xl border border-neutral-200 bg-white p-4 space-y-4">
-                <div className="flex items-center gap-2">
-                  <User className="w-4 h-4 text-red-600" />
-                  <h4 className="font-bold text-sm text-neutral-900">Authors</h4>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <User className="w-4 h-4 text-red-600" />
+                    <h4 className="font-bold text-sm text-neutral-900">Editors</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAddEditorOpen(true)}
+                    disabled={settingsSaving}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold disabled:opacity-60"
+                  >
+                    Add editor
+                  </button>
                 </div>
                 <p className="text-[11px] text-neutral-500">
-                  Authors appear in the article form dropdown. Set one as the default.
+                  Add editors with a name, email, and default password. They can sign in, publish under their name, and change the password after login.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {settings.authors.map((name) => (
+                <div className="grid grid-cols-1 gap-2">
+                  {staffList.length === 0 && (
+                    <p className="text-xs text-neutral-500">
+                      No editors yet. Click Add editor to create a login.
+                    </p>
+                  )}
+                  {staffList.map((person) => (
                     <div
-                      key={name}
-                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 min-w-0"
+                      key={person.userId}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 min-w-0"
                     >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-neutral-900 truncate">{name}</p>
-                        {name === settings.defaultAuthor && (
-                          <p className="text-[10px] font-bold uppercase tracking-wide text-amber-600">
-                            Default author
-                          </p>
-                        )}
-                      </div>
+                      <p className="min-w-0 flex-1 truncate text-sm text-neutral-800">
+                        <span className="font-semibold text-neutral-900">
+                          {person.displayName}
+                        </span>
+                        <span className="text-neutral-400"> · </span>
+                        <span className="text-neutral-500">{person.email}</span>
+                        <span className="text-neutral-400"> · </span>
+                        <span className="font-bold uppercase tracking-wide text-[10px] text-amber-600">
+                          {person.role === 'admin' ? 'Admin' : 'Editor'}
+                          {person.displayName === settings.defaultAuthor
+                            ? ' · Default'
+                            : ''}
+                          {person.mustChangePassword ? ' · Default pw' : ''}
+                        </span>
+                      </p>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {name !== settings.defaultAuthor && (
+                        {person.role !== 'admin' &&
+                          person.displayName !== settings.defaultAuthor && (
                           <button
                             type="button"
-                            onClick={() => handleSetDefaultAuthor(name)}
+                            onClick={() => handleSetDefaultAuthor(person.displayName)}
                             disabled={settingsSaving}
                             className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap disabled:opacity-50"
                           >
                             Set default
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => requestRemoveAuthor(name)}
-                          disabled={settingsSaving}
-                          className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
-                          title="Remove author"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {person.role !== 'admin' && (
+                          <button
+                            type="button"
+                            onClick={() => requestRemoveAuthor(person)}
+                            disabled={settingsSaving}
+                            className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
+                            title="Remove editor"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newAuthor}
-                    onChange={(e) => setNewAuthor(e.target.value)}
-                    placeholder="Add author name..."
-                    className={fieldClass}
-                    disabled={settingsSaving}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddAuthor();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddAuthor}
-                    disabled={settingsSaving}
-                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0 disabled:opacity-60"
-                  >
-                    Add
-                  </button>
                 </div>
               </section>
 
@@ -1568,13 +1832,21 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-neutral-200">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-neutral-200">
               <h3 className="font-extrabold text-base text-neutral-900">
                 Live Published Articles ({articles.length})
               </h3>
-              <p className="text-xs text-neutral-500">
-                View, copy link, edit, or delete stories
-              </p>
+              <button
+                type="button"
+                onClick={handleRefreshArticles}
+                disabled={refreshingArticles}
+                className="inline-flex items-center justify-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshingArticles ? 'animate-spin' : ''}`}
+                />
+                {refreshingArticles ? 'Refreshing...' : 'Refresh'}
+              </button>
             </div>
 
             <div className="md:hidden space-y-3">
@@ -1592,6 +1864,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     </span>
                     {articleStatusBadges(art)}
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    {articleViewsCell(art)}
+                  </div>
                   <div className="flex justify-end border-t border-neutral-100 pt-2">
                     {articleActions(art)}
                   </div>
@@ -1606,6 +1881,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <th className="p-3">Article Title</th>
                     <th className="p-3">Category</th>
                     <th className="p-3">Status</th>
+                    <th className="p-3">Views</th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1617,6 +1893,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       </td>
                       <td className="p-3 font-medium text-red-600">{art.category}</td>
                       <td className="p-3">{articleStatusBadges(art)}</td>
+                      <td className="p-3">{articleViewsCell(art)}</td>
                       <td className="p-3 text-right">
                         <div className="flex items-center justify-end">
                           {articleActions(art)}
@@ -1635,12 +1912,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
         aria-label="Studio"
       >
-        <div className="grid grid-cols-4">
+        <div className={`grid ${isAdminStaff ? 'grid-cols-4' : 'grid-cols-4'}`}>
           {(
             [
               { tab: 'create' as const, label: 'Write', icon: PlusCircle },
               { tab: 'manage' as const, label: 'Feed', icon: Layout, count: articles.length },
-              { tab: 'settings' as const, label: 'Settings', icon: Settings },
+              ...(isAdminStaff
+                ? [{ tab: 'settings' as const, label: 'Settings', icon: Settings }]
+                : []),
             ] as const
           ).map(({ tab, label, icon: Icon, ...rest }) => {
             const count = 'count' in rest ? rest.count : undefined;
@@ -1665,10 +1944,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               </button>
             );
           })}
+          {!isAdminStaff && (
+            <button
+              type="button"
+              onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
+              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
+            >
+              <KeyRound className="w-5 h-5" />
+              <span>Password</span>
+            </button>
+          )}
           {onLogout ? (
             <button
               type="button"
-              onClick={onLogout}
+              onClick={() => setConfirmLogout(true)}
               className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
             >
               <LogOut className="w-5 h-5" />
@@ -1694,7 +1983,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
                   Are you sure you want to delete the{' '}
                   {confirmDelete.type === 'author'
-                    ? 'author'
+                    ? 'editor login'
                     : confirmDelete.type === 'category'
                       ? 'category'
                       : 'article'}{' '}
@@ -1723,6 +2012,373 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 {settingsSaving ? 'Deleting...' : 'Delete'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {confirmLogout && (
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            {loggingOut ? (
+              <div className="flex flex-col items-center text-center gap-3 py-4">
+                <div className="relative">
+                  <div className="w-16 h-16 rounded-full border-4 border-red-100 border-t-red-600 animate-spin" />
+                  <LogOut className="w-6 h-6 text-red-600 absolute inset-0 m-auto" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-lg text-neutral-900">
+                    Signing out...
+                  </h3>
+                  <p className="text-sm text-neutral-500 mt-1">
+                    Taking you to login.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-red-50 text-red-600 shrink-0">
+                    <LogOut className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-neutral-900">
+                      Log out?
+                    </h3>
+                    <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
+                      You will need to sign in again to open Publishing Studio.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLogout(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmLogout}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
+                  >
+                    Log out
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {performanceArticle && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-red-50 text-red-600 shrink-0">
+                <BarChart2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-extrabold text-base text-neutral-900">
+                  Article performance
+                </h3>
+                <p className="text-sm font-bold text-neutral-900 mt-1 leading-snug">
+                  {performanceArticle.title}
+                </p>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Published{' '}
+                  {formatPublishedDateTime(
+                    performance?.publishedAt || performanceArticle.publishedAt
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeArticlePerformance}
+                className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
+                aria-label="Close performance"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {performanceLoading ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-sm text-neutral-500">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Loading stats…
+              </div>
+            ) : performanceError ? (
+              <p className="text-sm text-red-600 py-4">{performanceError}</p>
+            ) : performance ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      { label: 'Today', value: performance.today },
+                      { label: 'Yesterday', value: performance.yesterday },
+                      { label: 'This week', value: performance.thisWeek },
+                      { label: 'Since published', value: performance.sincePublished },
+                    ] as const
+                  ).map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-3"
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                        {stat.label}
+                      </p>
+                      <p className="text-xl font-extrabold tabular-nums text-neutral-900 mt-1">
+                        {stat.value.toLocaleString()}
+                      </p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">views</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10px] text-neutral-400">
+                  Today, yesterday, and this week use East Africa Time. Lifetime views
+                  include traffic from before daily tracking.
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={closeArticlePerformance}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {addEditorOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-extrabold text-base text-neutral-900">Add editor</h3>
+                <p className="text-sm text-neutral-600 mt-1">
+                  They sign in with this email, publish under their name, and can change the password after login.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (settingsSaving) return;
+                  setAddEditorOpen(false);
+                  setNewAuthor('');
+                  setNewAuthorEmail('');
+                  setNewAuthorPassword('GenZpass');
+                  setShowAuthorPassword(false);
+                }}
+                className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
+                aria-label="Close add editor"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {settingsMessage && (
+              <p
+                className={`text-xs font-semibold ${
+                  settingsMessageError ? 'text-red-600' : 'text-emerald-700'
+                }`}
+              >
+                {settingsMessage}
+              </p>
+            )}
+
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAddAuthor();
+              }}
+            >
+              <input
+                type="text"
+                value={newAuthor}
+                onChange={(e) => setNewAuthor(e.target.value)}
+                placeholder="Author name"
+                className={fieldClass}
+                disabled={settingsSaving}
+                autoFocus
+              />
+              <div className="relative">
+                <Mail className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={newAuthorEmail}
+                  onChange={(e) => setNewAuthorEmail(e.target.value)}
+                  placeholder="Editor email"
+                  className={`${fieldClass} pl-9`}
+                  disabled={settingsSaving}
+                />
+              </div>
+              <div className="relative">
+                <input
+                  type={showAuthorPassword ? 'text' : 'password'}
+                  value={newAuthorPassword}
+                  onChange={(e) => setNewAuthorPassword(e.target.value)}
+                  placeholder="Default password (they can change it)"
+                  className={`${fieldClass} pr-11`}
+                  disabled={settingsSaving}
+                  minLength={8}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAuthorPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-neutral-400 hover:text-neutral-700"
+                  aria-label={showAuthorPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showAuthorPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={settingsSaving}
+                className="w-full px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {settingsSaving ? 'Adding...' : 'Add editor'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {passwordForm.open && (
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+            <div>
+              <h3 className="font-extrabold text-base text-neutral-900">
+                {staff?.mustChangePassword ? 'Set a new password' : 'Change password'}
+              </h3>
+              <p className="text-sm text-neutral-600 mt-1">
+                {staff?.mustChangePassword
+                  ? 'You signed in with a default password. Choose a new one of at least 8 characters to continue.'
+                  : 'Use a password only you know. At least 8 characters.'}
+              </p>
+            </div>
+
+            {passwordForm.notice && (
+              <p
+                className={`text-xs font-semibold ${
+                  passwordForm.noticeError ? 'text-red-600' : 'text-emerald-700'
+                }`}
+              >
+                {passwordForm.notice}
+              </p>
+            )}
+
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!passwordForm.saving) handleChangePassword();
+              }}
+            >
+              <input
+                type={passwordForm.show ? 'text' : 'password'}
+                value={passwordForm.next}
+                onChange={(e) =>
+                  setPasswordForm((prev) => ({
+                    ...prev,
+                    next: e.target.value,
+                    notice: '',
+                  }))
+                }
+                placeholder="New password (8+ characters)"
+                className={fieldClass}
+                minLength={8}
+                autoComplete="new-password"
+                disabled={passwordForm.saving}
+              />
+              <input
+                type={passwordForm.show ? 'text' : 'password'}
+                value={passwordForm.confirm}
+                onChange={(e) =>
+                  setPasswordForm((prev) => ({
+                    ...prev,
+                    confirm: e.target.value,
+                    notice: '',
+                  }))
+                }
+                placeholder="Confirm new password"
+                className={fieldClass}
+                minLength={8}
+                autoComplete="new-password"
+                disabled={passwordForm.saving}
+              />
+              {passwordForm.next.length > 0 && passwordForm.next.length < 8 && (
+                <p className="text-[11px] font-semibold text-red-600">
+                  {8 - passwordForm.next.length} more character
+                  {8 - passwordForm.next.length === 1 ? '' : 's'} needed.
+                </p>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPasswordForm((prev) => ({ ...prev, show: !prev.show }))
+                  }
+                  className="text-[11px] font-bold text-neutral-500 hover:text-neutral-800"
+                >
+                  {passwordForm.show ? 'Hide passwords' : 'Show passwords'}
+                </button>
+                <button
+                  type="button"
+                  onClick={suggestStrongPassword}
+                  disabled={passwordForm.saving}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-700 disabled:opacity-50"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  Suggest a strong password
+                </button>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                {!staff?.mustChangePassword && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPasswordForm({
+                        next: '',
+                        confirm: '',
+                        show: false,
+                        open: false,
+                        notice: '',
+                        noticeError: false,
+                        saving: false,
+                      })
+                    }
+                    disabled={passwordForm.saving}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200 disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={passwordForm.saving}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white disabled:opacity-60 min-w-[8.5rem]"
+                >
+                  {passwordForm.saving ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    'Save password'
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -1780,8 +2436,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                 {publishOverlay.status === 'success' && publishOverlay.article && (
                   <div className="space-y-2">
-                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] text-neutral-600 break-all font-medium">
-                      {publishedUrl}
+                    <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] text-neutral-600 font-medium space-y-1">
+                      <p className="text-neutral-900">
+                        {(publishOverlay.article.subtitle || publishOverlay.article.title).trim()}
+                      </p>
+                      <p className="break-all">{publishedUrl}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button

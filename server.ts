@@ -17,6 +17,7 @@ import {
   handleAdminLogin,
   handleAdminLogout,
   handleAdminSession,
+  handleAdminStudioAction,
 } from './src/server/adminAuthApi';
 import {
   ArticleRow,
@@ -48,6 +49,10 @@ import {
   sitemapNewsXml,
   sitemapPagesXml,
 } from './src/server/sitemaps';
+import {
+  getArticlePerformance,
+  recordArticleView,
+} from './src/server/articleViews';
 
 dotenv.config();
 
@@ -207,12 +212,11 @@ async function fetchArticleWithComments(
   return (data as ArticleRow) || null;
 }
 
-async function bumpViews(id: string, current: number) {
-  await getSupabaseAdmin()
-    .from('articles')
-    .update({ views: current + 1 })
-    .eq('id', id);
+async function bumpViews(id: string) {
+  const total = await recordArticleView(id);
+  if (total == null) return null;
   await recomputeTrendingFlags();
+  return total;
 }
 
 /**
@@ -304,6 +308,13 @@ app.post('/api/admin/logout', async (req, res) => {
 
 app.get('/api/admin/session', async (req, res) => {
   const result = await handleAdminSession(req.headers.authorization);
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/admin/studio', async (req, res) => {
+  const body =
+    req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const result = await handleAdminStudioAction(req.headers.authorization, body);
   res.status(result.status).json(result.body);
 });
 
@@ -487,13 +498,48 @@ app.get('/api/news/by-slug', viewRateLimit, async (req, res) => {
       return res.status(404).json({ error: 'Article not found' });
     }
 
-    await bumpViews(row.id, row.views || 0);
-    res.json(mapArticle({ ...row, views: (row.views || 0) + 1 }));
+    res.json(mapArticle(row));
   } catch (err) {
     console.error('Get by slug failed:', err);
     res.status(500).json({ error: 'Failed to load article' });
   }
 });
+
+app.post(
+  '/api/news/:id/view',
+  requireArticleUuid,
+  viewRateLimit,
+  async (req, res) => {
+    try {
+      const total = await bumpViews(req.params.id);
+      if (total == null) {
+        return res.status(404).json({ error: 'Article not found' });
+      }
+      res.json({ ok: true, views: total });
+    } catch (err) {
+      console.error('Record view failed:', err);
+      res.status(500).json({ error: 'Failed to record view' });
+    }
+  }
+);
+
+app.get(
+  '/api/news/:id/performance',
+  requireAdmin,
+  requireArticleUuid,
+  async (req, res) => {
+    try {
+      const stats = await getArticlePerformance(req.params.id);
+      if (!stats) {
+        return res.status(404).json({ error: 'Article not found' });
+      }
+      res.json(stats);
+    } catch (err) {
+      console.error('Article performance failed:', err);
+      res.status(500).json({ error: 'Failed to load performance' });
+    }
+  }
+);
 
 app.get(
   '/api/news/:id',
@@ -508,8 +554,7 @@ app.get(
       if (!row) {
         return res.status(404).json({ error: 'Article not found' });
       }
-      await bumpViews(row.id, row.views || 0);
-      res.json(mapArticle({ ...row, views: (row.views || 0) + 1 }));
+      res.json(mapArticle(row));
     } catch (err) {
       console.error('Get article failed:', err);
       res.status(500).json({ error: 'Failed to load article' });

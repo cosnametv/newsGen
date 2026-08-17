@@ -10,6 +10,7 @@ import { ArticleContent } from './ArticleContent';
 import { formatPublishedDate, formatPublishedDateTime } from '../utils/date';
 import { resolveImageCaption } from '../utils/mediaTitle';
 import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
+import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 
 interface ArticleDetailProps {
   article: Article;
@@ -28,6 +29,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   useArticleReadTracking(article.id);
+  useArticleViewTracking(article.id);
 
   // Computed public URL
   const publicUrl = `${window.location.origin}${article.slug}`;

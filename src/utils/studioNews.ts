@@ -4,6 +4,7 @@ import { buildAuthorFromName } from './author';
 import { mapArticle, readTimeFromContent, type ArticleRow } from '../server/articles';
 import { studioSupabase } from './studioClient';
 import type { PublishResult } from '../components/AdminStudio';
+import { getStaffProfile } from './adminAuth';
 
 function clampText(value: unknown, max: number, fallback = ''): string {
   const text = String(value ?? fallback)
@@ -62,6 +63,12 @@ function makeSlug(title: string): string {
     .slice(0, 7)
     .join('-');
   return `/article/${words || 'article'}-${code}`;
+}
+
+function bylineName(fallback: unknown): string {
+  const profile = getStaffProfile();
+  if (profile?.role === 'editor' && profile.displayName) return profile.displayName;
+  return clampText(fallback, 80, profile?.displayName || 'GenZ TV Editorial');
 }
 
 function rlsHint(message: string): string {
@@ -210,12 +217,12 @@ export async function studioUpdateArticle(
     await db.from('articles').update({ is_featured: false }).eq('is_featured', true).neq('id', id);
   }
 
-  const author = articleData.authorName
-    ? buildAuthorFromName(
-        clampText(articleData.authorName, 80, current.author?.name || 'Staff'),
-        current.author?.role || 'Staff Writer'
-      )
-    : current.author;
+  const author = buildAuthorFromName(
+    bylineName(articleData.authorName || current.author?.name || 'Staff'),
+    getStaffProfile()?.role === 'editor'
+      ? 'Editor'
+      : current.author?.role || 'Staff Writer'
+  );
 
   const { data: updated, error } = await db
     .from('articles')
@@ -301,7 +308,8 @@ export async function studioCreateArticle(
       slug: makeSlug(title),
       category,
       author: buildAuthorFromName(
-        clampText(articleData.authorName, 80, 'GenZ TV Editorial') || 'GenZ TV Editorial'
+        bylineName(articleData.authorName) || 'GenZ TV Editorial',
+        getStaffProfile()?.role === 'editor' ? 'Editor' : 'Staff Writer'
       ),
       read_time: readTimeFromContent(content),
       image_url:

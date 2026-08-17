@@ -76,19 +76,65 @@ function getService() {
   );
 }
 
-async function isRegisteredAdmin(userId?: string | null): Promise<boolean> {
-  if (!userId) return false;
+type StaffProfile = {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: 'admin' | 'editor';
+  isActive: boolean;
+  mustChangePassword: boolean;
+};
+
+function displayNameFromEmail(email: string): string {
+  const local = String(email || '').split('@')[0] || 'Editor';
+  return local.replace(/[._-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function mapStaff(row: Record<string, unknown> | null): StaffProfile | null {
+  if (!row) return null;
+  const userId = String(row.user_id || '');
+  const email = String(row.email || '').toLowerCase();
+  if (!userId) return null;
+  const name = String(row.display_name || '').trim();
+  return {
+    userId,
+    email,
+    displayName: name || displayNameFromEmail(email),
+    role: row.role === 'editor' ? 'editor' : 'admin',
+    isActive: row.is_active !== false,
+    mustChangePassword: Boolean(row.must_change_password),
+  };
+}
+
+async function getStaff(userId?: string | null): Promise<StaffProfile | null> {
+  if (!userId) return null;
   const { data, error } = await getService()
     .from('admin_auth')
-    .select('id')
+    .select('user_id, email, role, is_active, display_name, must_change_password')
     .eq('user_id', userId)
     .eq('is_active', true)
     .maybeSingle();
   if (error) {
     console.error('admin_auth lookup failed:', error.message);
-    return false;
+    return null;
   }
-  return Boolean(data);
+  return mapStaff((data || null) as Record<string, unknown> | null);
+}
+
+async function listStaff(): Promise<StaffProfile[]> {
+  const { data, error } = await getService()
+    .from('admin_auth')
+    .select('user_id, email, role, is_active, display_name, must_change_password')
+    .eq('is_active', true)
+    .order('display_name', { ascending: true });
+  if (error) throw error;
+  return (data || [])
+    .map((row) => mapStaff(row as Record<string, unknown>))
+    .filter(Boolean) as StaffProfile[];
+}
+
+async function isRegisteredAdmin(userId?: string | null): Promise<boolean> {
+  return Boolean(await getStaff(userId));
 }
 
 function clampText(value: unknown, max: number, fallback = ''): string {
@@ -182,7 +228,8 @@ async function handleLogin(
     return json(origin, 401, { error: friendlyAuthError(error?.message) });
   }
 
-  if (!(await isRegisteredAdmin(data.user.id))) {
+  const profile = await getStaff(data.user.id);
+  if (!profile) {
     try {
       await getService().auth.admin.signOut(data.session.access_token, 'global');
     } catch {
@@ -197,6 +244,7 @@ async function handleLogin(
     refreshToken: data.session.refresh_token,
     expiresAt: data.session.expires_at,
     user: { id: data.user.id, email: data.user.email },
+    profile,
   });
 }
 
@@ -217,10 +265,12 @@ async function handleSession(req: Request, origin: string): Promise<Response> {
   if (!token) return json(origin, 200, { authenticated: false });
   try {
     const { data, error } = await getAnon().auth.getUser(token);
-    const ok = Boolean(
-      !error && data.user && (await isRegisteredAdmin(data.user.id))
-    );
-    return json(origin, 200, { authenticated: ok });
+    const profile =
+      !error && data.user ? await getStaff(data.user.id) : null;
+    return json(origin, 200, {
+      authenticated: Boolean(profile),
+      profile,
+    });
   } catch {
     return json(origin, 200, { authenticated: false });
   }
@@ -235,13 +285,15 @@ async function requireStaff(req: Request, origin: string) {
     };
   }
   const { data, error } = await getAnon().auth.getUser(token);
-  if (error || !data.user || !(await isRegisteredAdmin(data.user.id))) {
+  const profile =
+    !error && data.user ? await getStaff(data.user.id) : null;
+  if (!profile) {
     return {
       ok: false as const,
       response: json(origin, 401, { error: 'Unauthorized. Please sign in.' }),
     };
   }
-  return { ok: true as const, userId: data.user.id };
+  return { ok: true as const, userId: profile.userId, profile };
 }
 
 function isUuid(value: string): boolean {
@@ -297,6 +349,9 @@ async function handleSaveSettings(
 ): Promise<Response> {
   const staff = await requireStaff(req, origin);
   if (!staff.ok) return staff.response;
+  if (staff.profile.role !== 'admin') {
+    return json(origin, 403, { error: 'Only admins can change site settings.' });
+  }
 
   const authors = Array.isArray(payload.authors)
     ? payload.authors
@@ -354,6 +409,18 @@ async function handleDeleteArticle(
   if (!isUuid(id)) return json(origin, 400, { error: 'Invalid article id.' });
 
   const db = getService();
+  const { data: current } = await db
+    .from('articles')
+    .select('id, author')
+    .eq('id', id)
+    .maybeSingle();
+  if (!current) return json(origin, 404, { error: 'Article not found.' });
+  if (staff.profile.role === 'editor') {
+    const byline = String((current.author as { name?: string } | null)?.name || '');
+    if (byline.toLowerCase() !== staff.profile.displayName.toLowerCase()) {
+      return json(origin, 403, { error: 'You can only delete your own articles.' });
+    }
+  }
   await db.from('comments').delete().eq('article_id', id);
   const { data, error } = await db.from('articles').delete().eq('id', id).select('id');
   if (error) {
@@ -382,6 +449,12 @@ async function handleUpdateArticle(
     .maybeSingle();
   if (findError) return json(origin, 500, { error: findError.message });
   if (!current) return json(origin, 404, { error: 'Article not found.' });
+  if (staff.profile.role === 'editor') {
+    const byline = String((current.author as { name?: string } | null)?.name || '');
+    if (byline.toLowerCase() !== staff.profile.displayName.toLowerCase()) {
+      return json(origin, 403, { error: 'You can only edit your own articles.' });
+    }
+  }
 
   const title = clampText(articleData.title || current.title, 200, current.title);
   const subtitle = clampText(
@@ -398,9 +471,11 @@ async function handleUpdateArticle(
     current.content
   );
   const authorName = clampText(
-    articleData.authorName || current.author?.name || 'GenZ TV Editorial',
+    staff.profile.role === 'editor'
+      ? staff.profile.displayName
+      : articleData.authorName || current.author?.name || 'GenZ TV Editorial',
     80,
-    'GenZ TV Editorial'
+    staff.profile.displayName || 'GenZ TV Editorial'
   );
 
   const { data: updated, error } = await db
@@ -430,7 +505,10 @@ async function handleUpdateArticle(
       author: {
         name: authorName,
         avatar: current.author?.avatar || '',
-        role: current.author?.role || 'Staff Writer',
+        role:
+          staff.profile.role === 'editor'
+            ? 'Editor'
+            : current.author?.role || 'Staff Writer',
       },
       read_time: readTimeFromContent(content),
     })
@@ -463,7 +541,13 @@ async function handleCreateArticle(
     .slice(0, 7)
     .join('-');
   const slug = `/article/${words || 'article'}-${code}`;
-  const authorName = clampText(articleData.authorName, 80, 'GenZ TV Editorial');
+  const authorName = clampText(
+    staff.profile.role === 'editor'
+      ? staff.profile.displayName
+      : articleData.authorName,
+    80,
+    staff.profile.displayName || 'GenZ TV Editorial'
+  );
   const { data: created, error } = await getService()
     .from('articles')
     .insert({
@@ -471,7 +555,11 @@ async function handleCreateArticle(
       subtitle: clampText(articleData.subtitle, 500, ''),
       slug,
       category: clampText(articleData.category, 60, 'Politics') || 'Politics',
-      author: { name: authorName || 'GenZ TV Editorial', avatar: '', role: 'Staff Writer' },
+      author: {
+        name: authorName || staff.profile.displayName || 'GenZ TV Editorial',
+        avatar: '',
+        role: staff.profile.role === 'editor' ? 'Editor' : 'Staff Writer',
+      },
       read_time: readTimeFromContent(content),
       image_url: String(articleData.imageUrl || ''),
       image_caption: clampText(articleData.imageCaption, 300, ''),
@@ -523,6 +611,212 @@ async function handleSignUpload(
     token: data.token,
     signedUrl: data.signedUrl,
   });
+}
+
+async function findAuthUserIdByEmail(email: string): Promise<string | null> {
+  const admin = getService();
+  let page = 1;
+  const perPage = 200;
+  for (;;) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const found = data.users.find((u) => (u.email || '').toLowerCase() === email);
+    if (found) return found.id;
+    if (data.users.length < perPage) return null;
+    page += 1;
+  }
+}
+
+async function syncAuthorNames(authors: string[], defaultAuthor?: string) {
+  const names = [...new Set(authors.map((n) => n.trim()).filter(Boolean))];
+  if (names.length === 0) return;
+  const db = getService();
+  const { data: current } = await db
+    .from('site_settings')
+    .select('categories, default_author')
+    .eq('id', 'default')
+    .maybeSingle();
+  const categories = Array.isArray(current?.categories)
+    ? current.categories
+    : ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'];
+  const nextDefault =
+    defaultAuthor && names.includes(defaultAuthor)
+      ? defaultAuthor
+      : names.includes(String(current?.default_author || ''))
+        ? String(current?.default_author)
+        : names[0];
+  await db.from('site_settings').upsert({
+    id: 'default',
+    authors: names,
+    default_author: nextDefault,
+    categories,
+  });
+}
+
+async function handleListStaff(
+  req: Request,
+  origin: string
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  if (staff.profile.role !== 'admin') {
+    return json(origin, 403, { error: 'Only admins can manage editors.' });
+  }
+  return json(origin, 200, { ok: true, staff: await listStaff() });
+}
+
+async function handleCreateEditor(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const actor = await requireStaff(req, origin);
+  if (!actor.ok) return actor.response;
+  if (actor.profile.role !== 'admin') {
+    return json(origin, 403, { error: 'Only admins can add editors.' });
+  }
+
+  const displayName = clampText(payload.displayName || payload.name, 80, '');
+  const email = clampText(String(payload.email || '').toLowerCase(), 120, '');
+  const password = String(payload.password || '');
+  if (!displayName) return json(origin, 400, { error: 'Author name is required.' });
+  if (!email.includes('@')) return json(origin, 400, { error: 'A valid email is required.' });
+  if (password.length < 8 || password.length > 200) {
+    return json(origin, 400, { error: 'Password must be 8–200 characters.' });
+  }
+
+  const db = getService();
+  const { data: existing } = await db
+    .from('admin_auth')
+    .select('user_id, email, role, is_active, display_name, must_change_password')
+    .eq('email', email)
+    .maybeSingle();
+  if (existing?.is_active) {
+    return json(origin, 409, { error: 'That email already has a studio login.' });
+  }
+
+  let userId = existing?.user_id || (await findAuthUserIdByEmail(email));
+  if (!userId) {
+    const created = await db.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { display_name: displayName, role: 'editor' },
+    });
+    if (created.error || !created.data.user) {
+      return json(origin, 400, {
+        error: created.error?.message || 'Could not create the editor login.',
+      });
+    }
+    userId = created.data.user.id;
+  } else {
+    const updated = await db.auth.admin.updateUserById(userId, {
+      password,
+      email_confirm: true,
+      user_metadata: { display_name: displayName, role: 'editor' },
+    });
+    if (updated.error) {
+      return json(origin, 400, {
+        error: updated.error.message || 'Could not update the editor login.',
+      });
+    }
+  }
+
+  const { data: saved, error } = await db
+    .from('admin_auth')
+    .upsert(
+      {
+        user_id: userId,
+        email,
+        role: 'editor',
+        is_active: true,
+        display_name: displayName,
+        must_change_password: true,
+      },
+      { onConflict: 'user_id' }
+    )
+    .select('user_id, email, role, is_active, display_name, must_change_password')
+    .single();
+  if (error || !saved) {
+    return json(origin, 500, { error: error?.message || 'Could not save editor.' });
+  }
+
+  const staff = await listStaff();
+  await syncAuthorNames(
+    staff.map((s) => s.displayName),
+    displayName
+  );
+  return json(origin, 200, {
+    ok: true,
+    editor: mapStaff(saved as Record<string, unknown>),
+    staff,
+    authors: staff.map((s) => s.displayName),
+  });
+}
+
+async function handleDeleteEditor(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const actor = await requireStaff(req, origin);
+  if (!actor.ok) return actor.response;
+  if (actor.profile.role !== 'admin') {
+    return json(origin, 403, { error: 'Only admins can remove editors.' });
+  }
+  const userId = String(payload.userId || payload.id || '').trim();
+  if (!userId) return json(origin, 400, { error: 'Editor id is required.' });
+  if (userId === actor.profile.userId) {
+    return json(origin, 400, { error: 'You cannot remove your own login.' });
+  }
+  const target = await getStaff(userId);
+  if (!target) return json(origin, 404, { error: 'Editor not found.' });
+  if (target.role === 'admin') {
+    return json(origin, 403, { error: 'Admin accounts cannot be removed here.' });
+  }
+  const { error } = await getService()
+    .from('admin_auth')
+    .update({ is_active: false, must_change_password: false })
+    .eq('user_id', userId);
+  if (error) return json(origin, 500, { error: error.message });
+  const staff = await listStaff();
+  if (staff.length > 0) {
+    await syncAuthorNames(staff.map((s) => s.displayName));
+  }
+  return json(origin, 200, {
+    ok: true,
+    staff,
+    authors: staff.map((s) => s.displayName),
+  });
+}
+
+async function handleChangePassword(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const actor = await requireStaff(req, origin);
+  if (!actor.ok) return actor.response;
+  const password = String(payload.password || payload.newPassword || '');
+  if (password.length < 8 || password.length > 200) {
+    return json(origin, 400, { error: 'Password must be 8–200 characters.' });
+  }
+  const db = getService();
+  const { error } = await db.auth.admin.updateUserById(actor.profile.userId, {
+    password,
+  });
+  if (error) {
+    return json(origin, 400, { error: error.message || 'Could not change password.' });
+  }
+  const { error: flagError } = await db
+    .from('admin_auth')
+    .update({ must_change_password: false })
+    .eq('user_id', actor.profile.userId);
+  if (flagError) {
+    console.error('must_change_password update failed:', flagError.message);
+  }
+  const profile = await getStaff(actor.profile.userId);
+  return json(origin, 200, { ok: true, profile });
 }
 
 /** Service-role upload. Browser storage inserts are blocked by RLS. */
@@ -624,6 +918,18 @@ Deno.serve(async (req) => {
     }
     if (action === 'sign-upload') {
       return await handleSignUpload(req, origin, payload);
+    }
+    if (action === 'list-staff') {
+      return await handleListStaff(req, origin);
+    }
+    if (action === 'create-editor') {
+      return await handleCreateEditor(req, origin, payload);
+    }
+    if (action === 'delete-editor') {
+      return await handleDeleteEditor(req, origin, payload);
+    }
+    if (action === 'change-password') {
+      return await handleChangePassword(req, origin, payload);
     }
     return json(origin, 400, { error: 'Unknown action' });
   } catch (err) {

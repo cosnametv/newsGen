@@ -1,5 +1,18 @@
+import { stampCopyrightLogo } from './mediaWatermark';
+
 const TOKEN_KEY = 'genztv_admin_token';
 const REFRESH_KEY = 'genztv_admin_refresh';
+const PROFILE_KEY = 'genztv_staff_profile';
+
+export type StaffRole = 'admin' | 'editor';
+
+export type StaffProfile = {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: StaffRole;
+  mustChangePassword: boolean;
+};
 
 export function getAdminToken(): string | null {
   try {
@@ -25,6 +38,40 @@ export function setAdminToken(token: string, refreshToken?: string | null) {
 export function clearAdminToken() {
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(REFRESH_KEY);
+  sessionStorage.removeItem(PROFILE_KEY);
+}
+
+export function getStaffProfile(): StaffProfile | null {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StaffProfile;
+    if (!parsed?.userId || !parsed.displayName || !parsed.role) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function setStaffProfile(profile: StaffProfile) {
+  sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+}
+
+function readProfile(data: Record<string, unknown>): StaffProfile | null {
+  const raw = (data.profile || data.user) as Record<string, unknown> | undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const userId = String(raw.userId || raw.id || '');
+  const displayName = String(raw.displayName || '').trim();
+  const email = String(raw.email || '').trim();
+  const role: StaffRole = raw.role === 'editor' ? 'editor' : 'admin';
+  if (!userId) return null;
+  return {
+    userId,
+    email,
+    displayName: displayName || email.split('@')[0] || 'Editor',
+    role,
+    mustChangePassword: Boolean(raw.mustChangePassword),
+  };
 }
 
 function jwtExpMs(token: string): number | null {
@@ -98,9 +145,10 @@ function edgeAuthConfig(): { url: string; anon: string } | null {
   return { url: `${url}/functions/v1/admin-auth`, anon };
 }
 
-function localAuthPath(action: 'login' | 'logout' | 'session') {
+function localAuthPath(action: 'login' | 'logout' | 'session' | 'studio') {
   if (action === 'login') return '/api/admin/login';
   if (action === 'logout') return '/api/admin/logout';
+  if (action === 'studio') return '/api/admin/studio';
   return '/api/admin/session';
 }
 
@@ -174,7 +222,7 @@ async function studioAuthRequest(
 export async function loginAdmin(
   email: string,
   password: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; profile: StaffProfile | null } | { ok: false; error: string }> {
   try {
     const result = await studioAuthRequest('login', {
       body: { email, password },
@@ -187,7 +235,9 @@ export async function loginAdmin(
       return { ok: false, error: 'Login failed. No session returned.' };
     }
     setAdminToken(token, String(result.data.refreshToken || ''));
-    return { ok: true };
+    const profile = readProfile(result.data);
+    if (profile) setStaffProfile(profile);
+    return { ok: true, profile };
   } catch {
     return { ok: false, error: 'Could not reach the server. Try again.' };
   }
@@ -206,19 +256,64 @@ export async function logoutAdmin() {
   }
 }
 
-export async function validateAdminSession(): Promise<boolean> {
+export async function validateAdminSession(): Promise<StaffProfile | null> {
   const token = await ensureFreshAdminToken();
-  if (!token) return false;
+  if (!token) return null;
   try {
     const result = await studioAuthRequest('session', { token });
-    if (!result.ok || !result.data.authenticated) {
+    const profile = readProfile(result.data);
+    if (!result.ok || !result.data.authenticated || !profile) {
       clearAdminToken();
-      return false;
+      return null;
     }
-    return true;
+    setStaffProfile(profile);
+    return profile;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function studioStaffAction(
+  action: string,
+  body: Record<string, unknown> = {}
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+  const token = await ensureFreshAdminToken();
+  if (!token) {
+    return { ok: false, status: 401, data: { error: 'Session expired. Sign in again.' } };
+  }
+
+  const edge = edgeAuthConfig();
+  if (edge) {
+    try {
+      const res = await fetch(edge.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: edge.anon,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action, ...body }),
+      });
+      if (res.status !== 404 && res.status !== 502 && res.status !== 503) {
+        const parsed = await parseAuthResponse(res);
+        if (parsed.ok || !/unknown action/i.test(String(parsed.data.error || ''))) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Function not deployed — try same-origin next
+    }
+  }
+
+  const local = await fetch(localAuthPath('studio'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action, ...body }),
+  });
+  return parseAuthResponse(local);
 }
 
 function mediaMeta(file: File, fileName: string, url: string) {
@@ -258,6 +353,9 @@ export async function uploadAdminMedia(
         error: 'Session expired. Sign out and sign in again, then upload the image.',
       };
     }
+
+    const stamped = await stampCopyrightLogo(file);
+    file = stamped;
 
     const edge = edgeAuthConfig();
     const cfg = supabasePublicConfig();

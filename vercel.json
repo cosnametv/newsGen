@@ -4,7 +4,8 @@
   "functions": {
     "api/news.ts": { "maxDuration": 30 },
     "api/news/[...path].ts": { "maxDuration": 30 },
-    "api/settings.ts": { "maxDuration": 30 }
+    "api/settings.ts": { "maxDuration": 30 },
+    "api/admin/studio.ts": { "maxDuration": 30 }
   },
   "headers": [
     {

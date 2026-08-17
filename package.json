@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
     "seed": "tsx scripts/seed-test-data.ts",
+    "clear-seed": "tsx scripts/clear-seed-data.ts",
     "ensure-admin": "tsx scripts/ensure-admin-user.ts"
   },
   "dependencies": {

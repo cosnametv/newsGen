@@ -4,7 +4,8 @@ import {
   getSupabaseAnon,
 } from './supabase';
 import { clampText } from './security';
-import { isRegisteredAdmin } from './adminRoster';
+import { getStaffRecord } from './adminRoster';
+import { handleStudioStaffAction } from './staffAccounts';
 
 export type HttpResult = {
   status: number;
@@ -130,7 +131,8 @@ export async function handleAdminLogin(
       };
     }
 
-    if (!(await isRegisteredAdmin(data.user.id))) {
+    const profile = await getStaffRecord(data.user.id);
+    if (!profile) {
       try {
         await getSupabaseAdmin().auth.admin.signOut(
           data.session.access_token,
@@ -150,6 +152,7 @@ export async function handleAdminLogin(
         refreshToken: data.session.refresh_token,
         expiresAt: data.session.expires_at,
         user: { id: data.user.id, email: data.user.email },
+        profile,
       },
     };
   } catch (err) {
@@ -186,13 +189,34 @@ export async function handleAdminSession(
     });
     if (!token) return { status: 200, body: { authenticated: false } };
     const { data, error } = await getSupabaseAnon().auth.getUser(token);
-    const ok = Boolean(
-      !error && data.user && (await isRegisteredAdmin(data.user.id))
-    );
-    return { status: 200, body: { authenticated: ok } };
+    const profile =
+      !error && data.user ? await getStaffRecord(data.user.id) : null;
+    return {
+      status: 200,
+      body: { authenticated: Boolean(profile), profile },
+    };
   } catch {
     return { status: 200, body: { authenticated: false } };
   }
+}
+
+export async function handleAdminStudioAction(
+  authorizationHeader: string | string[] | undefined,
+  payload: Record<string, unknown>
+): Promise<HttpResult> {
+  const token = getBearerToken({
+    headers: { authorization: authorizationHeader },
+  });
+  if (!token) {
+    return { status: 401, body: { error: 'Unauthorized. Please sign in.' } };
+  }
+  const { data, error } = await getSupabaseAnon().auth.getUser(token);
+  const profile =
+    !error && data.user ? await getStaffRecord(data.user.id) : null;
+  if (!profile) {
+    return { status: 401, body: { error: 'Unauthorized. Please sign in.' } };
+  }
+  return handleStudioStaffAction(profile, payload);
 }
 
 export async function runAdminAuthFunction(

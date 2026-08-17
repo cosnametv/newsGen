@@ -37,8 +37,10 @@ import {
 import {
   adminAuthHeaders,
   getAdminToken,
+  getStaffProfile,
   logoutAdmin,
   validateAdminSession,
+  type StaffProfile,
 } from './utils/adminAuth';
 import {
   canUseStudioSupabase,
@@ -162,6 +164,9 @@ export default function App() {
   const [adminAuthenticated, setAdminAuthenticated] = useState(
     () => Boolean(getAdminToken())
   );
+  const [staffProfile, setStaffProfile] = useState<StaffProfile | null>(() =>
+    getStaffProfile()
+  );
   const [adminSessionChecked, setAdminSessionChecked] = useState(false);
   const [adminTab, setAdminTab] = useState<AdminStudioTab>(() =>
     typeof window !== 'undefined'
@@ -248,9 +253,10 @@ export default function App() {
         return;
       }
       setAdminSessionChecked(false);
-      const ok = await validateAdminSession();
+      const profile = await validateAdminSession();
       if (!cancelled) {
-        setAdminAuthenticated(ok);
+        setAdminAuthenticated(Boolean(profile));
+        setStaffProfile(profile);
         setAdminSessionChecked(true);
       }
     };
@@ -259,6 +265,15 @@ export default function App() {
       cancelled = true;
     };
   }, [showAdmin]);
+
+  useEffect(() => {
+    if (staffProfile?.role === 'editor' && adminTab === 'settings') {
+      setAdminTab('create');
+      if (window.location.pathname !== adminPathForTab('create')) {
+        window.history.replaceState({}, '', adminPathForTab('create'));
+      }
+    }
+  }, [staffProfile, adminTab]);
 
   const handleSettingsChange = async (next: AdminSettings) => {
     const previous = adminSettings;
@@ -464,8 +479,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const handleAdminTabChange = (tab: AdminStudioTab) => {
-    setAdminTab(tab);
-    const next = adminPathForTab(tab);
+    const nextTab =
+      staffProfile?.role !== 'admin' && tab === 'settings' ? 'create' : tab;
+    setAdminTab(nextTab);
+    const next = adminPathForTab(nextTab);
     if (window.location.pathname !== next) {
       window.history.pushState({}, '', next);
     }
@@ -487,11 +504,18 @@ export default function App() {
 
   const handleAdminLoginSuccess = () => {
     setAdminAuthenticated(true);
+    setStaffProfile(getStaffProfile());
   };
 
   const handleAdminLogout = async () => {
+    const started = Date.now();
     await logoutAdmin();
+    const wait = Math.max(0, 550 - (Date.now() - started));
+    if (wait) {
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+    }
     setAdminAuthenticated(false);
+    setStaffProfile(null);
   };
 
   // Article selection handler (updates browser history URL slug cleanly)
@@ -509,7 +533,7 @@ export default function App() {
     window.history.pushState({}, '', slug);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Increment views; server recomputes Trending from views + reading time
+    // Refresh the feed after the article page records its own view.
     fetch(`/api/news/${article.id}`)
       .then(() =>
         fetch('/api/news')
@@ -766,14 +790,25 @@ export default function App() {
             </div>
           ) : adminAuthenticated ? (
             <AdminStudio
-              articles={articles}
+              articles={
+                staffProfile?.role === 'editor'
+                  ? articles.filter(
+                      (a) =>
+                        a.author?.name?.toLowerCase() ===
+                        staffProfile.displayName.toLowerCase()
+                    )
+                  : articles
+              }
               settings={adminSettings}
+              staff={staffProfile}
+              onStaffProfileChange={setStaffProfile}
               onSettingsChange={handleSettingsChange}
               onCreateArticle={handleCreateArticle}
               onUpdateArticle={handleUpdateArticle}
               onDeleteArticle={handleDeleteArticle}
               onViewArticle={handleSelectArticle}
               onLogout={handleAdminLogout}
+              onRefreshArticles={fetchArticles}
               activeTab={adminTab}
               onTabChange={handleAdminTabChange}
             />

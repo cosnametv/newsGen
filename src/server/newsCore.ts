@@ -9,8 +9,9 @@ import {
   readTimeFromContent,
 } from './articles';
 import { getBearerToken, getSupabaseAdmin, getSupabaseAnon } from './supabase';
-import { isRegisteredAdmin } from './adminRoster';
+import { getStaffRecord, isRegisteredAdmin } from './adminRoster';
 import { slugLookupCandidates } from '../utils/routeMatch';
+import { getArticlePerformance, recordArticleView } from './articleViews';
 
 const LIMITS = {
   title: 200,
@@ -302,8 +303,8 @@ export async function handleNewsCollection(req: VercelLikeReq, res: ServerRespon
 
 export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
   const method = (req.method || 'GET').toUpperCase();
+  const parts = requestPathParts(req);
   try {
-    const parts = requestPathParts(req);
     if (parts[0] === 'by-slug') {
       const slug = queryValue(req.query, 'slug').slice(0, LIMITS.slugQuery);
       if (!slug) {
@@ -335,6 +336,40 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
     const id = parts[0] || '';
     if (!isUuid(id)) {
       sendJson(res, 400, { error: 'Invalid article id.' });
+      return;
+    }
+
+    if (parts[1] === 'view') {
+      if (method !== 'POST') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return;
+      }
+      const total = await recordArticleView(id);
+      if (total == null) {
+        sendJson(res, 404, { error: 'Article not found' });
+        return;
+      }
+      await recomputeTrendingFlags();
+      sendJson(res, 200, { ok: true, views: total });
+      return;
+    }
+
+    if (parts[1] === 'performance') {
+      if (method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return;
+      }
+      const auth = await requireAdmin(req);
+      if ('error' in auth) {
+        sendJson(res, auth.status, { error: auth.error });
+        return;
+      }
+      const stats = await getArticlePerformance(id);
+      if (!stats) {
+        sendJson(res, 404, { error: 'Article not found' });
+        return;
+      }
+      sendJson(res, 200, stats);
       return;
     }
 
@@ -471,9 +506,13 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
     sendJson(res, 405, { error: 'Method not allowed' });
   } catch (err) {
     console.error('News item failed:', err);
-    sendJson(res, 500, {
-      error: method === 'DELETE' ? 'Failed to delete article' : 'Failed to update article',
-    });
+    const extra = parts[1] || '';
+    let message = 'Failed to update article';
+    if (extra === 'view') message = 'Failed to record view';
+    else if (extra === 'performance') message = 'Failed to load performance';
+    else if (method === 'GET') message = 'Failed to load article';
+    else if (method === 'DELETE') message = 'Failed to delete article';
+    sendJson(res, 500, { error: message });
   }
 }
 
@@ -498,6 +537,15 @@ export async function handleSettings(req: VercelLikeReq, res: ServerResponse) {
       const auth = await requireAdmin(req);
       if ('error' in auth) {
         sendJson(res, auth.status, { error: auth.error });
+        return;
+      }
+      const token = getBearerToken(req);
+      const { data: userData } = token
+        ? await getSupabaseAnon().auth.getUser(token)
+        : { data: { user: null } };
+      const profile = await getStaffRecord(userData.user?.id);
+      if (!profile || profile.role !== 'admin') {
+        sendJson(res, 403, { error: 'Only admins can change site settings.' });
         return;
       }
       const body = readBody(req);

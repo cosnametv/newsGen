@@ -10,6 +10,7 @@ import {
 } from './articles';
 import { getBearerToken, getSupabaseAdmin, getSupabaseAnon } from './supabase';
 import { isRegisteredAdmin } from './adminRoster';
+import { slugLookupCandidates } from '../utils/routeMatch';
 
 const LIMITS = {
   title: 200,
@@ -310,17 +311,24 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
         return;
       }
       const db = getSupabaseAdmin();
-      const { data, error } = await db
-        .from('articles')
-        .select('*, comments(*)')
-        .ilike('slug', slug.startsWith('/') ? slug : `/${slug}`)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) {
+      let found: ArticleRow | null = null;
+      for (const candidate of slugLookupCandidates(slug, LIMITS.slugQuery)) {
+        const { data, error } = await db
+          .from('articles')
+          .select('*, comments(*)')
+          .ilike('slug', candidate)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) {
+          found = data as ArticleRow;
+          break;
+        }
+      }
+      if (!found) {
         sendJson(res, 404, { error: 'Article not found' });
         return;
       }
-      sendJson(res, 200, mapArticle(data as ArticleRow));
+      sendJson(res, 200, mapArticle(found));
       return;
     }
 

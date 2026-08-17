@@ -23,6 +23,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/article/:path*", "destination": "/index.html" },
     { "source": "/((?!api/|sitemap|robots).*)", "destination": "/index.html" }
   ]
 }

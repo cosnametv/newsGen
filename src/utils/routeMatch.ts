@@ -5,6 +5,28 @@ export function isHomePath(pathname: string): boolean {
   return path === '/' || path === '/index.html';
 }
 
+/** Slug strings to try against the database for a browser pathname. */
+export function slugLookupCandidates(
+  pathname: string,
+  maxLen = 200
+): string[] {
+  const raw = String(pathname || '').trim().slice(0, maxLen);
+  if (!raw) return [];
+  const withSlash = (raw.startsWith('/') ? raw : `/${raw}`).replace(
+    /\/+$/,
+    ''
+  );
+  if (!withSlash || isHomePath(withSlash)) return [];
+  const tail = withSlash.replace(/^\/article\/*/i, '').replace(/^\/+/, '');
+  const candidates = [
+    raw.replace(/\/+$/, ''),
+    withSlash,
+    tail ? `/article/${tail}` : '',
+    tail ? `/${tail}` : '',
+  ].filter((s) => s && s !== '/');
+  return [...new Set(candidates)];
+}
+
 /** Match an article by full slug or by the segment after /article/. */
 export function findArticleByPath(
   pathname: string,

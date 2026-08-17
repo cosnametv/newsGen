@@ -19,6 +19,7 @@ import {
   findArticleByPath,
   isHomePath,
   isUnresolvedDeepPath,
+  slugLookupCandidates,
 } from './utils/routeMatch';
 import {
   loadArticlesCache,
@@ -80,6 +81,31 @@ const parseAdminTab = (path: string): AdminStudioTab | null => {
 
 const isAdminPath = (path: string) => parseAdminTab(path) !== null;
 
+async function resolveArticleByPath(path: string): Promise<Article | null> {
+  const db = publicSupabase();
+  if (db) {
+    for (const slug of slugLookupCandidates(path)) {
+      const { data, error } = await db
+        .from('articles')
+        .select('*')
+        .ilike('slug', slug)
+        .maybeSingle();
+      if (!error && data) return mapArticle(data as ArticleRow);
+    }
+  }
+
+  try {
+    const slugRes = await fetch(
+      `/api/news/by-slug?slug=${encodeURIComponent(path)}`
+    );
+    if (!slugRes.ok) return null;
+    const article = (await slugRes.json()) as Article;
+    return article?.id ? article : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const initialPath =
     typeof window !== 'undefined' ? window.location.pathname : '/';
@@ -119,6 +145,8 @@ export default function App() {
       findCategory: findCategoryByPath,
     });
   });
+  // Cached feed must not count as "this URL is resolved" — wait for slug lookup
+  const [deepLinkChecked, setDeepLinkChecked] = useState(() => !routePending);
   const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() =>
     typeof window !== 'undefined' ? parseLegalPath(window.location.pathname) : null
   );
@@ -279,7 +307,8 @@ export default function App() {
         if (!cancelled) setAdminSettings(settings);
       });
 
-      // Direct article link: fetch by slug first so we never paint the home feed
+      // Direct article link: resolve by slug in parallel with the feed so a
+      // cached homepage never paints before the shared story is ready.
       const needsArticleResolve =
         !isHomePath(path) &&
         !isAdminPath(path) &&
@@ -287,24 +316,18 @@ export default function App() {
         !findCategoryByPath(path, [...DEFAULT_CATEGORIES]) &&
         !findArticleByPath(path, cached);
 
-      if (needsArticleResolve) {
-        try {
-          const slugRes = await fetch(
-            `/api/news/by-slug?slug=${encodeURIComponent(path)}`
-          );
-          if (!cancelled && slugRes.ok) {
-            const article = (await slugRes.json()) as Article;
-            if (article?.id) {
+      const slugTask = needsArticleResolve
+        ? resolveArticleByPath(path).then((article) => {
+            if (!cancelled && article) {
               setSelectedArticle(article);
               setRoutePending(false);
             }
-          }
-        } catch {
-          // Fall through to list fetch + sync
-        }
-      }
+            return article;
+          })
+        : Promise.resolve(null);
 
-      if (!cancelled) await fetchArticles();
+      await Promise.all([slugTask, fetchArticles()]);
+      if (!cancelled) setDeepLinkChecked(true);
     };
 
     boot();
@@ -385,8 +408,8 @@ export default function App() {
         return;
       }
 
-      // Deep link not resolved in the list yet — wait for articles
-      if (!articlesReady) {
+      // Deep link not resolved yet — keep the article skeleton, never the home feed
+      if (!deepLinkChecked) {
         setRoutePending(true);
         return;
       }
@@ -405,7 +428,7 @@ export default function App() {
     syncRouteFromUrl();
     window.addEventListener('popstate', syncRouteFromUrl);
     return () => window.removeEventListener('popstate', syncRouteFromUrl);
-  }, [articles, adminSettings.categories, articlesReady]);
+  }, [articles, adminSettings.categories, articlesReady, deepLinkChecked]);
 
   const handleSelectCategory = (cat: CategoryType) => {
     if (cat === 'All') {
@@ -414,6 +437,8 @@ export default function App() {
     }
     setActiveCategory(cat);
     setSelectedArticle(null);
+    setRoutePending(false);
+    setDeepLinkChecked(true);
     setLegalDoc(null);
     setShowAdmin(false);
     setSearchQuery('');
@@ -434,6 +459,8 @@ export default function App() {
   const handleOpenLegal = (doc: LegalDocId) => {
     setLegalDoc(doc);
     setSelectedArticle(null);
+    setRoutePending(false);
+    setDeepLinkChecked(true);
     setShowAdmin(false);
     setSearchQuery('');
     const next = LEGAL_PATHS[doc];
@@ -460,6 +487,7 @@ export default function App() {
     if (!slug || slug === '/') return;
 
     setRoutePending(false);
+    setDeepLinkChecked(true);
     setLegalDoc(null);
     setShowAdmin(false);
     setSelectedArticle({ ...article, slug });
@@ -481,6 +509,8 @@ export default function App() {
   // Back to Main Feed handler
   const handleGoHome = () => {
     setSelectedArticle(null);
+    setRoutePending(false);
+    setDeepLinkChecked(true);
     setShowAdmin(false);
     setLegalDoc(null);
     setActiveCategory('All');
@@ -689,7 +719,11 @@ export default function App() {
     <div className="min-h-screen bg-white text-neutral-900 font-sans antialiased flex flex-col">
       {/* Header Bar */}
       <Header
-        activeCategory={activeCategory}
+        activeCategory={
+          selectedArticle || routePending || legalDoc
+            ? ''
+            : activeCategory
+        }
         categories={adminSettings.categories}
         articles={articles}
         onSelectCategory={handleSelectCategory}
@@ -740,7 +774,7 @@ export default function App() {
             onBack={handleGoHome}
           />
         ) : selectedArticle ? (
-          /* Article Detail View (e.g. /Explore-Google-models-12HFJF) */
+          /* Article Detail View (e.g. /article/explore-google-models-12HFJF) */
           <ArticleDetail
             article={selectedArticle}
             allArticles={articles}
@@ -749,7 +783,7 @@ export default function App() {
             onLikeArticle={handleLikeArticle}
             onAddComment={handleAddComment}
           />
-        ) : routePending ? (
+        ) : routePending || !deepLinkChecked ? (
           <ArticleDetailSkeleton />
         ) : !articlesReady && articles.length === 0 ? (
           <HomeFeedSkeleton />

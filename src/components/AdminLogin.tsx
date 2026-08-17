@@ -3,6 +3,7 @@ import { Lock, LogIn, Eye, EyeOff } from 'lucide-react';
 import { GenZTVLogo } from './GenZTVLogo';
 import { SITE } from '../config/site';
 import { loginAdmin } from '../utils/adminAuth';
+import { AdminButton } from './AdminButton';
 
 interface AdminLoginProps {
   onSuccess: () => void;
@@ -100,7 +101,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="Enter password"
               />
-              <button
+              <AdminButton
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-neutral-400 hover:text-neutral-700"
@@ -111,7 +112,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 ) : (
                   <Eye className="w-4 h-4" />
                 )}
-              </button>
+              </AdminButton>
             </div>
           </div>
 
@@ -124,22 +125,23 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             </p>
           )}
 
-          <button
+          <AdminButton
             type="submit"
+            busy={loading}
             disabled={loading}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
           >
             <LogIn className="w-4 h-4" />
             {loading ? 'Signing in...' : 'Sign in'}
-          </button>
+          </AdminButton>
 
-          <button
+          <AdminButton
             type="button"
             onClick={onCancel}
             className="w-full text-xs font-bold text-neutral-500 hover:text-neutral-800 transition-colors"
           >
             Back to site
-          </button>
+          </AdminButton>
         </form>
       </div>
     </div>

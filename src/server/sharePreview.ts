@@ -21,9 +21,16 @@ type ShareReq = IncomingMessage & {
   query?: Record<string, string | string[]>;
 };
 
+let spaHtmlCache: { html: string; at: number } | null = null;
+
 export function isShareCrawler(userAgent?: string | string[] | null): boolean {
   const ua = Array.isArray(userAgent) ? userAgent[0] : userAgent || '';
   return SOCIAL_BOT.test(ua) || /googlebot|bingbot|applebot|w3c_validator/i.test(ua);
+}
+
+function isSocialShareBot(userAgent?: string | string[] | null): boolean {
+  const ua = Array.isArray(userAgent) ? userAgent[0] : userAgent || '';
+  return SOCIAL_BOT.test(ua);
 }
 
 function envValue(...names: string[]): string {
@@ -124,7 +131,7 @@ function authorName(author: ShareArticle['author']): string {
 
 function slugFromRequest(req: ShareReq): string {
   const fromQuery = queryValue(req.query, 'slug') || queryValue(req.query, 'path');
-  if (fromQuery) {
+  if (fromQuery && !fromQuery.includes(':path')) {
     const decoded = decodePath(fromQuery);
     return decoded.startsWith('/') ? decoded : `/article/${decoded}`;
   }
@@ -133,6 +140,7 @@ function slugFromRequest(req: ShareReq): string {
   const match = String(req.url || '').match(/[?&]slug=([^&]+)/i);
   if (match?.[1]) {
     const decoded = decodePath(match[1]);
+    if (decoded.includes(':path')) return '';
     return decoded.startsWith('/') ? decoded : `/article/${decoded}`;
   }
   return '';
@@ -156,16 +164,20 @@ export async function fetchShareArticle(
 ): Promise<ShareArticle | null> {
   const db = shareDb();
   if (!db) return null;
-  for (const candidate of slugLookupCandidates(pathname, 200)) {
-    const { data, error } = await db
-      .from('articles')
-      .select(
-        'title, subtitle, slug, image_url, published_at, category, author, content'
-      )
-      .ilike('slug', candidate)
-      .maybeSingle();
-    if (error) throw error;
-    if (data?.title) return data as ShareArticle;
+  try {
+    for (const candidate of slugLookupCandidates(pathname, 200)) {
+      const { data, error } = await db
+        .from('articles')
+        .select(
+          'title, subtitle, slug, image_url, published_at, category, author, content'
+        )
+        .ilike('slug', candidate)
+        .maybeSingle();
+      if (error) throw error;
+      if (data?.title) return data as ShareArticle;
+    }
+  } catch (err) {
+    console.error('Share article lookup failed:', err);
   }
   return null;
 }
@@ -191,6 +203,64 @@ function shareFields(article: ShareArticle, origin: string) {
   };
 }
 
+function setMeta(
+  html: string,
+  attr: 'property' | 'name' | 'itemprop',
+  key: string,
+  content: string
+): string {
+  const re = new RegExp(`<meta\\s[^>]*${attr}=["']${key}["'][^>]*>`, 'is');
+  const tag = `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`;
+  if (re.test(html)) return html.replace(re, tag);
+  return html.replace(/<\/head>/i, `    ${tag}\n  </head>`);
+}
+
+function injectShareTags(html: string, article: ShareArticle, origin: string) {
+  const share = shareFields(article, origin);
+  let next = html.replace(
+    /<html\b[^>]*>/i,
+    `<html lang="${escapeHtml(SITE.language)}" prefix="og: https://ogp.me/ns# article: https://ogp.me/ns/article#">`
+  );
+  next = next.replace(
+    /<title>[\s\S]*?<\/title>/i,
+    `<title>${escapeHtml(share.pageTitle)}</title>`
+  );
+  next = next.replace(
+    /<link\s[^>]*rel=["']canonical["'][^>]*>/i,
+    `<link rel="canonical" href="${escapeHtml(share.url)}" />`
+  );
+  next = setMeta(next, 'name', 'description', share.description);
+  next = setMeta(next, 'property', 'og:site_name', SITE.name);
+  next = setMeta(next, 'property', 'og:type', 'article');
+  next = setMeta(next, 'property', 'og:title', share.title);
+  next = setMeta(next, 'property', 'og:description', share.description);
+  next = setMeta(next, 'property', 'og:url', share.url);
+  next = setMeta(next, 'property', 'og:image', share.image);
+  next = setMeta(next, 'property', 'og:image:url', share.image);
+  next = setMeta(next, 'property', 'og:image:secure_url', share.image);
+  next = setMeta(next, 'property', 'og:image:alt', share.title);
+  next = setMeta(next, 'property', 'og:image:type', share.imageType);
+  next = setMeta(next, 'property', 'og:image:width', String(SITE.ogImageWidth));
+  next = setMeta(next, 'property', 'og:image:height', String(SITE.ogImageHeight));
+  next = setMeta(next, 'name', 'twitter:card', 'summary_large_image');
+  next = setMeta(next, 'name', 'twitter:title', share.title);
+  next = setMeta(next, 'name', 'twitter:description', share.description);
+  next = setMeta(next, 'name', 'twitter:image', share.image);
+  next = setMeta(next, 'itemprop', 'image', share.image);
+  if (!/rel=["']image_src["']/i.test(next)) {
+    next = next.replace(
+      /<\/head>/i,
+      `    <link rel="image_src" href="${escapeHtml(share.image)}" />\n  </head>`
+    );
+  } else {
+    next = next.replace(
+      /<link\s[^>]*rel=["']image_src["'][^>]*>/i,
+      `<link rel="image_src" href="${escapeHtml(share.image)}" />`
+    );
+  }
+  return next;
+}
+
 export function renderShareHtml(article: ShareArticle, origin: string): string {
   const share = shareFields(article, origin);
   return `<!doctype html>
@@ -209,6 +279,7 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
     <meta property="og:description" content="${escapeHtml(share.description)}" />
     <meta property="og:url" content="${escapeHtml(share.url)}" />
     <meta property="og:image" content="${escapeHtml(share.image)}" />
+    <meta property="og:image:url" content="${escapeHtml(share.image)}" />
     <meta property="og:image:secure_url" content="${escapeHtml(share.image)}" />
     <meta property="og:image:type" content="${escapeHtml(share.imageType)}" />
     <meta property="og:image:alt" content="${escapeHtml(share.title)}" />
@@ -229,7 +300,6 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
       <p><img src="${escapeHtml(share.image)}" alt="${escapeHtml(share.title)}" width="1200" height="630" /></p>
       <h1>${escapeHtml(share.title)}</h1>
       <p>${escapeHtml(share.description)}</p>
-      <p><a href="${escapeHtml(share.url)}">Read on ${escapeHtml(SITE.name)}</a></p>
     </article>
   </body>
 </html>`;
@@ -244,9 +314,27 @@ function fallbackArticle(pathname: string): ShareArticle {
   };
 }
 
+async function loadSpaHtml(origin: string): Promise<string | null> {
+  if (spaHtmlCache && Date.now() - spaHtmlCache.at < 60_000) return spaHtmlCache.html;
+  try {
+    const res = await fetch(`${origin}/`, {
+      headers: { Accept: 'text/html' },
+      redirect: 'follow',
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    if (!html.includes('<div id="root">') || html.includes('/src/main')) return null;
+    spaHtmlCache = { html, at: Date.now() };
+    return html;
+  } catch {
+    return null;
+  }
+}
+
 export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
   const origin = requestOrigin(req);
   const slug = slugFromRequest(req);
+  const social = isSocialShareBot(req.headers['user-agent']);
   try {
     const article =
       (slug ? await fetchShareArticle(slug) : null) ||
@@ -257,10 +345,15 @@ export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
       res.end('Missing article path');
       return;
     }
+    const spa = social ? null : await loadSpaHtml(origin);
+    const html = spa
+      ? injectShareTags(spa, article, origin)
+      : renderShareHtml(article, origin);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Vary', 'User-Agent');
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
-    res.end(renderShareHtml(article, origin));
+    res.end(html);
   } catch (err) {
     console.error('Share preview failed:', err);
     const article = slug ? fallbackArticle(slug) : fallbackArticle('/');

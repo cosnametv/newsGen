@@ -16,7 +16,9 @@ export default async function handler(
     if (!res.headersSent) {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end('<!doctype html><title>GenZ TV News</title>');
+      res.end(
+        '<!doctype html><html><head><meta charset="UTF-8" /><title>GenZ TV News</title></head><body></body></html>'
+      );
     }
   }
 }

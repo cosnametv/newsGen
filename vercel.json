@@ -27,13 +27,6 @@
   "rewrites": [
     {
       "source": "/article/:path*",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": "(?i).*(whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|skypeuripreview|redditbot|preview).*"
-        }
-      ],
       "destination": "/api/share?slug=/article/:path*"
     },
     { "source": "/((?!api/|sitemap|robots).*)", "destination": "/index.html" }

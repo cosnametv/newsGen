@@ -61,6 +61,7 @@ import {
 import { formatPublishedDateTime } from '../utils/date';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
+import { AdminButton } from './AdminButton';
 
 export type AdminStudioTab = 'create' | 'manage' | 'settings';
 
@@ -1170,7 +1171,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   const articleViewsCell = (art: Article) => (
-    <button
+    <AdminButton
       type="button"
       onClick={() => openArticlePerformance(art)}
       className="inline-flex items-center gap-1.5 text-left group"
@@ -1183,12 +1184,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       <span className="text-[10px] font-bold uppercase tracking-wide text-red-600 group-hover:underline">
         View
       </span>
-    </button>
+    </AdminButton>
   );
 
   const articleActions = (art: Article) => (
     <div className="flex items-center gap-2">
-      <button
+      <AdminButton
         type="button"
         onClick={() => {
           const url = `${window.location.origin}${art.slug}`;
@@ -1199,8 +1200,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         aria-label="View article in a new tab"
       >
         <Eye className="w-4 h-4 md:w-3.5 md:h-3.5" />
-      </button>
-      <button
+      </AdminButton>
+      <AdminButton
         type="button"
         onClick={() => handleCopyLink(art)}
         className="p-2.5 md:p-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
@@ -1212,8 +1213,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         ) : (
           <Copy className="w-4 h-4 md:w-3.5 md:h-3.5" />
         )}
-      </button>
-      <button
+      </AdminButton>
+      <AdminButton
         type="button"
         onClick={() => handleEditClick(art)}
         className="p-2.5 md:p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100"
@@ -1221,8 +1222,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         aria-label="Edit article"
       >
         <Edit className="w-4 h-4 md:w-3.5 md:h-3.5" />
-      </button>
-      <button
+      </AdminButton>
+      <AdminButton
         type="button"
         onClick={() =>
           setConfirmDelete({
@@ -1236,7 +1237,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         aria-label="Delete article"
       >
         <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
-      </button>
+      </AdminButton>
     </div>
   );
 
@@ -1254,7 +1255,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         }`}
       >
         <div className={`p-2 border-b border-neutral-200 ${navOpen ? '' : 'flex justify-center'}`}>
-          <button
+          <AdminButton
             type="button"
             onClick={toggleNav}
             className={`flex items-center rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/80 hover:text-neutral-900 transition-colors ${
@@ -1270,11 +1271,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               <PanelLeftOpen className="w-4 h-4 shrink-0" />
             )}
             {navOpen && <span>Close</span>}
-          </button>
+          </AdminButton>
         </div>
 
         <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
-          <button
+          <AdminButton
             type="button"
             title={navOpen ? undefined : 'Write'}
             aria-label="Write"
@@ -1283,9 +1284,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           >
             <PlusCircle className="w-4 h-4 shrink-0" />
             {navOpen && <span className="truncate">Write</span>}
-          </button>
+          </AdminButton>
 
-          <button
+          <AdminButton
             type="button"
             title={navOpen ? undefined : `Feed (${articles.length})`}
             aria-label={`Feed (${articles.length})`}
@@ -1303,10 +1304,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             {navOpen && (
               <span className="truncate">Feed ({articles.length})</span>
             )}
-          </button>
+          </AdminButton>
 
           {isAdminStaff && (
-          <button
+          <AdminButton
             type="button"
             title={navOpen ? undefined : 'Settings'}
             aria-label="Settings"
@@ -1315,12 +1316,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           >
             <Settings className="w-4 h-4 shrink-0" />
             {navOpen && <span className="truncate">Settings</span>}
-          </button>
+          </AdminButton>
           )}
         </nav>
 
         <div className="p-2 border-t border-neutral-200">
-          <button
+          <AdminButton
             type="button"
             title={navOpen ? undefined : 'Change password'}
             aria-label="Change password"
@@ -1331,9 +1332,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           >
             <KeyRound className="w-4 h-4 shrink-0" />
             {navOpen && <span className="truncate">Password</span>}
-          </button>
+          </AdminButton>
           {onLogout && (
-            <button
+            <AdminButton
               type="button"
               title={navOpen ? undefined : 'Log out'}
               aria-label="Log out"
@@ -1344,7 +1345,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             >
               <LogOut className="w-4 h-4 shrink-0" />
               {navOpen && <span className="truncate">Log out</span>}
-            </button>
+            </AdminButton>
           )}
         </div>
       </aside>
@@ -1360,20 +1361,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   Click Keep editing to load it into the form, or Discard draft to start fresh.
                 </p>
                 <div className="flex flex-wrap gap-2">
-              <button
+              <AdminButton
                 type="button"
                     onClick={keepRecoveredDraft}
                     className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500 hover:bg-amber-600 text-neutral-950"
                   >
                     Keep editing
-                  </button>
-                  <button
+                  </AdminButton>
+                  <AdminButton
                     type="button"
                     onClick={discardRecoveredDraft}
                     className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100"
                   >
                     Discard draft
-              </button>
+              </AdminButton>
             </div>
               </div>
             )}
@@ -1474,9 +1475,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
                   <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-4 space-y-3">
                     <div className="flex flex-wrap gap-2">
-                      <button
+                      <AdminButton
                         type="button"
                         disabled={mediaUploading}
+                        busy={mediaUploading}
                         onClick={() => {
                           mediaPickKindRef.current = 'image';
                           fileInputRef.current?.click();
@@ -1485,10 +1487,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       >
                         <ImagePlus className="w-4 h-4" />
                         {mediaUploading ? 'Adding logo...' : 'Pick Image'}
-                      </button>
-                      <button
+                      </AdminButton>
+                      <AdminButton
                         type="button"
                         disabled={mediaUploading}
+                        busy={mediaUploading}
                         onClick={() => {
                           mediaPickKindRef.current = 'video';
                           videoInputRef.current?.click();
@@ -1497,16 +1500,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       >
                         <Video className="w-4 h-4" />
                         {mediaUploading ? 'Adding logo...' : 'Pick Video'}
-                      </button>
+                      </AdminButton>
                       {hasMedia && (
-                        <button
+                        <AdminButton
                           type="button"
                           onClick={clearMedia}
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 transition-colors"
                         >
                           <X className="w-3.5 h-3.5" />
                           Clear
-                        </button>
+                        </AdminButton>
                       )}
                 </div>
 
@@ -1553,13 +1556,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <label className={labelClass + ' mb-0'}>
                       Full Article Content *
                     </label>
-                    <button
+                    <AdminButton
                       type="button"
                       onClick={() => setShowContentPreview((v) => !v)}
                       className="text-[11px] font-bold text-red-600 hover:text-red-700"
                     >
                       {showContentPreview ? 'Edit' : 'Preview'}
-                    </button>
+                    </AdminButton>
                   </div>
 
                   <div className="rounded-xl border border-neutral-300 overflow-hidden bg-white flex flex-col flex-1 min-h-[16rem] md:min-h-[28rem]">
@@ -1582,7 +1585,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           { mode: 'list', label: 'List', icon: List },
                         ] as const
                       ).map(({ mode, label, icon: Icon }) => (
-                        <button
+                        <AdminButton
                           key={mode}
                           type="button"
                           onMouseDown={(e) => e.preventDefault()}
@@ -1592,13 +1595,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         >
                           <Icon className="w-3.5 h-3.5" />
                           <span className="hidden sm:inline">{label}</span>
-                        </button>
+                        </AdminButton>
                       ))}
-                      <button
+                      <AdminButton
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => inlineImageInputRef.current?.click()}
                         disabled={inlineImageUploading}
+                        busy={inlineImageUploading}
                         title="Insert image"
                         className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold text-neutral-700 bg-white border border-neutral-200 hover:border-red-500 hover:text-red-600 transition-colors disabled:opacity-60"
                       >
@@ -1610,7 +1614,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <span className="hidden sm:inline">
                           {inlineImageUploading ? 'Adding logo...' : 'Image'}
                         </span>
-                      </button>
+                      </AdminButton>
                     </div>
 
                     {showContentPreview ? (
@@ -1647,8 +1651,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 pt-3 shrink-0">
-                  <button
+                  <AdminButton
                     type="submit"
+                    busy={isPublishing}
                     disabled={isPublishing}
                     className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-70 text-white font-extrabold text-sm shadow-lg shadow-red-600/25 transition-all flex items-center justify-center gap-2"
                   >
@@ -1664,16 +1669,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           ? 'Update & Publish'
                           : 'Publish'}
                     </span>
-                  </button>
+                  </AdminButton>
 
                   {editingArticleId && (
-                    <button
+                    <AdminButton
                       type="button"
                       onClick={resetForm}
                       className="px-4 py-3 rounded-2xl bg-neutral-200 hover:bg-neutral-300 text-neutral-800 font-bold text-xs"
                     >
                       Cancel Edit
-                    </button>
+                    </AdminButton>
                   )}
                 </div>
               </div>
@@ -1704,14 +1709,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <User className="w-4 h-4 text-red-600" />
                     <h4 className="font-bold text-sm text-neutral-900">Editors</h4>
                   </div>
-                  <button
+                  <AdminButton
                     type="button"
                     onClick={() => setAddEditorOpen(true)}
                     disabled={settingsSaving}
                     className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold disabled:opacity-60"
                   >
                     Add editor
-                  </button>
+                  </AdminButton>
                 </div>
                 <p className="text-[11px] text-neutral-500">
                   Add editors with a name, email, and default password. They can sign in, publish under their name, and change the password after login.
@@ -1746,17 +1751,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <div className="flex items-center gap-1.5 shrink-0">
                         {person.role !== 'admin' &&
                           person.displayName !== settings.defaultAuthor && (
-                          <button
+                          <AdminButton
                             type="button"
                             onClick={() => handleSetDefaultAuthor(person.displayName)}
                             disabled={settingsSaving}
                             className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap disabled:opacity-50"
                           >
                             Set default
-                          </button>
+                          </AdminButton>
                         )}
                         {person.role !== 'admin' && (
-                          <button
+                          <AdminButton
                             type="button"
                             onClick={() => requestRemoveAuthor(person)}
                             disabled={settingsSaving}
@@ -1764,7 +1769,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                             title="Remove editor"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </AdminButton>
                         )}
                       </div>
                     </div>
@@ -1790,7 +1795,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <p className="text-sm font-semibold text-neutral-900 truncate">
                         {cat}
                       </p>
-                      <button
+                      <AdminButton
                         type="button"
                         onClick={() => requestRemoveCategory(cat)}
                         disabled={settingsSaving}
@@ -1798,7 +1803,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         title="Remove category"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </AdminButton>
                     </div>
                   ))}
                 </div>
@@ -1818,14 +1823,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       }
                     }}
                   />
-                  <button
+                  <AdminButton
                     type="button"
                     onClick={handleAddCategory}
                     disabled={settingsSaving}
                     className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0 disabled:opacity-60"
                   >
                     Add
-                  </button>
+                  </AdminButton>
                 </div>
               </section>
             </div>
@@ -1836,9 +1841,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               <h3 className="font-extrabold text-base text-neutral-900">
                 Live Published Articles ({articles.length})
               </h3>
-              <button
+              <AdminButton
                 type="button"
                 onClick={handleRefreshArticles}
+                busy={refreshingArticles}
                 disabled={refreshingArticles}
                 className="inline-flex items-center justify-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
               >
@@ -1846,7 +1852,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   className={`w-3.5 h-3.5 ${refreshingArticles ? 'animate-spin' : ''}`}
                 />
                 {refreshingArticles ? 'Refreshing...' : 'Refresh'}
-              </button>
+              </AdminButton>
             </div>
 
             <div className="md:hidden space-y-3">
@@ -1925,7 +1931,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             const count = 'count' in rest ? rest.count : undefined;
             const active = activeTab === tab;
             return (
-              <button
+              <AdminButton
                 key={tab}
                 type="button"
                 onClick={() => goTab(tab)}
@@ -1941,28 +1947,28 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 {active && (
                   <span className="absolute top-0 left-3 right-3 h-0.5 rounded-full bg-red-600" />
                 )}
-              </button>
+              </AdminButton>
             );
           })}
           {!isAdminStaff && (
-            <button
+            <AdminButton
               type="button"
               onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
               className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
             >
               <KeyRound className="w-5 h-5" />
               <span>Password</span>
-            </button>
+            </AdminButton>
           )}
           {onLogout ? (
-            <button
+            <AdminButton
               type="button"
               onClick={() => setConfirmLogout(true)}
               className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
             >
               <LogOut className="w-5 h-5" />
               <span>Log out</span>
-            </button>
+            </AdminButton>
           ) : (
             <span />
           )}
@@ -1996,21 +2002,22 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             </div>
 
             <div className="flex justify-end gap-2 pt-1">
-              <button
+              <AdminButton
                 type="button"
                 onClick={() => setConfirmDelete(null)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
               >
                 Cancel
-              </button>
-              <button
+              </AdminButton>
+              <AdminButton
                 type="button"
                 onClick={confirmPendingDelete}
+                busy={settingsSaving}
                 disabled={settingsSaving}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
               >
                 {settingsSaving ? 'Deleting...' : 'Delete'}
-              </button>
+              </AdminButton>
             </div>
           </div>
         </div>
@@ -2050,20 +2057,21 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-1">
-                  <button
+                  <AdminButton
                     type="button"
                     onClick={() => setConfirmLogout(false)}
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
                   >
                     Cancel
-                  </button>
-                  <button
+                  </AdminButton>
+                  <AdminButton
                     type="button"
                     onClick={handleConfirmLogout}
+                    busy={loggingOut}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
                   >
                     Log out
-                  </button>
+                  </AdminButton>
                 </div>
               </>
             )}
@@ -2092,14 +2100,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   )}
                 </p>
               </div>
-              <button
+              <AdminButton
                 type="button"
                 onClick={closeArticlePerformance}
                 className="p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
                 aria-label="Close performance"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </AdminButton>
             </div>
 
             {performanceLoading ? (
@@ -2142,13 +2150,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             ) : null}
 
             <div className="flex justify-end pt-1">
-              <button
+              <AdminButton
                 type="button"
                 onClick={closeArticlePerformance}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200"
               >
                 Close
-              </button>
+              </AdminButton>
             </div>
           </div>
         </div>
@@ -2164,7 +2172,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   They sign in with this email, publish under their name, and can change the password after login.
                 </p>
               </div>
-              <button
+              <AdminButton
                 type="button"
                 onClick={() => {
                   if (settingsSaving) return;
@@ -2178,7 +2186,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 aria-label="Close add editor"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </AdminButton>
             </div>
 
             {settingsMessage && (
@@ -2228,7 +2236,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   disabled={settingsSaving}
                   minLength={8}
                 />
-                <button
+                <AdminButton
                   type="button"
                   onClick={() => setShowAuthorPassword((v) => !v)}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-neutral-400 hover:text-neutral-700"
@@ -2239,15 +2247,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   ) : (
                     <Eye className="w-4 h-4" />
                   )}
-                </button>
+                </AdminButton>
               </div>
-              <button
+              <AdminButton
                 type="submit"
+                busy={settingsSaving}
                 disabled={settingsSaving}
                 className="w-full px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold disabled:opacity-60"
               >
                 {settingsSaving ? 'Adding...' : 'Add editor'}
-              </button>
+              </AdminButton>
             </form>
           </div>
         </div>
@@ -2323,7 +2332,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </p>
               )}
               <div className="flex items-center justify-between gap-2">
-                <button
+                <AdminButton
                   type="button"
                   onClick={() =>
                     setPasswordForm((prev) => ({ ...prev, show: !prev.show }))
@@ -2331,8 +2340,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   className="text-[11px] font-bold text-neutral-500 hover:text-neutral-800"
                 >
                   {passwordForm.show ? 'Hide passwords' : 'Show passwords'}
-                </button>
-                <button
+                </AdminButton>
+                <AdminButton
                   type="button"
                   onClick={suggestStrongPassword}
                   disabled={passwordForm.saving}
@@ -2340,11 +2349,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 >
                   <Wand2 className="w-3.5 h-3.5" />
                   Suggest a strong password
-                </button>
+                </AdminButton>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 {!staff?.mustChangePassword && (
-                  <button
+                  <AdminButton
                     type="button"
                     onClick={() =>
                       setPasswordForm({
@@ -2361,10 +2370,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border border-neutral-200 disabled:opacity-60"
                   >
                     Cancel
-                  </button>
+                  </AdminButton>
                 )}
-                <button
+                <AdminButton
                   type="submit"
+                  busy={passwordForm.saving}
                   disabled={passwordForm.saving}
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white disabled:opacity-60 min-w-[8.5rem]"
                 >
@@ -2376,7 +2386,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   ) : (
                     'Save password'
                   )}
-                </button>
+                </AdminButton>
               </div>
             </form>
           </div>
@@ -2443,7 +2453,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <p className="break-all">{publishedUrl}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <button
+                      <AdminButton
                         type="button"
                         onClick={handleCopyPublishedLink}
                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-white border border-neutral-200 hover:bg-neutral-50 text-neutral-800"
@@ -2454,8 +2464,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <Copy className="w-3.5 h-3.5" />
                         )}
                         {linkCopied ? 'Copied' : 'Copy link'}
-                      </button>
-                      <button
+                      </AdminButton>
+                      <AdminButton
                         type="button"
                         onClick={() => {
                           if (!publishedUrl) return;
@@ -2465,12 +2475,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         Visit
-                      </button>
+                      </AdminButton>
                     </div>
                   </div>
                 )}
 
-                <button
+                <AdminButton
                   type="button"
                   onClick={() => setPublishOverlay(null)}
                   className="w-full px-4 py-2.5 rounded-xl text-xs font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-700"
@@ -2478,7 +2488,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   {publishOverlay.status === 'success'
                     ? 'Keep writing'
                     : 'Close'}
-                </button>
+                </AdminButton>
               </>
             ) : null}
           </div>

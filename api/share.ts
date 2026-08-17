@@ -1,24 +1,322 @@
-import { handleSharePreview } from '../src/server/sharePreview';
-
-export const config = {
-  runtime: 'nodejs',
-  maxDuration: 15,
+/**
+ * WhatsApp/Facebook share cards. Kept self-contained (no src/ imports) so
+ * this function cannot crash at boot the way the Node share preview did.
+ */
+const SITE = {
+  name: 'GenZ TV News',
+  url: 'https://www.genztvnews.co.ke',
+  description:
+    'Independent GenZ journalism from Kenya and East Africa. Breaking news, tech & AI, politics, business, entertainment, and sports for the next generation.',
+  locale: 'en_KE',
+  language: 'en-KE',
+  twitterHandle: '@GenZTVNews',
+  defaultOgImage:
+    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
 };
 
-export default async function handler(
-  req: Parameters<typeof handleSharePreview>[0],
-  res: Parameters<typeof handleSharePreview>[1]
-) {
+type ShareArticle = {
+  title: string;
+  subtitle?: string | null;
+  slug: string;
+  content?: string | null;
+  image_url?: string | null;
+};
+
+type NodeReq = {
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+  query?: Record<string, string | string[]>;
+};
+
+type NodeRes = {
+  statusCode: number;
+  headersSent?: boolean;
+  setHeader: (name: string, value: string) => void;
+  end: (body?: string) => void;
+};
+
+function env(...names: string[]): string {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function header(req: NodeReq, name: string): string {
+  const raw = req.headers[name] ?? req.headers[name.toLowerCase()];
+  return String(Array.isArray(raw) ? raw[0] : raw || '').trim();
+}
+
+function query(req: NodeReq, key: string): string {
+  const raw = req.query?.[key];
+  return String(Array.isArray(raw) ? raw[0] : raw || '').trim();
+}
+
+function escapeHtml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function clip(text: string, max = 160): string {
+  const clean = String(text || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).trim()}…`;
+}
+
+function decodePath(value: string): string {
   try {
-    await handleSharePreview(req, res);
-  } catch (err) {
-    console.error('Share handler crashed:', err);
-    if (!res.headersSent) {
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end(
-        '<!doctype html><html><head><meta charset="UTF-8" /><title>GenZ TV News</title></head><body></body></html>'
-      );
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function originFrom(req: NodeReq): string {
+  const fromEnv = env('APP_URL', 'PUBLIC_ORIGIN').replace(/\/+$/, '');
+  if (fromEnv) return fromEnv;
+  const host = header(req, 'x-forwarded-host') || header(req, 'host');
+  if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) {
+    const proto = (header(req, 'x-forwarded-proto') || 'https').split(',')[0].trim();
+    return `${proto}://${host.split(',')[0].trim()}`.replace(/\/+$/, '');
+  }
+  return SITE.url;
+}
+
+function slugFromReq(req: NodeReq): string {
+  const fromQuery = query(req, 'slug') || query(req, 'path');
+  if (fromQuery && !fromQuery.includes(':path')) {
+    const decoded = decodePath(fromQuery);
+    return decoded.startsWith('/') ? decoded : `/article/${decoded}`;
+  }
+  const pathOnly = decodePath(String(req.url || '').split('?')[0]);
+  if (/^\/article\//i.test(pathOnly)) return pathOnly;
+  const match = String(req.url || '').match(/[?&]slug=([^&]+)/i);
+  if (match?.[1]) {
+    const decoded = decodePath(match[1]);
+    if (decoded.includes(':path')) return '';
+    return decoded.startsWith('/') ? decoded : `/article/${decoded}`;
+  }
+  return '';
+}
+
+function slugCandidates(pathname: string): string[] {
+  const raw = String(pathname || '').trim().replace(/\/+$/, '');
+  if (!raw) return [];
+  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
+  const tail = withSlash.replace(/^\/article\/*/i, '').replace(/^\/+/, '');
+  return [...new Set([raw, withSlash, tail ? `/article/${tail}` : '', tail ? `/${tail}` : ''])].filter(
+    (s) => s && s !== '/'
+  );
+}
+
+function titleFromSlug(pathname: string): string {
+  const tail = String(pathname || '')
+    .replace(/^\/article\/*/i, '')
+    .replace(/\/+$/, '')
+    .replace(/-[0-9a-z]{4,}$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
+  if (!tail) return SITE.name;
+  return tail.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function absoluteImage(origin: string, url?: string | null): string {
+  const raw = String(url || '').trim();
+  if (!raw || raw.startsWith('data:')) return SITE.defaultOgImage;
+  if (/^https:\/\//i.test(raw)) return raw;
+  if (/^http:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://');
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (raw.startsWith('/')) return `${origin}${raw}`;
+  return SITE.defaultOgImage;
+}
+
+function isShareBot(ua: string): boolean {
+  return /whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|preview|bot|crawler|spider|embedly|iframely/i.test(
+    ua
+  );
+}
+
+function setMeta(
+  html: string,
+  attr: 'property' | 'name',
+  key: string,
+  content: string
+): string {
+  const re = new RegExp(`<meta\\s[^>]*${attr}=["']${key}["'][^>]*>`, 'is');
+  const tag = `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`;
+  if (re.test(html)) return html.replace(re, tag);
+  return html.replace(/<\/head>/i, `    ${tag}\n  </head>`);
+}
+
+function injectSpa(
+  html: string,
+  article: ShareArticle,
+  origin: string
+): string {
+  const pathName = article.slug?.startsWith('/')
+    ? article.slug
+    : `/${article.slug || ''}`;
+  const url = `${origin}${pathName}`;
+  const title = String(article.title || '').trim() || SITE.name;
+  const description = clip(article.subtitle || article.content || SITE.description);
+  const image = absoluteImage(origin, article.image_url);
+  const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
+    ? title
+    : `${title} | ${SITE.name}`;
+  let next = html.replace(
+    /<title>[\s\S]*?<\/title>/i,
+    `<title>${escapeHtml(pageTitle)}</title>`
+  );
+  next = setMeta(next, 'name', 'description', description);
+  next = setMeta(next, 'property', 'og:type', 'article');
+  next = setMeta(next, 'property', 'og:title', title);
+  next = setMeta(next, 'property', 'og:description', description);
+  next = setMeta(next, 'property', 'og:url', url);
+  next = setMeta(next, 'property', 'og:image', image);
+  next = setMeta(next, 'property', 'og:image:secure_url', image);
+  next = setMeta(next, 'name', 'twitter:title', title);
+  next = setMeta(next, 'name', 'twitter:description', description);
+  next = setMeta(next, 'name', 'twitter:image', image);
+  return next;
+}
+
+async function spaHtml(origin: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${origin}/`, {
+      headers: { Accept: 'text/html' },
+      redirect: 'follow',
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    if (!html.includes('<div id="root">') || html.includes('/src/main')) return null;
+    return html;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
+  const supabaseUrl = env('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/+$/, '');
+  const key = env(
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'SUPABASE_ANON_KEY',
+    'VITE_SUPABASE_ANON_KEY'
+  );
+  if (!supabaseUrl || !key) return null;
+
+  for (const candidate of slugCandidates(pathname)) {
+    const url = `${supabaseUrl}/rest/v1/articles?slug=eq.${encodeURIComponent(
+      candidate
+    )}&select=title,subtitle,slug,image_url,content&limit=1`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) continue;
+    const rows = (await res.json().catch(() => [])) as ShareArticle[];
+    if (Array.isArray(rows) && rows[0]?.title) return rows[0];
+  }
+  return null;
+}
+
+function shareHtml(article: ShareArticle, origin: string): string {
+  const pathName = article.slug?.startsWith('/')
+    ? article.slug
+    : `/${article.slug || ''}`;
+  const url = `${origin}${pathName}`;
+  const title = String(article.title || '').trim() || SITE.name;
+  const description = clip(article.subtitle || article.content || SITE.description);
+  const image = absoluteImage(origin, article.image_url);
+  const imageType = /\.png(\?|$)/i.test(image) ? 'image/png' : 'image/jpeg';
+  const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
+    ? title
+    : `${title} | ${SITE.name}`;
+
+  return `<!doctype html>
+<html lang="${SITE.language}" prefix="og: https://ogp.me/ns#">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(pageTitle)}</title>
+    <meta name="description" content="${escapeHtml(description)}" />
+    <link rel="canonical" href="${escapeHtml(url)}" />
+    <link rel="image_src" href="${escapeHtml(image)}" />
+    <meta property="og:site_name" content="${escapeHtml(SITE.name)}" />
+    <meta property="og:locale" content="${SITE.locale}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="${escapeHtml(title)}" />
+    <meta property="og:description" content="${escapeHtml(description)}" />
+    <meta property="og:url" content="${escapeHtml(url)}" />
+    <meta property="og:image" content="${escapeHtml(image)}" />
+    <meta property="og:image:secure_url" content="${escapeHtml(image)}" />
+    <meta property="og:image:type" content="${imageType}" />
+    <meta property="og:image:width" content="${SITE.ogImageWidth}" />
+    <meta property="og:image:height" content="${SITE.ogImageHeight}" />
+    <meta property="og:image:alt" content="${escapeHtml(title)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtml(title)}" />
+    <meta name="twitter:description" content="${escapeHtml(description)}" />
+    <meta name="twitter:image" content="${escapeHtml(image)}" />
+  </head>
+  <body>
+    <article>
+      <p><img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" width="1200" height="630" /></p>
+      <h1>${escapeHtml(title)}</h1>
+      <p>${escapeHtml(description)}</p>
+    </article>
+  </body>
+</html>`;
+}
+
+export default async function handler(req: NodeReq, res: NodeRes) {
+  const origin = originFrom(req);
+  const slug = slugFromReq(req) || '/';
+  try {
+    const article =
+      (await fetchArticle(slug)) || {
+        title: titleFromSlug(slug),
+        subtitle: SITE.description,
+        slug,
+        image_url: SITE.defaultOgImage,
+      };
+    const bot = isShareBot(header(req, 'user-agent'));
+    let html = shareHtml(article, origin);
+    if (!bot) {
+      const spa = await spaHtml(origin);
+      if (spa) html = injectSpa(spa, article, origin);
     }
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    res.end(html);
+  } catch (err) {
+    console.error('Share preview failed:', err);
+    if (res.headersSent) return;
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(
+      shareHtml(
+        {
+          title: titleFromSlug(slug),
+          subtitle: SITE.description,
+          slug,
+          image_url: SITE.defaultOgImage,
+        },
+        origin
+      )
+    );
   }
 }

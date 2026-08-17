@@ -836,8 +836,8 @@ async function handleUploadMedia(req: Request, origin: string): Promise<Response
   if (file.size < 1) {
     return json(origin, 400, { error: 'Choose an image or video file.' });
   }
-  if (file.size > 8 * 1024 * 1024) {
-    return json(origin, 400, { error: 'File is too large. Max size is 8MB.' });
+  if (file.size > 20 * 1024 * 1024) {
+    return json(origin, 400, { error: 'File is too large. Max size is 20MB.' });
   }
   const fileName = clampText(
     ('name' in file && typeof file.name === 'string' ? file.name : '') ||

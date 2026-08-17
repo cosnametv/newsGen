@@ -335,16 +335,76 @@ function uploadErrorMessage(raw: string): string {
   if (/row-level security|violates row-level/i.test(raw)) {
     return 'Could not save the file. Deploy the admin-auth function, then sign in again.';
   }
+  if (/too large|maximum size|payload|entity too large|413|file_size_limit/i.test(raw)) {
+    return 'File is too large. Max size is 20MB.';
+  }
   return raw || 'Upload failed.';
+}
+
+function parseJson(text: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function xhrSend(options: {
+  url: string;
+  method: string;
+  headers?: Record<string, string>;
+  body: XMLHttpRequestBodyInit;
+  onProgress?: (percent: number) => void;
+}): Promise<{ ok: boolean; status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(options.method, options.url);
+    for (const [key, value] of Object.entries(options.headers || {})) {
+      xhr.setRequestHeader(key, value);
+    }
+    xhr.upload.onprogress = (event) => {
+      if (!options.onProgress) return;
+      if (event.lengthComputable && event.total > 0) {
+        const sent = Math.round((event.loaded / event.total) * 100);
+        options.onProgress(Math.min(99, sent));
+        return;
+      }
+      if (event.loaded > 0) options.onProgress(50);
+    };
+    xhr.onload = () => {
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        text: String(xhr.responseText || ''),
+      });
+    };
+    xhr.onerror = () => reject(new Error('Network error'));
+    xhr.onabort = () => reject(new Error('Upload cancelled'));
+    xhr.send(options.body);
+  });
+}
+
+export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+
+function tooLargeError(): { ok: false; error: string } {
+  return { ok: false, error: 'File is too large. Max size is 20MB.' };
 }
 
 /** Upload image/video to database storage via the API. */
 export async function uploadAdminMedia(
-  file: File
+  file: File,
+  onProgress?: (percent: number) => void
 ): Promise<
   | { ok: true; url: string; type: 'image' | 'video'; fileName: string; title: string }
   | { ok: false; error: string }
 > {
+  const report = (percent: number) => {
+    onProgress?.(Math.max(0, Math.min(99, Math.round(percent))));
+  };
+
+  if (file.size > MAX_MEDIA_BYTES) return tooLargeError();
+
   try {
     const token = await ensureFreshAdminToken(true);
     if (!token) {
@@ -354,41 +414,15 @@ export async function uploadAdminMedia(
       };
     }
 
+    report(1);
     const stamped = await stampCopyrightLogo(file);
     file = stamped;
+    if (file.size > MAX_MEDIA_BYTES) return tooLargeError();
+    report(12);
 
     const edge = edgeAuthConfig();
     const cfg = supabasePublicConfig();
     if (edge && cfg) {
-      const form = new FormData();
-      form.append('file', file, file.name);
-      form.append('fileName', file.name);
-      form.append('action', 'upload-media');
-      const uploadRes = await fetch(edge.url, {
-        method: 'POST',
-        headers: {
-          apikey: edge.anon,
-          Authorization: `Bearer ${token}`,
-        },
-        body: form,
-      });
-      const uploaded = (await uploadRes.json().catch(() => ({}))) as {
-        ok?: boolean;
-        url?: string;
-        fileName?: string;
-        type?: string;
-        error?: string;
-      };
-      if (uploadRes.ok && uploaded.url) {
-        return mediaMeta(file, uploaded.fileName || file.name, uploaded.url);
-      }
-      if (
-        uploaded.error &&
-        !/email and password|unknown action|invalid upload/i.test(uploaded.error)
-      ) {
-        return { ok: false, error: uploadErrorMessage(uploaded.error) };
-      }
-
       const signRes = await fetch(edge.url, {
         method: 'POST',
         headers: {
@@ -406,24 +440,55 @@ export async function uploadAdminMedia(
         error?: string;
       };
       if (signRes.ok && signed.signedUrl && signed.path) {
-        const put = await fetch(signed.signedUrl, {
+        const put = await xhrSend({
+          url: signed.signedUrl,
           method: 'PUT',
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
           body: file,
+          onProgress: (pct) => report(12 + pct * 0.87),
         });
         if (!put.ok) {
-          const putText = await put.text().catch(() => '');
-          return { ok: false, error: uploadErrorMessage(putText || 'Upload failed.') };
+          return { ok: false, error: uploadErrorMessage(put.text || 'Upload failed.') };
         }
         const { createClient } = await import('@supabase/supabase-js');
         const client = createClient(cfg.url, cfg.anon, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
         const { data } = client.storage.from('media').getPublicUrl(signed.path);
+        onProgress?.(100);
         return mediaMeta(file, file.name, data.publicUrl);
       }
       if (signed.error && !/email and password|unknown action/i.test(signed.error)) {
         return { ok: false, error: uploadErrorMessage(signed.error) };
+      }
+
+      const form = new FormData();
+      form.append('file', file, file.name);
+      form.append('fileName', file.name);
+      form.append('action', 'upload-media');
+      const uploadRes = await xhrSend({
+        url: edge.url,
+        method: 'POST',
+        headers: {
+          apikey: edge.anon,
+          Authorization: `Bearer ${token}`,
+        },
+        body: form,
+        onProgress: (pct) => report(12 + pct * 0.87),
+      });
+      const uploaded = parseJson(uploadRes.text) as {
+        ok?: boolean;
+        url?: string;
+        fileName?: string;
+        type?: string;
+        error?: string;
+      };
+      if (uploadRes.ok && uploaded.url) {
+        onProgress?.(100);
+        return mediaMeta(file, uploaded.fileName || file.name, uploaded.url);
+      }
+      if (uploaded.error) {
+        return { ok: false, error: uploadErrorMessage(uploaded.error) };
       }
     }
 

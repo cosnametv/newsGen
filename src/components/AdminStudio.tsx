@@ -52,7 +52,7 @@ import {
   loadArticleDraft,
   saveArticleDraft,
 } from '../utils/articleDraft';
-import { uploadAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, type StaffProfile } from '../utils/adminAuth';
+import { uploadAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, MAX_MEDIA_BYTES, type StaffProfile } from '../utils/adminAuth';
 import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption } from '../utils/mediaTitle';
 import {
   fetchArticlePerformance,
@@ -83,8 +83,6 @@ interface AdminStudioProps {
   activeTab?: AdminStudioTab;
   onTabChange?: (tab: AdminStudioTab) => void;
 }
-
-const MAX_MEDIA_BYTES = 8 * 1024 * 1024; // 8MB
 
 const fieldClass =
   'w-full px-3.5 py-2.5 text-sm bg-white border border-neutral-300 rounded-xl text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500';
@@ -134,7 +132,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [imageCaption, setImageCaption] = useState(initialDraft?.imageCaption || '');
   const [mediaError, setMediaError] = useState('');
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaUploadKind, setMediaUploadKind] = useState<'image' | 'video' | null>(
+    null
+  );
+  const [mediaUploadProgress, setMediaUploadProgress] = useState(0);
   const [inlineImageUploading, setInlineImageUploading] = useState(false);
+  const [inlineImageProgress, setInlineImageProgress] = useState(0);
   const [content, setContent] = useState(initialDraft?.content || '');
   const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
   const [isTopNews, setIsTopNews] = useState(Boolean(initialDraft?.isTopNews));
@@ -556,19 +559,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     e.target.value = '';
     if (!file) return;
 
+    if (file.size > MAX_MEDIA_BYTES) {
+      setMediaError('File is too large. Max size is 20MB.');
+      return;
+    }
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name)) {
       setMediaError('Please select an image file for inline content.');
       return;
     }
-    if (file.size > MAX_MEDIA_BYTES) {
-      setMediaError('File is too large. Max size is 8MB.');
-      return;
-    }
 
     setMediaError('');
+    setInlineImageProgress(0);
     setInlineImageUploading(true);
     try {
-      const result = await uploadAdminMedia(file);
+      const result = await uploadAdminMedia(file, setInlineImageProgress);
       if (result.ok === false) {
         setMediaError(result.error);
         return;
@@ -582,6 +586,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       setMediaError('Could not upload that image. Try another file.');
     } finally {
       setInlineImageUploading(false);
+      setInlineImageProgress(0);
     }
   };
 
@@ -591,6 +596,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+
+    if (file.size > MAX_MEDIA_BYTES) {
+      setMediaError('File is too large. Max size is 20MB.');
+      return;
+    }
 
     setMediaError('');
     const want = mediaPickKindRef.current;
@@ -610,14 +620,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       return;
     }
 
-    if (file.size > MAX_MEDIA_BYTES) {
-      setMediaError('File is too large. Max size is 8MB.');
-      return;
-    }
-
+    setMediaUploadKind(want === 'video' || (!isImage && isVideo) ? 'video' : 'image');
+    setMediaUploadProgress(0);
     setMediaUploading(true);
     try {
-      const result = await uploadAdminMedia(file);
+      const result = await uploadAdminMedia(file, setMediaUploadProgress);
       if (result.ok === false) {
         setMediaError(result.error);
         return;
@@ -642,6 +649,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       setMediaError('Could not upload that file. Try another image or video.');
     } finally {
       setMediaUploading(false);
+      setMediaUploadKind(null);
+      setMediaUploadProgress(0);
       mediaPickKindRef.current = 'any';
     }
   };
@@ -1484,7 +1493,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 text-white text-xs font-bold transition-colors"
                       >
                         <ImagePlus className="w-4 h-4" />
-                        {mediaUploading ? 'Adding logo...' : 'Pick Image'}
+                        {mediaUploading && mediaUploadKind === 'image'
+                          ? mediaUploadProgress < 12
+                            ? 'Preparing...'
+                            : `Uploading ${mediaUploadProgress}%`
+                          : 'Pick Image'}
                       </button>
                       <button
                         type="button"
@@ -1496,7 +1509,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 disabled:opacity-60 text-neutral-800 text-xs font-bold border border-neutral-300 transition-colors"
                       >
                         <Video className="w-4 h-4" />
-                        {mediaUploading ? 'Adding logo...' : 'Pick Video'}
+                        {mediaUploading && mediaUploadKind === 'video'
+                          ? mediaUploadProgress < 12
+                            ? 'Preparing...'
+                            : `Uploading ${mediaUploadProgress}%`
+                          : 'Pick Video'}
                       </button>
                       {hasMedia && (
                         <button
@@ -1511,7 +1528,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
 
                     <p className="text-[11px] text-neutral-500">
-                      Uploads to the database. Images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) or videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP), max 8MB.
+                      Uploads to the database. Images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) or videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP), max 20MB.
                     </p>
 
                     {mediaFileName && (
@@ -1608,7 +1625,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <ImageIcon className="w-3.5 h-3.5" />
                         )}
                         <span className="hidden sm:inline">
-                          {inlineImageUploading ? 'Adding logo...' : 'Image'}
+                          {inlineImageUploading
+                            ? inlineImageProgress < 12
+                              ? 'Preparing...'
+                              : `Uploading ${inlineImageProgress}%`
+                            : 'Image'}
                         </span>
                       </button>
                     </div>

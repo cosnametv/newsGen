@@ -58,7 +58,7 @@ export type PublishResult =
 interface AdminStudioProps {
   articles: Article[];
   settings: AdminSettings;
-  onSettingsChange: (settings: AdminSettings) => void;
+  onSettingsChange: (settings: AdminSettings) => void | Promise<void>;
   onCreateArticle: (articleData: any) => Promise<PublishResult>;
   onUpdateArticle: (id: string, articleData: any) => Promise<PublishResult>;
   onDeleteArticle: (id: string) => Promise<PublishResult>;
@@ -137,6 +137,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [newAuthor, setNewAuthor] = useState('');
   const [newCategory, setNewCategory] = useState('');
   const [settingsMessage, setSettingsMessage] = useState('');
+  const [settingsMessageError, setSettingsMessageError] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [showContentPreview, setShowContentPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<
     | null
@@ -764,24 +766,47 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const showSettingsMsg = (msg: string) => {
+  const showSettingsMsg = (msg: string, isError = false) => {
     setSettingsMessage(msg);
-    setTimeout(() => setSettingsMessage(''), 2500);
+    setSettingsMessageError(isError);
+    setTimeout(() => setSettingsMessage(''), 3500);
   };
 
-  const handleAddAuthor = () => {
+  const saveSettings = async (next: AdminSettings, successMsg: string) => {
+    if (settingsSaving) return false;
+    setSettingsSaving(true);
+    try {
+      await onSettingsChange(next);
+      showSettingsMsg(successMsg);
+      return true;
+    } catch (err) {
+      showSettingsMsg(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not save settings. Try again.',
+        true
+      );
+      return false;
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  const handleAddAuthor = async () => {
     const name = newAuthor.trim();
     if (!name) return;
     if (settings.authors.some((a) => a.toLowerCase() === name.toLowerCase())) {
-      showSettingsMsg('Author already exists.');
+      showSettingsMsg('Author already exists.', true);
       return;
     }
-    onSettingsChange({
-      ...settings,
-      authors: [...settings.authors, name],
-    });
-    setNewAuthor('');
-    showSettingsMsg('Author added.');
+    const ok = await saveSettings(
+      {
+        ...settings,
+        authors: [...settings.authors, name],
+      },
+      'Author added.'
+    );
+    if (ok) setNewAuthor('');
   };
 
   const requestRemoveAuthor = (name: string) => {
@@ -792,25 +817,29 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setConfirmDelete({ type: 'author', name });
   };
 
-  const handleSetDefaultAuthor = (name: string) => {
-    onSettingsChange({ ...settings, defaultAuthor: name });
-    if (!editingArticleId) setAuthorName(name);
-    showSettingsMsg(`Default author set to ${name}.`);
+  const handleSetDefaultAuthor = async (name: string) => {
+    const ok = await saveSettings(
+      { ...settings, defaultAuthor: name },
+      `Default author set to ${name}.`
+    );
+    if (ok && !editingArticleId) setAuthorName(name);
   };
 
-  const handleAddCategory = () => {
+  const handleAddCategory = async () => {
     const name = newCategory.trim();
     if (!name) return;
     if (settings.categories.some((c) => c.toLowerCase() === name.toLowerCase())) {
-      showSettingsMsg('Category already exists.');
+      showSettingsMsg('Category already exists.', true);
       return;
     }
-    onSettingsChange({
-      ...settings,
-      categories: [...settings.categories, name],
-    });
-    setNewCategory('');
-    showSettingsMsg('Category added.');
+    const ok = await saveSettings(
+      {
+        ...settings,
+        categories: [...settings.categories, name],
+      },
+      'Category added.'
+    );
+    if (ok) setNewCategory('');
   };
 
   const requestRemoveCategory = (name: string) => {
@@ -830,14 +859,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         settings.defaultAuthor === confirmDelete.name
           ? authors[0]
           : settings.defaultAuthor;
-      onSettingsChange({ ...settings, authors, defaultAuthor });
+      const ok = await saveSettings(
+        { ...settings, authors, defaultAuthor },
+        'Author removed.'
+      );
+      if (!ok) return;
       if (authorName === confirmDelete.name) setAuthorName(defaultAuthor);
-      showSettingsMsg('Author removed.');
     } else if (confirmDelete.type === 'category') {
       const categories = settings.categories.filter((c) => c !== confirmDelete.name);
-      onSettingsChange({ ...settings, categories });
+      const ok = await saveSettings({ ...settings, categories }, 'Category removed.');
+      if (!ok) return;
       if (category === confirmDelete.name) setCategory(categories[0]);
-      showSettingsMsg('Category removed.');
     } else if (confirmDelete.type === 'article') {
       const result = await onDeleteArticle(confirmDelete.id);
       if (!result.ok) {
@@ -1391,7 +1423,13 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 Manage default authors and news categories used across the site.
               </p>
               {settingsMessage && (
-                <p className="mt-2 text-xs font-semibold text-emerald-700">{settingsMessage}</p>
+                <p
+                  className={`mt-2 text-xs font-semibold ${
+                    settingsMessageError ? 'text-red-600' : 'text-emerald-700'
+                  }`}
+                >
+                  {settingsMessage}
+                </p>
               )}
             </div>
 
@@ -1424,7 +1462,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSetDefaultAuthor(name)}
-                            className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap"
+                            disabled={settingsSaving}
+                            className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap disabled:opacity-50"
                           >
                             Set default
                           </button>
@@ -1432,7 +1471,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <button
                           type="button"
                           onClick={() => requestRemoveAuthor(name)}
-                          className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100"
+                          disabled={settingsSaving}
+                          className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
                           title="Remove author"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1449,6 +1489,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     onChange={(e) => setNewAuthor(e.target.value)}
                     placeholder="Add author name..."
                     className={fieldClass}
+                    disabled={settingsSaving}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -1459,7 +1500,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <button
                     type="button"
                     onClick={handleAddAuthor}
-                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0"
+                    disabled={settingsSaving}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0 disabled:opacity-60"
                   >
                     Add
                   </button>
@@ -1475,20 +1517,23 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   Categories appear in the publish form and site navigation.
                 </p>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {settings.categories.map((cat) => (
                     <div
                       key={cat}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-800"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 min-w-0"
                     >
-                      <span>{cat}</span>
+                      <p className="text-sm font-semibold text-neutral-900 truncate">
+                        {cat}
+                      </p>
                       <button
                         type="button"
                         onClick={() => requestRemoveCategory(cat)}
-                        className="text-neutral-400 hover:text-red-600"
+                        disabled={settingsSaving}
+                        className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 shrink-0"
                         title="Remove category"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
@@ -1501,6 +1546,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     onChange={(e) => setNewCategory(e.target.value)}
                     placeholder="Add category (e.g. Climate, Education)..."
                     className={fieldClass}
+                    disabled={settingsSaving}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -1511,7 +1557,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <button
                     type="button"
                     onClick={handleAddCategory}
-                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0"
+                    disabled={settingsSaving}
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shrink-0 disabled:opacity-60"
                   >
                     Add
                   </button>
@@ -1670,9 +1717,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               <button
                 type="button"
                 onClick={confirmPendingDelete}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white"
+                disabled={settingsSaving}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
               >
-                Delete
+                {settingsSaving ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

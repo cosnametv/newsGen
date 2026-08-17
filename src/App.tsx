@@ -31,6 +31,7 @@ import {
   DEFAULT_CATEGORIES,
   fetchAdminSettings,
   getDefaultAdminSettings,
+  loadSettingsCache,
   persistAdminSettings,
 } from './utils/adminSettings';
 import {
@@ -111,18 +112,23 @@ export default function App() {
     typeof window !== 'undefined' ? window.location.pathname : '/';
   const cachedArticles =
     typeof window !== 'undefined' ? loadArticlesCache() : null;
+  const cachedSettings =
+    typeof window !== 'undefined' ? loadSettingsCache() : null;
   const [articles, setArticles] = useState<Article[]>(() => cachedArticles || []);
   const [isLoading, setIsLoading] = useState(() => !cachedArticles?.length);
   const [articlesReady, setArticlesReady] = useState(() =>
     Boolean(cachedArticles && cachedArticles.length > 0)
   );
-  const [adminSettings, setAdminSettings] = useState<AdminSettings>(() =>
-    getDefaultAdminSettings()
+  const [adminSettings, setAdminSettings] = useState<AdminSettings>(
+    () => cachedSettings || getDefaultAdminSettings()
   );
+  const settingsEpochRef = useRef(0);
   const [activeCategory, setActiveCategory] = useState<CategoryType>(() => {
     if (typeof window === 'undefined') return 'All';
     return (
-      findCategoryByPath(initialPath, [...DEFAULT_CATEGORIES]) || 'All'
+      findCategoryByPath(initialPath, cachedSettings?.categories || [
+        ...DEFAULT_CATEGORIES,
+      ]) || 'All'
     );
   });
   const [searchQuery, setSearchQuery] = useState('');
@@ -139,7 +145,7 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return isUnresolvedDeepPath(initialPath, {
       articles: cachedArticles || [],
-      categories: [...DEFAULT_CATEGORIES],
+      categories: cachedSettings?.categories || [...DEFAULT_CATEGORIES],
       isAdmin: isAdminPath,
       parseLegal: parseLegalPath,
       findCategory: findCategoryByPath,
@@ -255,12 +261,16 @@ export default function App() {
   }, [showAdmin]);
 
   const handleSettingsChange = async (next: AdminSettings) => {
+    const previous = adminSettings;
+    settingsEpochRef.current += 1;
     setAdminSettings(next);
     try {
       const saved = await persistAdminSettings(next, adminAuthHeaders());
       setAdminSettings(saved);
     } catch (err) {
+      setAdminSettings(previous);
       console.error('Failed to save settings:', err);
+      throw err instanceof Error ? err : new Error('Failed to save settings');
     }
   };
 
@@ -304,7 +314,9 @@ export default function App() {
 
     const boot = async () => {
       fetchAdminSettings().then((settings) => {
-        if (!cancelled) setAdminSettings(settings);
+        if (!cancelled && settingsEpochRef.current === 0) {
+          setAdminSettings(settings);
+        }
       });
 
       // Direct article link: resolve by slug in parallel with the feed so a
@@ -313,7 +325,10 @@ export default function App() {
         !isHomePath(path) &&
         !isAdminPath(path) &&
         !parseLegalPath(path) &&
-        !findCategoryByPath(path, [...DEFAULT_CATEGORIES]) &&
+        !findCategoryByPath(
+          path,
+          cachedSettings?.categories || [...DEFAULT_CATEGORIES]
+        ) &&
         !findArticleByPath(path, cached);
 
       const slugTask = needsArticleResolve

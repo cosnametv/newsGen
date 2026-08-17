@@ -290,6 +290,59 @@ function readTimeFromContent(content: string): string {
   return `${mins} ${mins === 1 ? 'min' : 'mins'} read`;
 }
 
+async function handleSaveSettings(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+
+  const authors = Array.isArray(payload.authors)
+    ? payload.authors
+        .map((a) => clampText(a, 60, ''))
+        .filter(Boolean)
+        .slice(0, 40)
+    : [];
+  const categories = Array.isArray(payload.categories)
+    ? payload.categories
+        .map((c) => clampText(c, 60, ''))
+        .filter(Boolean)
+        .slice(0, 40)
+    : [];
+  const defaultAuthor = clampText(
+    payload.defaultAuthor || authors[0] || '',
+    60,
+    authors[0] || ''
+  );
+  if (authors.length === 0 || categories.length === 0) {
+    return json(origin, 400, { error: 'Authors and categories are required.' });
+  }
+
+  const { data, error } = await getService()
+    .from('site_settings')
+    .upsert({
+      id: 'default',
+      authors,
+      default_author: authors.includes(defaultAuthor)
+        ? defaultAuthor
+        : authors[0],
+      categories,
+    })
+    .select('*')
+    .single();
+  if (error) {
+    console.error('save-settings failed:', error.message);
+    return json(origin, 500, { error: error.message });
+  }
+  return json(origin, 200, {
+    ok: true,
+    authors: data.authors,
+    defaultAuthor: data.default_author,
+    categories: data.categories,
+  });
+}
+
 async function handleDeleteArticle(
   req: Request,
   origin: string,
@@ -557,6 +610,9 @@ Deno.serve(async (req) => {
     if (action === 'login' || !action) return await handleLogin(req, origin, payload);
     if (action === 'logout') return await handleLogout(req, origin);
     if (action === 'session') return await handleSession(req, origin);
+    if (action === 'save-settings') {
+      return await handleSaveSettings(req, origin, payload);
+    }
     if (action === 'delete-article') {
       return await handleDeleteArticle(req, origin, payload);
     }

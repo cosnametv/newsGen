@@ -53,6 +53,11 @@ import {
   getArticlePerformance,
   recordArticleView,
 } from './src/server/articleViews';
+import {
+  fetchShareArticle,
+  isShareCrawler,
+  renderShareHtml,
+} from './src/server/sharePreview';
 
 dotenv.config();
 
@@ -1017,6 +1022,26 @@ async function startServer() {
   // Fail fast if env is incomplete
   getSupabaseAnon();
   getSupabaseAdmin();
+
+  app.use(async (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (!isShareCrawler(req.get('user-agent'))) return next();
+    const pathname = String(req.path || '');
+    if (!/^\/article\//i.test(pathname)) return next();
+    try {
+      const article = await fetchShareArticle(pathname);
+      if (!article) return next();
+      const html = renderShareHtml(article, publicOrigin(req));
+      res
+        .status(200)
+        .set('Content-Type', 'text/html; charset=utf-8')
+        .set('Cache-Control', 'public, max-age=300, s-maxage=600')
+        .send(html);
+    } catch (err) {
+      console.error('Share preview failed:', err);
+      next();
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

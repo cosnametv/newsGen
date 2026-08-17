@@ -6,7 +6,10 @@
     "api/news/[...path].ts": { "maxDuration": 30 },
     "api/settings.ts": { "maxDuration": 30 },
     "api/admin/studio.ts": { "maxDuration": 30 },
-    "api/share.ts": { "maxDuration": 15 }
+    "api/share.ts": {
+      "maxDuration": 15,
+      "includeFiles": "dist/index.html"
+    }
   },
   "headers": [
     {
@@ -27,16 +30,8 @@
   "rewrites": [
     {
       "source": "/article/:path*",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(WhatsApp|WhatsAppBot|facebookexternalhit|Facebot|Twitterbot|Slackbot|TelegramBot|LinkedInBot|Discordbot|Pinterest|Googlebot|bingbot|Applebot|Embedly|Iframely|redditbot|SkypeUriPreview).*"
-        }
-      ],
       "destination": "/api/share?slug=/article/:path*"
     },
-    { "source": "/article/:path*", "destination": "/index.html" },
     { "source": "/((?!api/|sitemap|robots).*)", "destination": "/index.html" }
   ]
 }

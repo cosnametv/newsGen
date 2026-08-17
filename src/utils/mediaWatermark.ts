@@ -90,9 +90,8 @@ async function stampImage(file: File): Promise<File> {
   paintWatermark(ctx, canvas.width, canvas.height, logo);
 
   const preferPng = /png$/i.test(file.type) || /\.png$/i.test(file.name);
-  const preferWebp = /webp$/i.test(file.type) || /\.webp$/i.test(file.name);
-  const type = preferPng ? 'image/png' : preferWebp ? 'image/webp' : 'image/jpeg';
-  const ext = preferPng ? '.png' : preferWebp ? '.webp' : '.jpg';
+  const type = preferPng ? 'image/png' : 'image/jpeg';
+  const ext = preferPng ? '.png' : '.jpg';
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, type, type === 'image/jpeg' ? 0.9 : undefined)

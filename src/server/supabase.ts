@@ -1,10 +1,18 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-function requireEnv(name: string): string {
-  const value = process.env[name]?.trim();
+function envValue(...names: string[]): string {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function requireEnv(...names: string[]): string {
+  const value = envValue(...names);
   if (!value) {
     throw new Error(
-      `Missing ${name}. Add it to .env (SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY).`
+      `Missing ${names[0]}. Add it to .env (SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY).`
     );
   }
   return value;
@@ -16,9 +24,13 @@ let adminClient: SupabaseClient | null = null;
 /** Browser-equivalent client — validate JWTs / public reads. */
 export function getSupabaseAnon(): SupabaseClient {
   if (!anonClient) {
-    anonClient = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_ANON_KEY'), {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    anonClient = createClient(
+      requireEnv('SUPABASE_URL', 'VITE_SUPABASE_URL'),
+      requireEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY'),
+      {
+        auth: { persistSession: false, autoRefreshToken: false },
+      }
+    );
   }
   return anonClient;
 }
@@ -27,8 +39,12 @@ export function getSupabaseAnon(): SupabaseClient {
 export function getSupabaseAdmin(): SupabaseClient {
   if (!adminClient) {
     adminClient = createClient(
-      requireEnv('SUPABASE_URL'),
-      requireEnv('SUPABASE_SERVICE_ROLE_KEY'),
+      requireEnv('SUPABASE_URL', 'VITE_SUPABASE_URL'),
+      requireEnv(
+        'SUPABASE_SERVICE_ROLE_KEY',
+        'SUPABASE_ANON_KEY',
+        'VITE_SUPABASE_ANON_KEY'
+      ),
       {
         auth: { persistSession: false, autoRefreshToken: false },
       }

@@ -1027,8 +1027,7 @@ async function startServer() {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const pathname = String(req.path || '');
     if (!/^\/article\//i.test(pathname)) return next();
-    const isProd = process.env.NODE_ENV === 'production';
-    if (!isProd && !isShareCrawler(req.get('user-agent'))) return next();
+    if (!isShareCrawler(req.get('user-agent'))) return next();
     try {
       const article = await fetchShareArticle(pathname);
       if (!article) return next();

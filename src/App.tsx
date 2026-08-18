@@ -533,16 +533,8 @@ export default function App() {
     window.history.pushState({}, '', slug);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Refresh the feed after the article page records its own view.
-    fetch(`/api/news/${article.id}`)
-      .then(() =>
-        fetch('/api/news')
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (Array.isArray(data)) setArticles(data);
-          })
-      )
-      .catch(() => {});
+    // Keep the feed in sync from the database (not the Vercel /api/news fallback).
+    void fetchArticles();
   };
 
   // Back to Main Feed handler
@@ -558,13 +550,20 @@ export default function App() {
       window.history.pushState({}, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    // Refresh badges after reading-time engagement may have updated Trending
-    fetch('/api/news')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data)) setArticles(data);
-      })
-      .catch(() => {});
+    void fetchArticles();
+  };
+
+  const handleViewRecorded = (articleId: string, views: number) => {
+    setArticles((prev) => {
+      const next = prev.map((article) =>
+        article.id === articleId ? { ...article, views } : article
+      );
+      saveArticlesCache(next);
+      return next;
+    });
+    setSelectedArticle((prev) =>
+      prev?.id === articleId ? { ...prev, views } : prev
+    );
   };
 
   // Admin Article Creation
@@ -832,6 +831,7 @@ export default function App() {
             onSelectArticle={handleSelectArticle}
             onLikeArticle={handleLikeArticle}
             onAddComment={handleAddComment}
+            onViewRecorded={handleViewRecorded}
           />
         ) : routePending || !deepLinkChecked ? (
           <ArticleDetailSkeleton />

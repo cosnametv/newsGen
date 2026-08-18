@@ -19,6 +19,7 @@ interface ArticleDetailProps {
   onSelectArticle: (article: Article) => void;
   onLikeArticle?: (id: string) => void;
   onAddComment?: (id: string, author: string, text: string) => void;
+  onViewRecorded?: (articleId: string, views: number) => void;
 }
 
 export const ArticleDetail: React.FC<ArticleDetailProps> = ({
@@ -26,10 +27,13 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
   allArticles,
   onBack,
   onSelectArticle,
+  onViewRecorded,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   useArticleReadTracking(article.id);
-  useArticleViewTracking(article.id);
+  useArticleViewTracking(article.id, (views) =>
+    onViewRecorded?.(article.id, views)
+  );
 
   // Computed public URL
   const publicUrl = `${window.location.origin}${article.slug}`;

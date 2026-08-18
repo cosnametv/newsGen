@@ -568,7 +568,7 @@ async function handleCreateArticle(
         'Breaking news report published on GenZ TV News.',
         'Read full analysis and community discussions below.',
       ],
-      views: 1,
+      views: 0,
       likes: 0,
       is_trending: false,
       is_breaking: Boolean(articleData.isTopNews || articleData.isBreaking),
@@ -863,6 +863,83 @@ async function handleUploadMedia(req: Request, origin: string): Promise<Response
   });
 }
 
+function nairobiDateISO(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Nairobi',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+function addCalendarDays(iso: string, delta: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + delta));
+  return next.toISOString().slice(0, 10);
+}
+
+function mondayOfWeek(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  const dow = utc.getUTCDay();
+  const offset = dow === 0 ? -6 : 1 - dow;
+  return addCalendarDays(iso, offset);
+}
+
+async function handleGetPerformance(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const id = String(payload.articleId || payload.id || '');
+  if (!isUuid(id)) return json(origin, 400, { error: 'Invalid article.' });
+
+  const { data: article, error } = await getService()
+    .from('articles')
+    .select('id, title, views, published_at')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) return json(origin, 500, { error: error.message });
+  if (!article) return json(origin, 404, { error: 'Article not found' });
+
+  const today = nairobiDateISO();
+  const yesterday = addCalendarDays(today, -1);
+  const weekStart = mondayOfWeek(today);
+  const fromDay = yesterday < weekStart ? yesterday : weekStart;
+
+  let dayRows: Array<{ day: string; views: number }> = [];
+  const daily = await getService()
+    .from('article_view_days')
+    .select('day, views')
+    .eq('article_id', id)
+    .gte('day', fromDay);
+  if (!daily.error) {
+    dayRows = (daily.data || []) as Array<{ day: string; views: number }>;
+  }
+
+  const byDay = new Map(
+    dayRows.map((row) => [String(row.day || '').slice(0, 10), Number(row.views) || 0])
+  );
+  const thisWeek = dayRows
+    .filter((row) => {
+      const key = String(row.day || '').slice(0, 10);
+      return key >= weekStart && key <= today;
+    })
+    .reduce((sum, row) => sum + (Number(row.views) || 0), 0);
+
+  return json(origin, 200, {
+    ok: true,
+    title: article.title,
+    publishedAt: article.published_at,
+    today: byDay.get(today) || 0,
+    yesterday: byDay.get(yesterday) || 0,
+    thisWeek,
+    sincePublished: article.views || 0,
+  });
+}
+
 Deno.serve(async (req) => {
   const origin = requestOrigin(req);
   if (!originAllowed(origin)) {
@@ -918,6 +995,9 @@ Deno.serve(async (req) => {
     }
     if (action === 'sign-upload') {
       return await handleSignUpload(req, origin, payload);
+    }
+    if (action === 'get-performance') {
+      return await handleGetPerformance(req, origin, payload);
     }
     if (action === 'list-staff') {
       return await handleListStaff(req, origin);

@@ -1,27 +1,39 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { recordPublicArticleView } from '../utils/recordArticleView';
 
-const DEDUPE_MS = 2500;
+/** Share in-flight RPCs so React Strict Mode does not double-count. Cleared on refresh. */
+const inFlight = new Map<string, Promise<number | null>>();
+
+function recordOnce(articleId: string): Promise<number | null> {
+  const existing = inFlight.get(articleId);
+  if (existing) return existing;
+  const pending = recordPublicArticleView(articleId).finally(() => {
+    inFlight.delete(articleId);
+  });
+  inFlight.set(articleId, pending);
+  return pending;
+}
 
 /**
- * Records one page view when an article is opened.
- * A short sessionStorage window avoids React Strict Mode double-counts.
+ * Records one view per page load (including refresh). Concurrent viewers each
+ * increment in the database, so counts are not overwritten.
  */
-export function useArticleViewTracking(articleId: string | undefined) {
+export function useArticleViewTracking(
+  articleId: string | undefined,
+  onRecorded?: (views: number) => void
+) {
+  const onRecordedRef = useRef(onRecorded);
+  onRecordedRef.current = onRecorded;
+
   useEffect(() => {
     if (!articleId) return;
-
-    try {
-      const key = `genz_viewed_${articleId}`;
-      const last = Number(sessionStorage.getItem(key) || 0);
-      if (Date.now() - last < DEDUPE_MS) return;
-      sessionStorage.setItem(key, String(Date.now()));
-    } catch {
-      /* ignore */
-    }
-
-    fetch(`/api/news/${articleId}/view`, {
-      method: 'POST',
-      keepalive: true,
-    }).catch(() => {});
+    let active = true;
+    recordOnce(articleId).then((views) => {
+      if (!active || views == null) return;
+      onRecordedRef.current?.(views);
+    });
+    return () => {
+      active = false;
+    };
   }, [articleId]);
 }

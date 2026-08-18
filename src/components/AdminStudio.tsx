@@ -1041,6 +1041,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (activeTab !== 'manage' || !onRefreshArticles) return;
+    void onRefreshArticles();
+  }, [activeTab]);
+
   const handleAddCategory = async () => {
     const name = newCategory.trim();
     if (!name) return;

@@ -702,7 +702,7 @@ app.post('/api/news', requireAdmin, writeRateLimit, async (req, res) => {
           'Breaking news report published on GenZ TV News.',
           'Read full analysis and community discussions below.',
         ],
-    views: 1,
+    views: 0,
     likes: 0,
       is_trending: false,
       is_breaking: isBreaking,

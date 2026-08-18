@@ -73,7 +73,7 @@ function bylineName(fallback: unknown): string {
 
 function rlsHint(message: string): string {
   if (/row-level security|permission denied|42501/i.test(message)) {
-    return 'Staff write access is not enabled in the database. Run supabase/migrations/006_studio_writes.sql in the Supabase SQL editor.';
+    return 'Staff write access is not enabled in the database. Run supabase/migrations/001_init.sql in the Supabase SQL editor.';
   }
   return message;
 }

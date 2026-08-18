@@ -73,7 +73,7 @@ async function grant(email: string) {
     );
     if (upsertError) {
       throw new Error(
-        `${upsertError.message}. Run supabase/migrations/005_admin_auth.sql in the SQL editor first.`
+        `${upsertError.message}. Run supabase/migrations/001_init.sql in the SQL editor first.`
       );
     }
     console.log(`Granted studio admin: ${email} (${user.id})`);

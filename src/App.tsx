@@ -201,6 +201,7 @@ export default function App() {
             description: selectedArticle.subtitle || SITE.description,
             path: selectedArticle.slug,
             image: selectedArticle.imageUrl,
+            videoUrl: selectedArticle.videoUrl,
             content: selectedArticle.content,
             type: 'article',
             keywords: mergeKeywords(

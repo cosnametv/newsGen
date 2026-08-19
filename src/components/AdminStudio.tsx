@@ -632,8 +632,26 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     const previousImage = imageUrl.trim();
     const previousVideo = videoUrl.trim();
     try {
-      const result = await uploadAdminMedia(file, setMediaUploadProgress);
+      let posterUrl = '';
+      if (isVideo) {
+        try {
+          const poster = await captureVideoPoster(file);
+          if (poster) {
+            const posted = await uploadAdminMedia(poster, (pct) =>
+              setMediaUploadProgress(Math.round(pct * 0.18))
+            );
+            if (posted.ok) posterUrl = posted.url;
+          }
+        } catch {
+          /* /api/og-image can still pull a frame after publish */
+        }
+      }
+
+      const result = await uploadAdminMedia(file, (pct) =>
+        setMediaUploadProgress(isVideo ? 18 + Math.round(pct * 0.82) : pct)
+      );
       if (result.ok === false) {
+        if (posterUrl) void deleteAdminMedia(posterUrl);
         setMediaError(result.error);
         return;
       }
@@ -646,18 +664,19 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         result.title ||
         '';
       const footerName = isGenericUploadName(caption) ? '' : caption;
-      let posterUrl = '';
       if (result.type === 'video') {
         setVideoUrl(result.url);
         setImageCaption(footerName);
-        try {
-          const poster = await captureVideoPoster(file);
-          if (poster) {
-            const posted = await uploadAdminMedia(poster);
-            if (posted.ok) posterUrl = posted.url;
+        if (!posterUrl) {
+          try {
+            const poster = await captureVideoPoster(file);
+            if (poster) {
+              const posted = await uploadAdminMedia(poster);
+              if (posted.ok) posterUrl = posted.url;
+            }
+          } catch {
+            /* share card uses /api/og-image when no still is saved */
           }
-        } catch {
-          /* share card will use the logo if the frame cannot be taken */
         }
         setImageUrl(posterUrl);
       } else {

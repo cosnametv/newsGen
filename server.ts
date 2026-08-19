@@ -1010,6 +1010,17 @@ app.get(['/sitemap-news.xml', '/api/sitemap-news.xml'], async (req, res) => {
   }
 });
 
+app.get('/api/og-image', async (req, res) => {
+  try {
+    const { default: handler } = await import('./api/og-image');
+    await handler(req, res);
+  } catch (err) {
+    console.error('og-image failed:', err);
+    if (res.headersSent) return;
+    res.redirect(302, `${publicOrigin(req)}/og-default.png`);
+  }
+});
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });

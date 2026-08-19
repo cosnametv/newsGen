@@ -1,7 +1,15 @@
 /** Grab a still frame from a video for share cards and the player poster. */
 
-function wait(el: HTMLVideoElement, event: string, ms = 8000): Promise<void> {
+function wait(el: HTMLVideoElement, event: string, ms = 20000): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (event === 'loadeddata' && el.readyState >= 2) {
+      resolve();
+      return;
+    }
+    if (event === 'loadedmetadata' && el.readyState >= 1) {
+      resolve();
+      return;
+    }
     const timer = window.setTimeout(() => reject(new Error('timeout')), ms);
     const ok = () => {
       window.clearTimeout(timer);
@@ -24,23 +32,61 @@ function posterFileName(sourceName: string): string {
   return `${base}-poster.jpg`;
 }
 
+async function decodeFrame(video: HTMLVideoElement): Promise<void> {
+  try {
+    await wait(video, 'loadedmetadata', 12000);
+  } catch {
+    /* still try to play */
+  }
+  try {
+    await wait(video, 'loadeddata', 12000);
+  } catch {
+    /* play() can force the first sample */
+  }
+
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  const seekTo =
+    duration > 1 ? Math.min(1.2, duration * 0.12) : Math.min(0.25, Math.max(0, duration / 3));
+  if (seekTo > 0.05) {
+    try {
+      video.currentTime = seekTo;
+      await wait(video, 'seeked', 8000);
+    } catch {
+      /* use the decoded frame we already have */
+    }
+  }
+
+  try {
+    video.muted = true;
+    await video.play();
+    await new Promise((resolve) => window.setTimeout(resolve, 280));
+    video.pause();
+  } catch {
+    /* canvas can still copy a loaded frame */
+  }
+
+  const rvfc = (
+    video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+    }
+  ).requestVideoFrameCallback;
+  if (typeof rvfc === 'function') {
+    await new Promise<void>((resolve) => {
+      const timer = window.setTimeout(() => resolve(), 1500);
+      rvfc.call(video, () => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+}
+
 async function frameFromVideo(
   video: HTMLVideoElement,
   fileName: string
 ): Promise<File | null> {
-  await wait(video, 'loadeddata');
+  await decodeFrame(video);
   if (!video.videoWidth || !video.videoHeight) return null;
-
-  const duration = Number.isFinite(video.duration) ? video.duration : 0;
-  const seekTo = duration > 1 ? Math.min(1.2, duration * 0.12) : Math.min(0.2, Math.max(0, duration / 3));
-  if (seekTo > 0) {
-    try {
-      video.currentTime = seekTo;
-      await wait(video, 'seeked');
-    } catch {
-      /* use whatever frame is decoded */
-    }
-  }
 
   const maxW = 1280;
   const scale = Math.min(1, maxW / video.videoWidth);
@@ -61,27 +107,41 @@ async function frameFromVideo(
   });
 }
 
-export async function captureVideoPoster(file: File): Promise<File | null> {
-  const objectUrl = URL.createObjectURL(file);
+function attachHiddenVideo(src: string, cors: boolean): HTMLVideoElement {
   const video = document.createElement('video');
   video.muted = true;
+  video.defaultMuted = true;
   video.playsInline = true;
   video.setAttribute('playsinline', 'true');
+  video.setAttribute('webkit-playsinline', 'true');
   video.preload = 'auto';
-  video.src = objectUrl;
-  video.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+  video.controls = false;
+  if (cors) video.crossOrigin = 'anonymous';
+  video.src = src;
+  video.style.cssText =
+    'position:fixed;left:0;top:0;width:160px;height:90px;opacity:0.01;pointer-events:none;z-index:-1';
   document.body.appendChild(video);
+  return video;
+}
+
+function releaseVideo(video: HTMLVideoElement, objectUrl?: string) {
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  video.remove();
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+}
+
+export async function captureVideoPoster(file: File): Promise<File | null> {
+  const objectUrl = URL.createObjectURL(file);
+  const video = attachHiddenVideo(objectUrl, false);
   try {
     video.load();
     return await frameFromVideo(video, file.name);
   } catch {
     return null;
   } finally {
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
-    URL.revokeObjectURL(objectUrl);
+    releaseVideo(video, objectUrl);
   }
 }
 
@@ -90,24 +150,13 @@ export async function captureVideoPosterFromUrl(
 ): Promise<File | null> {
   const src = String(url || '').trim();
   if (!src) return null;
-  const video = document.createElement('video');
-  video.muted = true;
-  video.playsInline = true;
-  video.setAttribute('playsinline', 'true');
-  video.preload = 'auto';
-  video.crossOrigin = 'anonymous';
-  video.src = src;
-  video.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
-  document.body.appendChild(video);
+  const video = attachHiddenVideo(src, true);
   try {
     video.load();
     return await frameFromVideo(video, src);
   } catch {
     return null;
   } finally {
-    video.pause();
-    video.removeAttribute('src');
-    video.load();
-    video.remove();
+    releaseVideo(video);
   }
 }

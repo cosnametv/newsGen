@@ -13,6 +13,7 @@ type ShareArticle = {
   slug: string;
   content?: string | null;
   image_url?: string | null;
+  video_url?: string | null;
   published_at?: string | null;
   category?: string | null;
   author?: { name?: string } | string | null;
@@ -158,7 +159,7 @@ export async function fetchShareArticle(
       const { data, error } = await db
         .from('articles')
         .select(
-          'title, subtitle, slug, image_url, published_at, category, author, content'
+          'title, subtitle, slug, image_url, video_url, published_at, category, author, content'
         )
         .ilike('slug', candidate)
         .maybeSingle();
@@ -176,7 +177,10 @@ function shareFields(article: ShareArticle, origin: string) {
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = resolveShareImage(origin, article.image_url, article.content);
+  const image = resolveShareImage(origin, article.image_url, article.content, {
+    videoUrl: article.video_url,
+    slug: article.slug,
+  });
   return {
     url,
     title,

@@ -8,6 +8,7 @@ export interface SeoProps {
   description?: string | null;
   path?: string;
   image?: string | null;
+  videoUrl?: string | null;
   content?: string | null;
   type?: 'website' | 'article';
   noIndex?: boolean;
@@ -79,6 +80,7 @@ export function useSeo({
   description,
   path = '/',
   image,
+  videoUrl,
   content,
   type = 'website',
   noIndex = false,
@@ -92,7 +94,10 @@ export function useSeo({
     const pageTitle = buildPageTitle(title);
     const pageDescription = (description || SITE.description).trim();
     const pageUrl = absoluteUrl(path);
-    const pageImage = resolveShareImage(siteOrigin(), image, content);
+    const pageImage = resolveShareImage(siteOrigin(), image, content, {
+      videoUrl,
+      slug: path,
+    });
     const imageType = shareImageMime(pageImage);
     const keywordList = mergeKeywords(keywords, SITE.keywords);
     const robots = noIndex
@@ -330,6 +335,7 @@ export function useSeo({
     description,
     path,
     image,
+    videoUrl,
     content,
     type,
     noIndex,

@@ -21,6 +21,7 @@ type ShareArticle = {
   slug: string;
   content?: string | null;
   image_url?: string | null;
+  video_url?: string | null;
 };
 
 type NodeReq = {
@@ -141,7 +142,9 @@ function firstContentImage(content?: string | null): string {
 function isUsableImage(url?: string | null): boolean {
   const raw = String(url || '').trim();
   if (!raw || raw.startsWith('data:')) return false;
-  if (/photo-1504711434969|images\.unsplash\.com\/photo-150471/i.test(raw)) return false;
+  if (/photo-1504711434969|images\.unsplash\.com\/photo-150471|og-default\.png/i.test(raw)) {
+    return false;
+  }
   if (/\.(mp4|webm|mov|m4v|avi|mkv|ogv|ogg|3gp|heic|heif|svg)(\?|$)/i.test(raw)) {
     return false;
   }
@@ -152,8 +155,13 @@ function defaultLogo(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/og-default.png`;
 }
 
-function absoluteImage(origin: string, url?: string | null, content?: string | null): string {
-  const candidates = [url, firstContentImage(content)];
+function videoPosterUrl(origin: string, slug: string): string {
+  const pathName = slug.startsWith('/') ? slug : `/article/${slug}`;
+  return `${origin.replace(/\/+$/, '')}/api/og-image?slug=${encodeURIComponent(pathName)}`;
+}
+
+function absoluteImage(origin: string, article: ShareArticle): string {
+  const candidates = [article.image_url, firstContentImage(article.content)];
   for (const candidate of candidates) {
     if (!isUsableImage(candidate)) continue;
     let raw = String(candidate).trim();
@@ -167,6 +175,9 @@ function absoluteImage(origin: string, url?: string | null, content?: string | n
     } catch {
       continue;
     }
+  }
+  if (String(article.video_url || '').trim()) {
+    return videoPosterUrl(origin, article.slug);
   }
   return defaultLogo(origin);
 }
@@ -200,7 +211,7 @@ function injectSpa(
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = absoluteImage(origin, article.image_url, article.content);
+  const image = absoluteImage(origin, article);
   const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
     ? title
     : `${title} | ${SITE.name}`;
@@ -248,7 +259,7 @@ async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
   for (const candidate of slugCandidates(pathname)) {
     const url = `${supabaseUrl}/rest/v1/articles?or=(slug.eq.${encodeURIComponent(
       candidate
-    )},slug.ilike.${encodeURIComponent(candidate)})&select=title,subtitle,slug,image_url,content&limit=1`;
+    )},slug.ilike.${encodeURIComponent(candidate)})&select=title,subtitle,slug,image_url,video_url,content&limit=1`;
     const res = await fetch(url, {
       headers: {
         apikey: key,
@@ -270,7 +281,7 @@ function shareHtml(article: ShareArticle, origin: string): string {
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = absoluteImage(origin, article.image_url, article.content);
+  const image = absoluteImage(origin, article);
   const imageType = /\.png(\?|$)/i.test(image) ? 'image/png' : 'image/jpeg';
   const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
     ? title

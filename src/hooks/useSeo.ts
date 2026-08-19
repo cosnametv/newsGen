@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
-import { SITE, absoluteUrl, buildPageTitle, mergeKeywords } from '../config/site';
+import { SITE, absoluteUrl, buildPageTitle, mergeKeywords, siteOrigin } from '../config/site';
 import { categoryPath } from '../utils/categoryPath';
+import { resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 export interface SeoProps {
   title?: string | null;
   description?: string | null;
   path?: string;
   image?: string | null;
+  content?: string | null;
   type?: 'website' | 'article';
   noIndex?: boolean;
   keywords?: string[];
@@ -77,6 +79,7 @@ export function useSeo({
   description,
   path = '/',
   image,
+  content,
   type = 'website',
   noIndex = false,
   keywords,
@@ -89,7 +92,8 @@ export function useSeo({
     const pageTitle = buildPageTitle(title);
     const pageDescription = (description || SITE.description).trim();
     const pageUrl = absoluteUrl(path);
-    const pageImage = absoluteUrl(image || SITE.defaultOgImage);
+    const pageImage = resolveShareImage(siteOrigin(), image, content);
+    const imageType = shareImageMime(pageImage);
     const keywordList = mergeKeywords(keywords, SITE.keywords);
     const robots = noIndex
       ? 'noindex, nofollow'
@@ -135,9 +139,19 @@ export function useSeo({
     upsertMeta('meta[property="og:url"]', { property: 'og:url' }, pageUrl);
     upsertMeta('meta[property="og:image"]', { property: 'og:image' }, pageImage);
     upsertMeta(
+      'meta[property="og:image:url"]',
+      { property: 'og:image:url' },
+      pageImage
+    );
+    upsertMeta(
       'meta[property="og:image:secure_url"]',
       { property: 'og:image:secure_url' },
       pageImage
+    );
+    upsertMeta(
+      'meta[property="og:image:type"]',
+      { property: 'og:image:type' },
+      imageType
     );
     upsertMeta('meta[property="og:image:alt"]', { property: 'og:image:alt' }, pageTitle);
     upsertMeta(
@@ -203,7 +217,7 @@ export function useSeo({
       removeMeta('meta[property="article:tag"]');
     }
 
-    const logoUrl = absoluteUrl('/favicon.svg');
+    const logoUrl = absoluteUrl('/og-default.png');
     upsertJsonLd('seo-jsonld-org', {
       '@context': 'https://schema.org',
       '@type': 'NewsMediaOrganization',
@@ -316,6 +330,7 @@ export function useSeo({
     description,
     path,
     image,
+    content,
     type,
     noIndex,
     keywords,

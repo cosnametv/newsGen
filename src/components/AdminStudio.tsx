@@ -52,8 +52,8 @@ import {
   loadArticleDraft,
   saveArticleDraft,
 } from '../utils/articleDraft';
-import { uploadAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, MAX_MEDIA_BYTES, type StaffProfile } from '../utils/adminAuth';
-import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption } from '../utils/mediaTitle';
+import { uploadAdminMedia, deleteAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, MAX_MEDIA_BYTES, type StaffProfile } from '../utils/adminAuth';
+import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption, isGenericUploadName } from '../utils/mediaTitle';
 import {
   fetchArticlePerformance,
   type ArticlePerformance,
@@ -132,6 +132,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [imageCaption, setImageCaption] = useState(initialDraft?.imageCaption || '');
   const [mediaError, setMediaError] = useState('');
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaClearing, setMediaClearing] = useState(false);
   const [mediaUploadKind, setMediaUploadKind] = useState<'image' | 'video' | null>(
     null
   );
@@ -623,6 +624,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaUploadKind(want === 'video' || (!isImage && isVideo) ? 'video' : 'image');
     setMediaUploadProgress(0);
     setMediaUploading(true);
+    const previousMediaUrl = imageUrl.trim() || videoUrl.trim();
     try {
       const result = await uploadAdminMedia(file, setMediaUploadProgress);
       if (result.ok === false) {
@@ -634,16 +636,21 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       setMediaFileName(realName);
       const caption =
         mediaTitleFromFileName(realName) ||
+        mediaTitleFromFileName(file.name) ||
         result.title ||
-        mediaTitleFromFileName(file.name);
+        '';
+      const footerName = isGenericUploadName(caption) ? '' : caption;
       if (result.type === 'video') {
         setVideoUrl(result.url);
         setImageUrl('');
-        setImageCaption('');
+        setImageCaption(footerName);
       } else {
         setImageUrl(result.url);
         setVideoUrl('');
-        setImageCaption(caption);
+        setImageCaption(footerName);
+      }
+      if (previousMediaUrl && previousMediaUrl !== result.url) {
+        void deleteAdminMedia(previousMediaUrl);
       }
     } catch {
       setMediaError('Could not upload that file. Try another image or video.');
@@ -655,12 +662,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     }
   };
 
-  const clearMedia = () => {
-    setImageUrl('');
-    setVideoUrl('');
-    setMediaFileName('');
-    setImageCaption('');
-    setMediaError('');
+  const clearMedia = async () => {
+    if (mediaClearing || mediaUploading) return;
+    const previous = imageUrl.trim() || videoUrl.trim();
+    setMediaClearing(true);
+    try {
+      if (previous) await deleteAdminMedia(previous);
+    } finally {
+      setImageUrl('');
+      setVideoUrl('');
+      setMediaFileName('');
+      setImageCaption('');
+      setMediaError('');
+      setMediaClearing(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1490,7 +1505,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        disabled={mediaUploading}
+                        disabled={mediaUploading || mediaClearing}
                         onClick={() => {
                           mediaPickKindRef.current = 'image';
                           fileInputRef.current?.click();
@@ -1506,7 +1521,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       </button>
                       <button
                         type="button"
-                        disabled={mediaUploading}
+                        disabled={mediaUploading || mediaClearing}
                         onClick={() => {
                           mediaPickKindRef.current = 'video';
                           videoInputRef.current?.click();
@@ -1523,11 +1538,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       {hasMedia && (
                         <button
                           type="button"
-                          onClick={clearMedia}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 transition-colors"
+                          onClick={() => void clearMedia()}
+                          disabled={mediaClearing || mediaUploading}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold border border-red-200 transition-colors disabled:opacity-60"
                         >
                           <X className="w-3.5 h-3.5" />
-                          Clear
+                          {mediaClearing ? 'Removing...' : 'Clear'}
                         </button>
                       )}
                 </div>
@@ -1558,12 +1574,29 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                             muted
                           />
                         </div>
-                        {imageCaption.trim() && !videoUrl ? (
+                        {imageCaption.trim() ? (
                           <figcaption className="p-2.5 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
                             {imageCaption.trim()}
                           </figcaption>
                         ) : null}
                       </figure>
+                    )}
+
+                    {hasMedia && (
+                      <div>
+                        <label className={labelClass} htmlFor="hero-footer-name">
+                          Footer name
+                        </label>
+                        <input
+                          id="hero-footer-name"
+                          type="text"
+                          value={imageCaption}
+                          onChange={(e) => setImageCaption(e.target.value)}
+                          placeholder="Shown under the image on the article"
+                          maxLength={300}
+                          className={fieldClass}
+                        />
+                      </div>
                     )}
               </div>
                 </div>
@@ -1858,15 +1891,15 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-neutral-200">
-              <h3 className="font-extrabold text-base text-neutral-900">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
+              <h3 className="font-extrabold text-base text-neutral-900 min-w-0">
                 Live Published Articles ({articles.length})
               </h3>
               <button
                 type="button"
                 onClick={handleRefreshArticles}
                 disabled={refreshingArticles}
-                className="inline-flex items-center justify-center gap-1.5 self-start sm:self-auto px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${refreshingArticles ? 'animate-spin' : ''}`}
@@ -1884,14 +1917,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <h4 className="font-bold text-sm text-neutral-900 leading-snug">
                     {art.title}
                   </h4>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-red-600">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-red-600 shrink-0">
                       {art.category}
                     </span>
-                    {articleStatusBadges(art)}
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    {articleViewsCell(art)}
+                    <div className="min-w-0 flex-1 flex justify-center [&_div]:flex-nowrap [&_div]:justify-center">
+                      {articleStatusBadges(art)}
+                    </div>
+                    <div className="shrink-0">{articleViewsCell(art)}</div>
                   </div>
                   <div className="flex justify-end border-t border-neutral-100 pt-2">
                     {articleActions(art)}

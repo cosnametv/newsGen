@@ -36,8 +36,7 @@ export const SITE = {
   twitterHandle: '@GenZTVNews',
   twitterUrl: 'https://x.com/GenZTVNews',
   themeColor: '#dc2626',
-  defaultOgImage:
-    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200',
+  defaultOgImage: 'https://www.genztvnews.co.ke/og-default.png',
   ogImageWidth: 1200,
   ogImageHeight: 630,
   copyrightYear: 2026,

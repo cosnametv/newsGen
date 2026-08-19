@@ -264,11 +264,7 @@ export async function handleNewsCollection(req: VercelLikeReq, res: ServerRespon
             'GenZ TV Editorial'
         ),
         read_time: readTimeFromContent(content),
-        image_url:
-          sanitizeMediaUrl(data.imageUrl) ||
-          (data.videoUrl
-            ? ''
-            : 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'),
+        image_url: sanitizeMediaUrl(data.imageUrl) || '',
         image_caption: clampText(data.imageCaption, LIMITS.imageCaption, ''),
         content,
         summary_bullets: [

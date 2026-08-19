@@ -312,11 +312,7 @@ export async function studioCreateArticle(
         getStaffProfile()?.role === 'editor' ? 'Editor' : 'Staff Writer'
       ),
       read_time: readTimeFromContent(content),
-      image_url:
-        sanitizeMediaUrl(articleData.imageUrl) ||
-        (articleData.videoUrl
-          ? ''
-          : 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200'),
+      image_url: sanitizeMediaUrl(articleData.imageUrl) || '',
       image_caption: clampText(articleData.imageCaption, 300, ''),
       content,
       summary_bullets: [

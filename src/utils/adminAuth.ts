@@ -500,3 +500,43 @@ export async function uploadAdminMedia(
     return { ok: false, error: 'Could not upload media. Try again.' };
   }
 }
+
+export function mediaObjectPathFromUrl(url: string): string | null {
+  const raw = String(url || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw, 'https://www.genztvnews.co.ke');
+    const match = parsed.pathname.match(
+      /\/storage\/v1\/object\/(?:public|sign|authenticated)\/media\/(.+)$/i
+    );
+    if (!match?.[1]) return null;
+    const path = decodeURIComponent(match[1]);
+    if (!path || path.includes('..')) return null;
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+/** Remove a hero image/video from database storage. */
+export async function deleteAdminMedia(url: string): Promise<boolean> {
+  const path = mediaObjectPathFromUrl(url);
+  if (!path) return false;
+  const token = await ensureFreshAdminToken(true);
+  const edge = edgeAuthConfig();
+  if (!token || !edge) return false;
+  try {
+    const res = await fetch(edge.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: edge.anon,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ action: 'delete-media', path, url }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

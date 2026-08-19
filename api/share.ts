@@ -10,8 +10,7 @@ const SITE = {
   locale: 'en_KE',
   language: 'en-KE',
   twitterHandle: '@GenZTVNews',
-  defaultOgImage:
-    'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200',
+  defaultOgImage: 'https://www.genztvnews.co.ke/og-default.png',
   ogImageWidth: 1200,
   ogImageHeight: 630,
 };
@@ -130,14 +129,46 @@ function titleFromSlug(pathname: string): string {
   return tail.replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-function absoluteImage(origin: string, url?: string | null): string {
+function firstContentImage(content?: string | null): string {
+  const text = String(content || '');
+  const markdown = text.match(/!\[[^\]]*\]\(\s*(<?)(https?:[^)\s>]+)\1?\s*\)/i);
+  if (markdown?.[2]) return markdown[2].trim();
+  const html = text.match(/<img[^>]+src=["'](https?:[^"']+)["']/i);
+  if (html?.[1]) return html[1].trim();
+  return '';
+}
+
+function isUsableImage(url?: string | null): boolean {
   const raw = String(url || '').trim();
-  if (!raw || raw.startsWith('data:')) return SITE.defaultOgImage;
-  if (/^https:\/\//i.test(raw)) return raw;
-  if (/^http:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://');
-  if (raw.startsWith('//')) return `https:${raw}`;
-  if (raw.startsWith('/')) return `${origin}${raw}`;
-  return SITE.defaultOgImage;
+  if (!raw || raw.startsWith('data:')) return false;
+  if (/photo-1504711434969|images\.unsplash\.com\/photo-150471/i.test(raw)) return false;
+  if (/\.(mp4|webm|mov|m4v|avi|mkv|ogv|ogg|3gp|heic|heif|svg)(\?|$)/i.test(raw)) {
+    return false;
+  }
+  return /^(https?:)?\/\//i.test(raw) || raw.startsWith('/');
+}
+
+function defaultLogo(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/og-default.png`;
+}
+
+function absoluteImage(origin: string, url?: string | null, content?: string | null): string {
+  const candidates = [url, firstContentImage(content)];
+  for (const candidate of candidates) {
+    if (!isUsableImage(candidate)) continue;
+    let raw = String(candidate).trim();
+    if (raw.startsWith('//')) raw = `https:${raw}`;
+    if (raw.startsWith('/')) return `${origin.replace(/\/+$/, '')}${raw}`;
+    if (/^http:\/\//i.test(raw)) raw = raw.replace(/^http:\/\//i, 'https://');
+    try {
+      const parsed = new URL(raw);
+      parsed.protocol = 'https:';
+      return parsed.toString();
+    } catch {
+      continue;
+    }
+  }
+  return defaultLogo(origin);
 }
 
 function isShareBot(ua: string): boolean {
@@ -169,7 +200,7 @@ function injectSpa(
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = absoluteImage(origin, article.image_url);
+  const image = absoluteImage(origin, article.image_url, article.content);
   const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
     ? title
     : `${title} | ${SITE.name}`;
@@ -215,9 +246,9 @@ async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
   if (!supabaseUrl || !key) return null;
 
   for (const candidate of slugCandidates(pathname)) {
-    const url = `${supabaseUrl}/rest/v1/articles?slug=eq.${encodeURIComponent(
+    const url = `${supabaseUrl}/rest/v1/articles?or=(slug.eq.${encodeURIComponent(
       candidate
-    )}&select=title,subtitle,slug,image_url,content&limit=1`;
+    )},slug.ilike.${encodeURIComponent(candidate)})&select=title,subtitle,slug,image_url,content&limit=1`;
     const res = await fetch(url, {
       headers: {
         apikey: key,
@@ -239,7 +270,7 @@ function shareHtml(article: ShareArticle, origin: string): string {
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = absoluteImage(origin, article.image_url);
+  const image = absoluteImage(origin, article.image_url, article.content);
   const imageType = /\.png(\?|$)/i.test(image) ? 'image/png' : 'image/jpeg';
   const pageTitle = title.toLowerCase().includes(SITE.name.toLowerCase())
     ? title

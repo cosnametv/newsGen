@@ -18,7 +18,15 @@ export function isGenericUploadName(fileName: string): boolean {
     ?.trim()
     .toLowerCase();
   if (!base) return true;
-  return /^upload(\.[a-z0-9]+)?$/i.test(base) || base === 'blob' || base === 'image' || base === 'video';
+  const stem = base.replace(/\.[a-z0-9]+$/i, '').replace(/[\s_-]/g, '');
+  if (/^[0-9a-f]{32}$/i.test(stem)) return true;
+  if (/^[0-9]+[0-9a-f-]{8,}$/i.test(stem) && stem.length >= 20) return true;
+  return (
+    /^upload(\.[a-z0-9]+)?$/i.test(base) ||
+    base === 'blob' ||
+    base === 'image' ||
+    base === 'video'
+  );
 }
 
 /**

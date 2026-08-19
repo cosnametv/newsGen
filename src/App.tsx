@@ -200,7 +200,8 @@ export default function App() {
             title: selectedArticle.title,
             description: selectedArticle.subtitle || SITE.description,
             path: selectedArticle.slug,
-            image: selectedArticle.imageUrl || SITE.defaultOgImage,
+            image: selectedArticle.imageUrl,
+            content: selectedArticle.content,
             type: 'article',
             keywords: mergeKeywords(
               selectedArticle.tags,

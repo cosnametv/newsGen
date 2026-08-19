@@ -863,6 +863,39 @@ async function handleUploadMedia(req: Request, origin: string): Promise<Response
   });
 }
 
+function mediaPathFromPayload(payload: Record<string, unknown>): string | null {
+  const direct = String(payload.path || '').trim();
+  if (direct && !direct.includes('..')) return direct.replace(/^\/+/, '');
+  const raw = String(payload.url || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    const match = parsed.pathname.match(
+      /\/storage\/v1\/object\/(?:public|sign|authenticated)\/media\/(.+)$/i
+    );
+    if (!match?.[1]) return null;
+    const path = decodeURIComponent(match[1]);
+    if (!path || path.includes('..')) return null;
+    return path;
+  } catch {
+    return null;
+  }
+}
+
+async function handleDeleteMedia(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+  const path = mediaPathFromPayload(payload);
+  if (!path) return json(origin, 400, { error: 'Missing media path.' });
+  const { error } = await getService().storage.from('media').remove([path]);
+  if (error) return json(origin, 500, { error: error.message });
+  return json(origin, 200, { ok: true, path });
+}
+
 function nairobiDateISO(date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Nairobi',
@@ -995,6 +1028,9 @@ Deno.serve(async (req) => {
     }
     if (action === 'sign-upload') {
       return await handleSignUpload(req, origin, payload);
+    }
+    if (action === 'delete-media') {
+      return await handleDeleteMedia(req, origin, payload);
     }
     if (action === 'get-performance') {
       return await handleGetPerformance(req, origin, payload);

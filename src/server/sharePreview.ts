@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createClient } from '@supabase/supabase-js';
 import { SITE, buildPageTitle } from '../config/site';
 import { slugLookupCandidates } from '../utils/routeMatch';
+import { resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 const SOCIAL_BOT =
   /whatsapp|whatsappbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|redditbot|skypeuripreview|vkshare|preview/i;
@@ -81,20 +82,8 @@ function requestOrigin(req: IncomingMessage): string {
   return SITE.url;
 }
 
-function absoluteMedia(origin: string, url?: string | null): string {
-  const raw = String(url || '').trim();
-  if (!raw || raw.startsWith('data:')) return SITE.defaultOgImage;
-  if (/^https:\/\//i.test(raw)) return raw;
-  if (/^http:\/\//i.test(raw)) return raw.replace(/^http:\/\//i, 'https://');
-  if (raw.startsWith('//')) return `https:${raw}`;
-  if (raw.startsWith('/')) return `${origin}${raw}`;
-  return SITE.defaultOgImage;
-}
-
 function imageMime(url: string): string {
-  if (/\.png(\?|$)/i.test(url)) return 'image/png';
-  if (/\.gif(\?|$)/i.test(url)) return 'image/gif';
-  return 'image/jpeg';
+  return shareImageMime(url);
 }
 
 function articlePath(slug: string): string {
@@ -187,7 +176,7 @@ function shareFields(article: ShareArticle, origin: string) {
   const url = `${origin}${pathName}`;
   const title = String(article.title || '').trim() || SITE.name;
   const description = clip(article.subtitle || article.content || SITE.description);
-  const image = absoluteMedia(origin, article.image_url);
+  const image = resolveShareImage(origin, article.image_url, article.content);
   return {
     url,
     title,
@@ -310,7 +299,7 @@ function fallbackArticle(pathname: string): ShareArticle {
     title: titleFromSlug(pathname),
     subtitle: SITE.description,
     slug: pathname.startsWith('/') ? pathname : `/article/${pathname}`,
-    image_url: SITE.defaultOgImage,
+    image_url: '',
   };
 }
 

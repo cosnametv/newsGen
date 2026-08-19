@@ -52,8 +52,10 @@ import {
   loadArticleDraft,
   saveArticleDraft,
 } from '../utils/articleDraft';
-import { uploadAdminMedia, deleteAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, MAX_MEDIA_BYTES, type StaffProfile } from '../utils/adminAuth';
+import { uploadAdminMedia, deleteAdminMedia, studioStaffAction, setStaffProfile as persistStaffProfile, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, type StaffProfile } from '../utils/adminAuth';
 import { mediaTitleFromFileName, preferRealFileName, resolveImageCaption, isGenericUploadName } from '../utils/mediaTitle';
+import { captureVideoPoster, captureVideoPosterFromUrl } from '../utils/videoPoster';
+import { isUsableShareImage } from '../utils/shareImage';
 import {
   fetchArticlePerformance,
   type ArticlePerformance,
@@ -560,8 +562,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    if (file.size > MAX_MEDIA_BYTES) {
-      setMediaError('File is too large. Max size is 20MB.');
+    if (file.size > MAX_IMAGE_BYTES) {
+      setMediaError('Image is too large. Max size is 20MB.');
       return;
     }
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name)) {
@@ -598,11 +600,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     e.target.value = '';
     if (!file) return;
 
-    if (file.size > MAX_MEDIA_BYTES) {
-      setMediaError('File is too large. Max size is 20MB.');
-      return;
-    }
-
     setMediaError('');
     const want = mediaPickKindRef.current;
     const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif)$/i.test(file.name);
@@ -620,11 +617,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       setMediaError('Please select an image or video file.');
       return;
     }
+    if (isVideo && file.size > MAX_VIDEO_BYTES) {
+      setMediaError('Video is too large. Max size is 100MB.');
+      return;
+    }
+    if (!isVideo && file.size > MAX_IMAGE_BYTES) {
+      setMediaError('Image is too large. Max size is 20MB.');
+      return;
+    }
 
     setMediaUploadKind(want === 'video' || (!isImage && isVideo) ? 'video' : 'image');
     setMediaUploadProgress(0);
     setMediaUploading(true);
-    const previousMediaUrl = imageUrl.trim() || videoUrl.trim();
+    const previousImage = imageUrl.trim();
+    const previousVideo = videoUrl.trim();
     try {
       const result = await uploadAdminMedia(file, setMediaUploadProgress);
       if (result.ok === false) {
@@ -640,17 +646,29 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         result.title ||
         '';
       const footerName = isGenericUploadName(caption) ? '' : caption;
+      let posterUrl = '';
       if (result.type === 'video') {
         setVideoUrl(result.url);
-        setImageUrl('');
         setImageCaption(footerName);
+        try {
+          const poster = await captureVideoPoster(file);
+          if (poster) {
+            const posted = await uploadAdminMedia(poster);
+            if (posted.ok) posterUrl = posted.url;
+          }
+        } catch {
+          /* share card will use the logo if the frame cannot be taken */
+        }
+        setImageUrl(posterUrl);
       } else {
         setImageUrl(result.url);
         setVideoUrl('');
         setImageCaption(footerName);
       }
-      if (previousMediaUrl && previousMediaUrl !== result.url) {
-        void deleteAdminMedia(previousMediaUrl);
+      for (const oldUrl of [previousImage, previousVideo]) {
+        if (oldUrl && oldUrl !== result.url && oldUrl !== posterUrl) {
+          void deleteAdminMedia(oldUrl);
+        }
       }
     } catch {
       setMediaError('Could not upload that file. Try another image or video.');
@@ -664,10 +682,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   const clearMedia = async () => {
     if (mediaClearing || mediaUploading) return;
-    const previous = imageUrl.trim() || videoUrl.trim();
+    const previousImage = imageUrl.trim();
+    const previousVideo = videoUrl.trim();
     setMediaClearing(true);
     try {
-      if (previous) await deleteAdminMedia(previous);
+      if (previousImage) await deleteAdminMedia(previousImage);
+      if (previousVideo && previousVideo !== previousImage) {
+        await deleteAdminMedia(previousVideo);
+      }
     } finally {
       setImageUrl('');
       setVideoUrl('');
@@ -687,17 +709,37 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       return;
     }
 
+    setIsPublishing(true);
+    setPublishOverlay(null);
+    setLinkCopied(false);
+
     const resolvedCaption =
       resolveImageCaption(imageCaption, title, mediaFileName) ||
       imageCaption.trim() ||
       mediaTitleFromFileName(mediaFileName);
+
+    let shareImageUrl = imageUrl.trim();
+    if (videoUrl.trim() && !isUsableShareImage(shareImageUrl)) {
+      try {
+        const poster = await captureVideoPosterFromUrl(videoUrl.trim());
+        if (poster) {
+          const posted = await uploadAdminMedia(poster);
+          if (posted.ok) {
+            shareImageUrl = posted.url;
+            setImageUrl(posted.url);
+          }
+        }
+      } catch {
+        /* keep publishing the video even if the poster cannot be made */
+      }
+    }
 
     const payload = {
       title: title.trim(),
       subtitle: subtitle.trim(),
       category,
       authorName: (staff?.displayName || authorName || settings.defaultAuthor).trim(),
-      imageUrl: imageUrl.trim(),
+      imageUrl: shareImageUrl,
       videoUrl: videoUrl.trim(),
       imageCaption: resolvedCaption,
       content: content.trim(),
@@ -706,9 +748,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       isBreaking: isTopNews,
     };
 
-    setIsPublishing(true);
-    setPublishOverlay(null);
-    setLinkCopied(false);
     const wasEditing = Boolean(editingArticleId);
 
     try {
@@ -1549,7 +1588,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </div>
 
                     <p className="text-[11px] text-neutral-500">
-                      Uploads to the database. Images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) or videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP), max 20MB.
+                      Uploads to the database. Images (JPG, JPEG, PNG, WebP, GIF, BMP, AVIF, HEIC) max 20MB. Videos (MP4, MOV, WebM, M4V, OGV, AVI, MKV, 3GP) max 100MB.
                     </p>
 
                     {mediaFileName && (

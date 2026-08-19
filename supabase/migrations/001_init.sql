@@ -336,7 +336,7 @@ revoke all on function public.get_article_performance(uuid) from public;
 grant execute on function public.get_article_performance(uuid) to authenticated, service_role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('media', 'media', true, 20971520, null)
+values ('media', 'media', true, 104857600, null)
 on conflict (id) do update set
   public = excluded.public,
   file_size_limit = excluded.file_size_limit,

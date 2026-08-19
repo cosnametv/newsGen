@@ -336,7 +336,7 @@ function uploadErrorMessage(raw: string): string {
     return 'Could not save the file. Deploy the admin-auth function, then sign in again.';
   }
   if (/too large|maximum size|payload|entity too large|413|file_size_limit/i.test(raw)) {
-    return 'File is too large. Max size is 20MB.';
+    return 'File is too large. Images max 20MB, videos max 100MB.';
   }
   return raw || 'Upload failed.';
 }
@@ -385,10 +385,22 @@ function xhrSend(options: {
   });
 }
 
-export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+export const MAX_MEDIA_BYTES = MAX_VIDEO_BYTES;
 
-function tooLargeError(): { ok: false; error: string } {
-  return { ok: false, error: 'File is too large. Max size is 20MB.' };
+function isVideoUpload(file: File): boolean {
+  return (
+    file.type.startsWith('video/') ||
+    /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv|3gp|3g2)$/i.test(file.name)
+  );
+}
+
+function tooLargeError(file?: File): { ok: false; error: string } {
+  if (file && isVideoUpload(file)) {
+    return { ok: false, error: 'Video is too large. Max size is 100MB.' };
+  }
+  return { ok: false, error: 'Image is too large. Max size is 20MB.' };
 }
 
 /** Upload image/video to database storage via the API. */
@@ -403,7 +415,9 @@ export async function uploadAdminMedia(
     onProgress?.(Math.max(0, Math.min(99, Math.round(percent))));
   };
 
-  if (file.size > MAX_MEDIA_BYTES) return tooLargeError();
+  if (file.size > (isVideoUpload(file) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
+    return tooLargeError(file);
+  }
 
   try {
     const token = await ensureFreshAdminToken(true);
@@ -417,7 +431,9 @@ export async function uploadAdminMedia(
     report(1);
     const stamped = await stampCopyrightLogo(file);
     file = stamped;
-    if (file.size > MAX_MEDIA_BYTES) return tooLargeError();
+    if (file.size > (isVideoUpload(file) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
+      return tooLargeError(file);
+    }
     report(12);
 
     const edge = edgeAuthConfig();

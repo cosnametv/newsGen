@@ -26,7 +26,7 @@ type ShareArticle = {
 type NodeReq = {
   url?: string;
   headers: Record<string, string | string[] | undefined>;
-  query?: Record<string, string | string[]>;
+  query?: Record<string, unknown>;
 };
 
 type NodeRes = {

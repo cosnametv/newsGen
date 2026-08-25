@@ -20,7 +20,7 @@ type ShareArticle = {
 };
 
 type ShareReq = IncomingMessage & {
-  query?: Record<string, string | string[]>;
+  query?: Record<string, unknown>;
 };
 
 let spaHtmlCache: { html: string; at: number } | null = null;

@@ -21,12 +21,7 @@ const resetAttempts = new Map<string, { count: number; resetAt: number }>();
 const DEFAULT_ORIGINS = [
   'https://www.genztvnews.co.ke',
   'https://genztvnews.co.ke',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
+  'http://localhost:3000'
 ];
 
 function allowedOrigins(): string[] {

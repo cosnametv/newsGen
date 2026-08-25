@@ -12,7 +12,7 @@ export interface ArticleDraft {
   tagsTouched: boolean;
   isTopNews: boolean;
   editingArticleId: string | null;
-  activeTab: 'create' | 'manage' | 'settings';
+  activeTab: 'overview' | 'create' | 'manage' | 'posters' | 'settings';
   savedAt: string;
 }
 
@@ -52,7 +52,10 @@ export function loadArticleDraft(): ArticleDraft | null {
       isTopNews: Boolean(parsed.isTopNews),
       editingArticleId: parsed.editingArticleId ? String(parsed.editingArticleId) : null,
       activeTab:
-        parsed.activeTab === 'manage' || parsed.activeTab === 'settings'
+        parsed.activeTab === 'overview' ||
+        parsed.activeTab === 'manage' ||
+        parsed.activeTab === 'settings' ||
+        parsed.activeTab === 'posters'
           ? parsed.activeTab
           : 'create',
       savedAt: String(parsed.savedAt || new Date().toISOString()),

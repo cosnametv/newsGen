@@ -6,6 +6,7 @@ import {
 import { clampText } from './security';
 import { getStaffRecord } from './adminRoster';
 import { handleStudioStaffAction } from './staffAccounts';
+import { handleForgotPassword, handleResetPassword } from './passwordReset';
 
 export type HttpResult = {
   status: number;
@@ -162,6 +163,34 @@ export async function handleAdminLogin(
       body: { error: 'Login failed. Check database configuration.' },
     };
   }
+}
+
+export async function handleAdminForgotPassword(
+  input: { email?: unknown },
+  ip = 'unknown'
+): Promise<HttpResult> {
+  const email = clampText(String(input.email || '').toLowerCase(), 120, '');
+  if (!allowLoginAttempt(ip, email || 'reset')) {
+    return {
+      status: 429,
+      body: { error: 'Too many reset attempts. Try again in 15 minutes.' },
+    };
+  }
+  return handleForgotPassword(email);
+}
+
+export async function handleAdminResetPassword(
+  input: { email?: unknown; code?: unknown; password?: unknown },
+  ip = 'unknown'
+): Promise<HttpResult> {
+  const email = clampText(String(input.email || '').toLowerCase(), 120, '');
+  if (!allowLoginAttempt(ip, `reset:${email || 'unknown'}`)) {
+    return {
+      status: 429,
+      body: { error: 'Too many reset attempts. Try again in 15 minutes.' },
+    };
+  }
+  return handleResetPassword(input);
 }
 
 export async function handleAdminLogout(

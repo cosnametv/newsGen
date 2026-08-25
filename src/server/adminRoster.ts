@@ -52,6 +52,24 @@ export async function getStaffRecord(
   return mapStaffRow(data as Record<string, unknown> | null);
 }
 
+export async function getStaffByEmail(
+  email?: string | null
+): Promise<StaffRecord | null> {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return null;
+  const { data, error } = await getSupabaseAdmin()
+    .from('admin_auth')
+    .select('user_id, email, role, is_active, display_name, must_change_password')
+    .eq('is_active', true)
+    .ilike('email', normalized)
+    .maybeSingle();
+  if (error) {
+    console.error('admin_auth email lookup failed:', error.message);
+    return null;
+  }
+  return mapStaffRow(data as Record<string, unknown> | null);
+}
+
 export async function isRegisteredAdmin(userId?: string | null): Promise<boolean> {
   const staff = await getStaffRecord(userId);
   return Boolean(staff);

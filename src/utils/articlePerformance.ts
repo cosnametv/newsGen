@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { ensureFreshAdminToken } from './adminAuth';
 import { publicSupabase } from './studioClient';
-import { summarizeViewDays, type ViewDayRow } from './viewDays';
+import { nairobiDateISO, summarizeViewDays, type ViewDayRow } from './viewDays';
 
 export type ArticlePerformance = {
   title: string;
@@ -173,4 +173,53 @@ export async function fetchArticlePerformance(
   if (lifetime) return { ok: true, data: lifetime };
 
   return { ok: false, error: 'Could not load performance.' };
+}
+
+async function todayViewsFromTables(token: string): Promise<number | null> {
+  const cfg = supabaseConfig();
+  if (!cfg) return null;
+
+  const client = createClient(cfg.url, cfg.anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const refresh = refreshToken();
+  if (refresh) {
+    await client.auth.setSession({
+      access_token: token,
+      refresh_token: refresh,
+    });
+  }
+
+  const { data, error } = await client
+    .from('article_view_days')
+    .select('views')
+    .eq('day', nairobiDateISO());
+  if (error || !data) return null;
+  return data.reduce((sum, row) => sum + (Number(row.views) || 0), 0);
+}
+
+export async function fetchSiteTodayViews(): Promise<number> {
+  const token = await ensureFreshAdminToken();
+  if (!token) return 0;
+
+  try {
+    const fromDb = await todayViewsFromTables(token);
+    if (fromDb != null) return fromDb;
+  } catch {
+    /* fall through */
+  }
+
+  try {
+    const res = await fetch('/api/news/stats/today', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const raw = (await res.json().catch(() => ({}))) as { today?: unknown };
+    const today = Number(raw.today);
+    if (res.ok && Number.isFinite(today)) return today;
+  } catch {
+    /* ignore */
+  }
+
+  return 0;
 }

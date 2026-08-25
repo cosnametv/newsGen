@@ -97,3 +97,14 @@ export async function getArticlePerformance(
     sincePublished: article.views || 0,
   };
 }
+
+export async function getSiteTodayViews(): Promise<number> {
+  const db = getSupabaseAdmin();
+  const today = nairobiDateISO();
+  const { data, error } = await db
+    .from('article_view_days')
+    .select('views')
+    .eq('day', today);
+  if (error) throw error;
+  return (data || []).reduce((sum, row) => sum + (Number(row.views) || 0), 0);
+}

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   PlusCircle,
   Eye,
@@ -34,6 +34,9 @@ import {
   BarChart2,
   Wand2,
   RefreshCw,
+  Images,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -63,8 +66,10 @@ import {
 import { formatPublishedDateTime } from '../utils/date';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
+import { ArticlePosterStudio } from './ArticlePosterStudio';
+import { StudioOverview } from './StudioOverview';
 
-export type AdminStudioTab = 'create' | 'manage' | 'settings';
+export type AdminStudioTab = 'overview' | 'create' | 'manage' | 'posters' | 'settings';
 
 export type PublishResult =
   | { ok: true; article: Article }
@@ -99,6 +104,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   onCreateArticle,
   onUpdateArticle,
   onDeleteArticle,
+  onViewArticle,
   onLogout,
   onRefreshArticles,
   activeTab: controlledTab,
@@ -126,7 +132,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     initialDraft?.category || settings.categories[0] || 'Politics'
   );
   const [authorName, setAuthorName] = useState(
-    initialDraft?.authorName || staff?.displayName || settings.defaultAuthor
+    initialDraft?.authorName || staff?.displayName || ''
   );
   const [imageUrl, setImageUrl] = useState(initialDraft?.imageUrl || '');
   const [videoUrl, setVideoUrl] = useState(initialDraft?.videoUrl || '');
@@ -189,6 +195,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [refreshingArticles, setRefreshingArticles] = useState(false);
+  const [posterArticleId, setPosterArticleId] = useState('');
+  const [feedSort, setFeedSort] = useState<'latest' | 'popular' | 'trending'>('latest');
+  const [feedCategory, setFeedCategory] = useState('');
+  const [feedPage, setFeedPage] = useState(1);
+  const FEED_PAGE_SIZE = 20;
   const [showDraftRecovery, setShowDraftRecovery] = useState(recoveredOnLoad);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt || '');
   const [draftSaveOk, setDraftSaveOk] = useState(true);
@@ -300,20 +311,61 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   useEffect(() => {
-    if (staff?.displayName) {
-      setAuthorName(staff.displayName);
-      return;
-    }
-    if (!editingArticleId) {
-      setAuthorName((current) => current || settings.defaultAuthor);
-    }
+    if (editingArticleId) return;
+    if (staff?.displayName) setAuthorName(staff.displayName);
     if (!settings.categories.includes(category) && settings.categories.length > 0) {
       setCategory(settings.categories[0]);
     }
-  }, [settings.defaultAuthor, settings.categories, staff?.displayName]);
+  }, [settings.categories, staff?.displayName, editingArticleId]);
 
   const isAdminStaff = staff?.role === 'admin';
-  const isEditorStaff = staff?.role === 'editor';
+  const feedCategories = useMemo(() => {
+    const names = new Set<string>();
+    settings.categories.forEach((name) => {
+      if (name.trim()) names.add(name);
+    });
+    articles.forEach((art) => {
+      if (art.category?.trim()) names.add(art.category);
+    });
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [articles, settings.categories]);
+  const filteredArticles = useMemo(() => {
+    const list = feedCategory
+      ? articles.filter((art) => art.category === feedCategory)
+      : [...articles];
+    const publishedTime = (art: Article) => {
+      const time = new Date(art.publishedAt).getTime();
+      return Number.isFinite(time) ? time : 0;
+    };
+    list.sort((a, b) => {
+      if (feedSort === 'popular') {
+        const byViews = (b.views || 0) - (a.views || 0);
+        if (byViews) return byViews;
+      } else if (feedSort === 'trending') {
+        const byTrend = Number(Boolean(b.isTrending)) - Number(Boolean(a.isTrending));
+        if (byTrend) return byTrend;
+        const byViews = (b.views || 0) - (a.views || 0);
+        if (byViews) return byViews;
+      }
+      const byDate = publishedTime(b) - publishedTime(a);
+      if (byDate) return byDate;
+      return String(b.id).localeCompare(String(a.id));
+    });
+    return list;
+  }, [articles, feedCategory, feedSort]);
+  const feedPages = Math.max(1, Math.ceil(filteredArticles.length / FEED_PAGE_SIZE));
+  const pagedArticles = filteredArticles.slice(
+    (feedPage - 1) * FEED_PAGE_SIZE,
+    feedPage * FEED_PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setFeedPage(1);
+  }, [feedSort, feedCategory]);
+
+  useEffect(() => {
+    setFeedPage((page) => Math.min(Math.max(1, page), feedPages));
+  }, [feedPages]);
 
   useEffect(() => {
     if (activeTab !== 'settings' || !isAdminStaff) return;
@@ -757,7 +809,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       title: title.trim(),
       subtitle: subtitle.trim(),
       category,
-      authorName: (staff?.displayName || authorName || settings.defaultAuthor).trim(),
+      authorName: (staff?.displayName || authorName).trim(),
       imageUrl: shareImageUrl,
       videoUrl: videoUrl.trim(),
       imageCaption: resolvedCaption,
@@ -836,7 +888,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
-    setAuthorName(staff?.displayName || settings.defaultAuthor);
+    setAuthorName(staff?.displayName || '');
     setEditingArticleId(null);
     clearArticleDraft();
     setDraftSavedAt('');
@@ -847,7 +899,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTitle(draft.title);
     setSubtitle(draft.subtitle);
     setCategory(draft.category || settings.categories[0] || 'Politics');
-    setAuthorName(staff?.displayName || draft.authorName || settings.defaultAuthor);
+    setAuthorName(staff?.displayName || draft.authorName || '');
     setImageUrl(draft.imageUrl || '');
     setVideoUrl(draft.videoUrl || '');
     setMediaFileName(draft.mediaFileName || '');
@@ -878,7 +930,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setTags([]);
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
-    setAuthorName(staff?.displayName || settings.defaultAuthor);
+    setAuthorName(staff?.displayName || '');
     setEditingArticleId(null);
     setActiveTab('create');
   };
@@ -983,7 +1035,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       await onSettingsChange({
         ...settings,
         authors,
-        defaultAuthor: settings.defaultAuthor || name,
       });
       setNewAuthor('');
       setNewAuthorEmail('');
@@ -1011,14 +1062,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       name: person.displayName,
       userId: person.userId,
     });
-  };
-
-  const handleSetDefaultAuthor = async (name: string) => {
-    const ok = await saveSettings(
-      { ...settings, defaultAuthor: name },
-      `Default author set to ${name}.`
-    );
-    if (ok && !editingArticleId && !isEditorStaff) setAuthorName(name);
   };
 
   const handleChangePassword = async () => {
@@ -1093,7 +1136,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       confirm: suggested,
       show: true,
       notice:
-        'Suggested once in this window. Copy it now — we do not save recommendations.',
+        'Suggested once in this window. Copy it now. We do not save recommendations.',
       noticeError: false,
     }));
   };
@@ -1168,10 +1211,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         const authors = Array.isArray(result.data.authors)
           ? (result.data.authors as string[])
           : settings.authors.filter((a) => a !== confirmDelete.name);
-        const defaultAuthor = authors.includes(settings.defaultAuthor)
-          ? settings.defaultAuthor
-          : authors[0] || settings.defaultAuthor;
-        await onSettingsChange({ ...settings, authors, defaultAuthor });
+        await onSettingsChange({ ...settings, authors });
         showSettingsMsg('Editor removed.');
       } finally {
         setSettingsSaving(false);
@@ -1203,7 +1243,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   const navItemClass = (active: boolean) =>
     `w-full flex items-center rounded-xl text-xs font-bold transition-all ${
-      navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+      navOpen ? 'gap-2 px-2.5 py-2' : 'justify-center px-0 py-2.5'
     } ${
       active
         ? 'bg-red-600 text-white shadow-md'
@@ -1268,7 +1308,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         {(art.views || 0).toLocaleString()}
       </span>
       <span className="text-[10px] font-bold uppercase tracking-wide text-red-600 group-hover:underline">
-        View
+        {(art.views || 0) === 1 ? 'View' : 'Views'}
       </span>
     </button>
   );
@@ -1299,6 +1339,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         ) : (
           <Copy className="w-4 h-4 md:w-3.5 md:h-3.5" />
         )}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setPosterArticleId(art.id);
+          goTab('posters');
+        }}
+        className="p-2.5 md:p-1.5 rounded-lg bg-violet-50 text-violet-600 hover:bg-violet-100"
+        title="Create poster"
+        aria-label="Create poster from this article"
+      >
+        <Images className="w-4 h-4 md:w-3.5 md:h-3.5" />
       </button>
       <button
         type="button"
@@ -1337,7 +1389,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     <div className="flex w-full min-h-[calc(100dvh-4.5rem)]">
       <aside
         className={`hidden md:flex shrink-0 sticky top-0 self-start h-[calc(100dvh-4.5rem)] border-r border-neutral-200 bg-neutral-50 flex-col transition-[width] duration-200 ease-out ${
-          navOpen ? 'w-[20%] min-w-[12.5rem] max-w-[18rem]' : 'w-16'
+          navOpen ? 'w-44' : 'w-16'
         }`}
       >
         <div className={`p-2 border-b border-neutral-200 ${navOpen ? '' : 'flex justify-center'}`}>
@@ -1345,7 +1397,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             type="button"
             onClick={toggleNav}
             className={`flex items-center rounded-xl text-xs font-bold text-neutral-600 hover:bg-neutral-200/80 hover:text-neutral-900 transition-colors ${
-              navOpen ? 'w-full gap-2.5 px-3 py-2.5' : 'p-2.5'
+              navOpen ? 'w-full gap-2 px-2.5 py-2' : 'p-2.5'
             }`}
             aria-expanded={navOpen}
             aria-label={navOpen ? 'Close studio menu' : 'Open studio menu'}
@@ -1361,6 +1413,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         </div>
 
         <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
+          <button
+            type="button"
+            title={navOpen ? undefined : 'Home'}
+            aria-label="Home"
+            onClick={() => goTab('overview')}
+            className={navItemClass(activeTab === 'overview')}
+          >
+            <BarChart2 className="w-4 h-4 shrink-0" />
+            {navOpen && <span className="truncate">Home</span>}
+          </button>
+
           <button
             type="button"
             title={navOpen ? undefined : 'Write'}
@@ -1387,9 +1450,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 </span>
               )}
             </span>
-            {navOpen && (
-              <span className="truncate">Feed ({articles.length})</span>
-            )}
+            {navOpen && <span className="truncate">Feed</span>}
+          </button>
+
+          <button
+            type="button"
+            title={navOpen ? undefined : 'Posters'}
+            aria-label="Posters"
+            onClick={() => goTab('posters')}
+            className={navItemClass(activeTab === 'posters')}
+          >
+            <Images className="w-4 h-4 shrink-0" />
+            {navOpen && <span className="truncate">Posters</span>}
           </button>
 
           {isAdminStaff && (
@@ -1413,7 +1485,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             aria-label="Change password"
             onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
             className={`w-full flex items-center rounded-xl text-xs font-bold text-neutral-700 hover:bg-white border border-transparent hover:border-neutral-200 transition-all mb-1 ${
-              navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+              navOpen ? 'gap-2 px-2.5 py-2' : 'justify-center px-0 py-2.5'
             }`}
           >
             <KeyRound className="w-4 h-4 shrink-0" />
@@ -1426,7 +1498,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               aria-label="Log out"
               onClick={() => setConfirmLogout(true)}
               className={`w-full flex items-center rounded-xl text-xs font-bold text-neutral-700 hover:bg-white border border-transparent hover:border-neutral-200 transition-all ${
-                navOpen ? 'gap-2.5 px-3 py-2.5' : 'justify-center px-0 py-2.5'
+                navOpen ? 'gap-2 px-2.5 py-2' : 'justify-center px-0 py-2.5'
               }`}
             >
               <LogOut className="w-4 h-4 shrink-0" />
@@ -1437,7 +1509,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       </aside>
 
       <div className="flex-1 min-w-0 px-3 sm:px-6 py-4 pb-24 md:pb-4">
-        {activeTab === 'create' ? (
+        {activeTab === 'overview' ? (
+          <StudioOverview
+            articles={articles}
+            onOpenPerformance={openArticlePerformance}
+            onOpenFeed={() => goTab('manage')}
+            onViewArticle={onViewArticle}
+          />
+        ) : activeTab === 'create' ? (
           <form onSubmit={handleSubmit} className="space-y-6">
             {showDraftRecovery && (
               <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-2">
@@ -1796,6 +1875,12 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               </div>
             </div>
           </form>
+        ) : activeTab === 'posters' ? (
+          <ArticlePosterStudio
+            articles={articles}
+            staff={staff}
+            seedArticleId={posterArticleId}
+          />
         ) : activeTab === 'settings' ? (
           <div className="space-y-6">
             <div>
@@ -1854,24 +1939,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <span className="text-neutral-400"> · </span>
                         <span className="font-bold uppercase tracking-wide text-[10px] text-amber-600">
                           {person.role === 'admin' ? 'Admin' : 'Editor'}
-                          {person.displayName === settings.defaultAuthor
-                            ? ' · Default'
-                            : ''}
                           {person.mustChangePassword ? ' · Default pw' : ''}
                         </span>
                       </p>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {person.role !== 'admin' &&
-                          person.displayName !== settings.defaultAuthor && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetDefaultAuthor(person.displayName)}
-                            disabled={settingsSaving}
-                            className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white border border-neutral-300 text-neutral-700 hover:border-red-500 whitespace-nowrap disabled:opacity-50"
-                          >
-                            Set default
-                          </button>
-                        )}
                         {person.role !== 'admin' && (
                           <button
                             type="button"
@@ -1951,23 +2022,80 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
               <h3 className="font-extrabold text-base text-neutral-900 min-w-0">
-                Live Published Articles ({articles.length})
+                Live Published Articles ({filteredArticles.length})
               </h3>
-              <button
-                type="button"
-                onClick={handleRefreshArticles}
-                disabled={refreshingArticles}
-                className="inline-flex items-center justify-center gap-1.5 shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${refreshingArticles ? 'animate-spin' : ''}`}
-                />
-                {refreshingArticles ? 'Refreshing...' : 'Refresh'}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setFeedPage((page) => Math.max(1, page - 1))}
+                    disabled={feedPage <= 1}
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
+                    aria-label="Previous page"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="min-w-[3.25rem] text-center text-[11px] font-extrabold text-neutral-800 tabular-nums">
+                    {feedPage}/{feedPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFeedPage((page) => Math.min(feedPages, page + 1))}
+                    disabled={feedPage >= feedPages}
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
+                    aria-label="Next page"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRefreshArticles}
+                  disabled={refreshingArticles}
+                  className="inline-flex items-center justify-center gap-1.5 shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${refreshingArticles ? 'animate-spin' : ''}`}
+                  />
+                  {refreshingArticles ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 md:hidden">
+              <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                Category
+                <select
+                  value={feedCategory}
+                  onChange={(e) => setFeedCategory(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
+                >
+                  <option value="">All</option>
+                  {feedCategories.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                Views
+                <select
+                  value={feedSort}
+                  onChange={(e) =>
+                    setFeedSort(e.target.value as 'latest' | 'popular' | 'trending')
+                  }
+                  className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
+                >
+                  <option value="latest">Latest</option>
+                  <option value="popular">Popular</option>
+                  <option value="trending">Trending</option>
+                </select>
+              </label>
             </div>
 
             <div className="md:hidden space-y-3">
-              {articles.map((art) => (
+              {pagedArticles.map((art) => (
                 <article
                   key={art.id}
                   className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-3"
@@ -1996,14 +2124,47 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 <thead className="bg-neutral-100 uppercase text-[10px] text-neutral-600 font-bold">
                   <tr>
                     <th className="p-3">Article Title</th>
-                    <th className="p-3">Category</th>
+                    <th className="p-3">
+                      <label className="block">
+                        Category
+                        <select
+                          value={feedCategory}
+                          onChange={(e) => setFeedCategory(e.target.value)}
+                          className="mt-1 block w-full max-w-[10rem] rounded-md border border-neutral-200 bg-white px-1.5 py-1 text-[10px] font-bold text-neutral-800 normal-case tracking-normal"
+                          aria-label="Sort by category"
+                        >
+                          <option value="">All</option>
+                          {feedCategories.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </th>
                     <th className="p-3">Status</th>
-                    <th className="p-3">Views</th>
+                    <th className="p-3">
+                      <label className="block">
+                        Views
+                        <select
+                          value={feedSort}
+                          onChange={(e) =>
+                            setFeedSort(e.target.value as 'latest' | 'popular' | 'trending')
+                          }
+                          className="mt-1 block w-full max-w-[9rem] rounded-md border border-neutral-200 bg-white px-1.5 py-1 text-[10px] font-bold text-neutral-800 normal-case tracking-normal"
+                          aria-label="Sort by views"
+                        >
+                          <option value="latest">Latest</option>
+                          <option value="popular">Popular</option>
+                          <option value="trending">Trending</option>
+                        </select>
+                      </label>
+                    </th>
                     <th className="p-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
-                  {articles.map((art) => (
+                  {pagedArticles.map((art) => (
                     <tr key={art.id} className="hover:bg-neutral-50 transition-colors">
                       <td className="p-3 font-bold max-w-xs truncate text-neutral-900">
                         {art.title}
@@ -2029,15 +2190,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-neutral-200 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
         aria-label="Studio"
       >
-        <div className={`grid ${isAdminStaff ? 'grid-cols-4' : 'grid-cols-4'}`}>
+        <div className="flex">
           {(
             [
+              { tab: 'overview' as const, label: 'Home', icon: BarChart2 },
               { tab: 'create' as const, label: 'Write', icon: PlusCircle },
               { tab: 'manage' as const, label: 'Feed', icon: Layout, count: articles.length },
+              { tab: 'posters' as const, label: 'Posters', icon: Images },
               ...(isAdminStaff
                 ? [{ tab: 'settings' as const, label: 'Settings', icon: Settings }]
                 : []),
-            ] as const
+            ]
           ).map(({ tab, label, icon: Icon, ...rest }) => {
             const count = 'count' in rest ? rest.count : undefined;
             const active = activeTab === tab;
@@ -2046,7 +2209,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 key={tab}
                 type="button"
                 onClick={() => goTab(tab)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold ${
+                className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold min-w-0 ${
                   active ? 'text-red-600' : 'text-neutral-500'
                 }`}
               >
@@ -2065,7 +2228,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             <button
               type="button"
               onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
-              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500 min-w-0"
             >
               <KeyRound className="w-5 h-5" />
               <span>Password</span>
@@ -2075,7 +2238,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             <button
               type="button"
               onClick={() => setConfirmLogout(true)}
-              className="flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500"
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500 min-w-0"
             >
               <LogOut className="w-5 h-5" />
               <span>Log out</span>

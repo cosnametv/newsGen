@@ -63,13 +63,16 @@ import {
 const ADMIN_BASE = '/admin';
 
 const adminPathForTab = (tab: AdminStudioTab) => {
+  if (tab === 'overview') return `${ADMIN_BASE}/overview`;
   if (tab === 'create') return `${ADMIN_BASE}/write`;
   if (tab === 'manage') return `${ADMIN_BASE}/manage`;
+  if (tab === 'posters') return `${ADMIN_BASE}/posters`;
   return `${ADMIN_BASE}/settings`;
 };
 
 const parseAdminTab = (path: string): AdminStudioTab | null => {
   const normalized = path.replace(/\/+$/, '') || '/';
+  if (normalized === `${ADMIN_BASE}/overview`) return 'overview';
   if (
     normalized === ADMIN_BASE ||
     normalized === `${ADMIN_BASE}/write` ||
@@ -78,6 +81,7 @@ const parseAdminTab = (path: string): AdminStudioTab | null => {
     return 'create';
   }
   if (normalized === `${ADMIN_BASE}/manage`) return 'manage';
+  if (normalized === `${ADMIN_BASE}/posters`) return 'posters';
   if (normalized === `${ADMIN_BASE}/settings`) return 'settings';
   return null;
 };

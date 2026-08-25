@@ -11,7 +11,7 @@ import {
 import { getBearerToken, getSupabaseAdmin, getSupabaseAnon } from './supabase';
 import { getStaffRecord, isRegisteredAdmin } from './adminRoster';
 import { slugLookupCandidates } from '../utils/routeMatch';
-import { getArticlePerformance, recordArticleView } from './articleViews';
+import { getArticlePerformance, getSiteTodayViews, recordArticleView } from './articleViews';
 
 const LIMITS = {
   title: 200,
@@ -301,6 +301,20 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
   const method = (req.method || 'GET').toUpperCase();
   const parts = requestPathParts(req);
   try {
+    if (parts[0] === 'stats') {
+      if (method !== 'GET') {
+        sendJson(res, 405, { error: 'Method not allowed' });
+        return;
+      }
+      const auth = await requireAdmin(req);
+      if ('error' in auth) {
+        sendJson(res, auth.status, { error: auth.error });
+        return;
+      }
+      const today = await getSiteTodayViews();
+      sendJson(res, 200, { today });
+      return;
+    }
     if (parts[0] === 'by-slug') {
       const slug = queryValue(req.query, 'slug').slice(0, LIMITS.slugQuery);
       if (!slug) {

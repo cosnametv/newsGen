@@ -145,10 +145,14 @@ function edgeAuthConfig(): { url: string; anon: string } | null {
   return { url: `${url}/functions/v1/admin-auth`, anon };
 }
 
-function localAuthPath(action: 'login' | 'logout' | 'session' | 'studio') {
+function localAuthPath(
+  action: 'login' | 'logout' | 'session' | 'studio' | 'forgot-password' | 'reset-password'
+) {
   if (action === 'login') return '/api/admin/login';
   if (action === 'logout') return '/api/admin/logout';
   if (action === 'studio') return '/api/admin/studio';
+  if (action === 'forgot-password') return '/api/admin/forgot-password';
+  if (action === 'reset-password') return '/api/admin/reset-password';
   return '/api/admin/session';
 }
 
@@ -176,21 +180,22 @@ async function parseAuthResponse(
 }
 
 async function fetchLocalAuth(
-  action: 'login' | 'logout' | 'session',
+  action: 'login' | 'logout' | 'session' | 'forgot-password' | 'reset-password',
   options: { body?: Record<string, unknown>; token?: string | null }
 ) {
+  const isGet = action === 'session';
   return fetch(localAuthPath(action), {
-    method: action === 'session' ? 'GET' : 'POST',
+    method: isGet ? 'GET' : 'POST',
     headers: {
-      ...(action === 'login' ? { 'Content-Type': 'application/json' } : {}),
+      ...(!isGet ? { 'Content-Type': 'application/json' } : {}),
       ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
     },
-    body: action === 'login' ? JSON.stringify(options.body || {}) : undefined,
+    body: isGet ? undefined : JSON.stringify(options.body || {}),
   });
 }
 
 async function studioAuthRequest(
-  action: 'login' | 'logout' | 'session',
+  action: 'login' | 'logout' | 'session' | 'forgot-password' | 'reset-password',
   options: { body?: Record<string, unknown>; token?: string | null } = {}
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const edge = edgeAuthConfig();
@@ -238,6 +243,63 @@ export async function loginAdmin(
     const profile = readProfile(result.data);
     if (profile) setStaffProfile(profile);
     return { ok: true, profile };
+  } catch {
+    return { ok: false, error: 'Could not reach the server. Try again.' };
+  }
+}
+
+export async function requestPasswordReset(
+  email: string
+): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  try {
+    const result = await studioAuthRequest('forgot-password', {
+      body: { email },
+    });
+    if (!result.ok) {
+      const fromServer = String(result.data.error || '').trim();
+      if (result.status === 429) {
+        return {
+          ok: false,
+          error: fromServer || 'Too many reset attempts. Try again in 15 minutes.',
+        };
+      }
+      if (result.status === 404 || result.status === 502 || result.status === 503) {
+        return {
+          ok: false,
+          error:
+            fromServer ||
+            'Could not send the reset code. Deploy admin-auth with RESEND_API_KEY, or try again.',
+        };
+      }
+      return { ok: false, error: fromServer || 'Could not send the reset code.' };
+    }
+    return {
+      ok: true,
+      message:
+        String(result.data.message || '').trim() ||
+        'If that email is a staff account, a 6-digit code is on the way.',
+    };
+  } catch {
+    return { ok: false, error: 'Could not reach the server. Try again.' };
+  }
+}
+
+export async function resetPasswordWithCode(
+  email: string,
+  code: string,
+  password: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const result = await studioAuthRequest('reset-password', {
+      body: { email, code, password },
+    });
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: String(result.data.error || '').trim() || 'Could not reset password.',
+      };
+    }
+    return { ok: true };
   } catch {
     return { ok: false, error: 'Could not reach the server. Try again.' };
   }

@@ -16,6 +16,8 @@ import { isRegisteredAdmin } from './src/server/adminRoster';
 import {
   handleAdminLogin,
   handleAdminLogout,
+  handleAdminForgotPassword,
+  handleAdminResetPassword,
   handleAdminSession,
   handleAdminStudioAction,
 } from './src/server/adminAuthApi';
@@ -51,6 +53,7 @@ import {
 } from './src/server/sitemaps';
 import {
   getArticlePerformance,
+  getSiteTodayViews,
   recordArticleView,
 } from './src/server/articleViews';
 import {
@@ -306,6 +309,18 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
   res.status(result.status).json(result.body);
 });
 
+app.post('/api/admin/forgot-password', loginRateLimit, async (req, res) => {
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const result = await handleAdminForgotPassword(req.body || {}, ip);
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/admin/reset-password', loginRateLimit, async (req, res) => {
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const result = await handleAdminResetPassword(req.body || {}, ip);
+  res.status(result.status).json(result.body);
+});
+
 app.post('/api/admin/logout', async (req, res) => {
   const result = await handleAdminLogout(req.headers.authorization);
   res.status(result.status).json(result.body);
@@ -527,6 +542,16 @@ app.post(
     }
   }
 );
+
+app.get('/api/news/stats/today', requireAdmin, async (_req, res) => {
+  try {
+    const today = await getSiteTodayViews();
+    res.json({ today });
+  } catch (err) {
+    console.error('Site today views failed:', err);
+    res.status(500).json({ error: 'Failed to load today views' });
+  }
+});
 
 app.get(
   '/api/news/:id/performance',

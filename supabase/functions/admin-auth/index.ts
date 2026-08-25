@@ -6,12 +6,17 @@
  * Deploy:
  *   supabase functions deploy admin-auth
  *   supabase secrets set APP_URL=https://www.genztvnews.co.ke
+ *   supabase secrets set RESEND_API_KEY=re_...
+ *   supabase secrets set RESEND_FROM="GenZ TV News <hello@genztvnews.co.ke>"
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.112.2';
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX = 8;
+const RESET_CODE_TTL_MS = 15 * 60 * 1000;
+const RESET_MAX_ATTEMPTS = 5;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const resetAttempts = new Map<string, { count: number; resetAt: number }>();
 
 const DEFAULT_ORIGINS = [
   'https://www.genztvnews.co.ke',
@@ -121,6 +126,22 @@ async function getStaff(userId?: string | null): Promise<StaffProfile | null> {
   return mapStaff((data || null) as Record<string, unknown> | null);
 }
 
+async function getStaffByEmail(email?: string | null): Promise<StaffProfile | null> {
+  const normalized = String(email || '').trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return null;
+  const { data, error } = await getService()
+    .from('admin_auth')
+    .select('user_id, email, role, is_active, display_name, must_change_password')
+    .eq('is_active', true)
+    .ilike('email', normalized)
+    .maybeSingle();
+  if (error) {
+    console.error('admin_auth email lookup failed:', error.message);
+    return null;
+  }
+  return mapStaff((data || null) as Record<string, unknown> | null);
+}
+
 async function listStaff(): Promise<StaffProfile[]> {
   const { data, error } = await getService()
     .from('admin_auth')
@@ -163,6 +184,19 @@ function allowLoginAttempt(ip: string, email: string): boolean {
   const row = loginAttempts.get(key);
   if (!row || now > row.resetAt) {
     loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+    return true;
+  }
+  if (row.count >= LOGIN_MAX) return false;
+  row.count += 1;
+  return true;
+}
+
+function allowResetAttempt(ip: string, email: string): boolean {
+  const key = `reset:${ip}:${email || 'unknown'}`;
+  const now = Date.now();
+  const row = resetAttempts.get(key);
+  if (!row || now > row.resetAt) {
+    resetAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
     return true;
   }
   if (row.count >= LOGIN_MAX) return false;
@@ -246,6 +280,212 @@ async function handleLogin(
     user: { id: data.user.id, email: data.user.email },
     profile,
   });
+}
+
+const GENERIC_RESET_SENT =
+  'If that email is a staff account, a 6-digit code is on the way.';
+
+function sixDigitCode(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(buf[0] % 1_000_000).padStart(6, '0');
+}
+
+async function hashResetCode(userId: string, code: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`${userId}:${code}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hashesEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function sendResetCodeEmail(
+  staff: StaffProfile,
+  code: string
+): Promise<boolean> {
+  const key = (Deno.env.get('RESEND_API_KEY') || '').trim();
+  if (!key) {
+    console.error('RESEND_API_KEY is not set; staff reset email not sent.');
+    return false;
+  }
+  const from =
+    (Deno.env.get('RESEND_FROM') || '').trim() ||
+    'GenZ TV News <hello@genztvnews.co.ke>';
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from,
+      to: [staff.email],
+      subject: 'Your Publishing Studio reset code',
+      text:
+        `Hi ${staff.displayName},\n\n` +
+        `Your GenZ TV News Publishing Studio password reset code is ${code}.\n\n` +
+        `It expires in 15 minutes. If you did not request this, you can ignore this email.\n`,
+      html:
+        `<p>Hi ${staff.displayName},</p>` +
+        `<p>Your <strong>Publishing Studio</strong> password reset code is:</p>` +
+        `<p style="font-size:28px;letter-spacing:6px;font-weight:800">${code}</p>` +
+        `<p>It expires in 15 minutes. If you did not request this, ignore this email.</p>`,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    console.error('Resend failed:', res.status, detail.slice(0, 300));
+  }
+  return res.ok;
+}
+
+async function clearReset(userId: string) {
+  await getService()
+    .from('admin_auth')
+    .update({
+      reset_code_hash: null,
+      reset_expires_at: null,
+      reset_attempts: 0,
+    })
+    .eq('user_id', userId);
+}
+
+async function handleForgotPassword(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const email = clampText(String(payload.email || '').toLowerCase(), 120, '');
+  if (!email || !email.includes('@')) {
+    return json(origin, 400, { error: 'Enter your staff email address.' });
+  }
+  if (!allowResetAttempt(clientIp(req), email)) {
+    return json(origin, 429, {
+      error: 'Too many reset attempts. Try again in 15 minutes.',
+    });
+  }
+
+  const staff = await getStaffByEmail(email);
+  if (!staff || (staff.role !== 'admin' && staff.role !== 'editor')) {
+    return json(origin, 200, { ok: true, message: GENERIC_RESET_SENT });
+  }
+
+  const code = sixDigitCode();
+  const { error } = await getService()
+    .from('admin_auth')
+    .update({
+      reset_code_hash: await hashResetCode(staff.userId, code),
+      reset_expires_at: new Date(Date.now() + RESET_CODE_TTL_MS).toISOString(),
+      reset_attempts: 0,
+    })
+    .eq('user_id', staff.userId);
+  if (error) {
+    console.error('reset code store failed:', error.message);
+    return json(origin, 500, { error: 'Could not start password reset.' });
+  }
+
+  const sent = await sendResetCodeEmail(staff, code);
+  if (!sent) {
+    await clearReset(staff.userId);
+    return json(origin, 500, {
+      error: 'Could not send the reset code. Try again later.',
+    });
+  }
+
+  return json(origin, 200, { ok: true, message: GENERIC_RESET_SENT });
+}
+
+async function handleResetPassword(
+  req: Request,
+  origin: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  const email = clampText(String(payload.email || '').toLowerCase(), 120, '');
+  const code = String(payload.code || '').replace(/\s+/g, '');
+  const password = String(payload.password || payload.newPassword || '');
+
+  if (!email.includes('@')) {
+    return json(origin, 400, { error: 'Enter your staff email address.' });
+  }
+  if (!/^\d{6}$/.test(code)) {
+    return json(origin, 400, {
+      error: 'Enter the 6-digit code from your email.',
+    });
+  }
+  if (password.length < 8 || password.length > 200) {
+    return json(origin, 400, { error: 'Password must be 8–200 characters.' });
+  }
+  if (!allowResetAttempt(clientIp(req), email)) {
+    return json(origin, 429, {
+      error: 'Too many reset attempts. Try again in 15 minutes.',
+    });
+  }
+
+  const staff = await getStaffByEmail(email);
+  if (!staff || (staff.role !== 'admin' && staff.role !== 'editor')) {
+    return json(origin, 401, { error: 'Invalid or expired code.' });
+  }
+
+  const { data, error } = await getService()
+    .from('admin_auth')
+    .select('reset_code_hash, reset_expires_at, reset_attempts')
+    .eq('user_id', staff.userId)
+    .maybeSingle();
+  if (error || !data?.reset_code_hash || !data.reset_expires_at) {
+    return json(origin, 401, { error: 'Invalid or expired code.' });
+  }
+
+  const attempts = Number(data.reset_attempts) || 0;
+  if (attempts >= RESET_MAX_ATTEMPTS) {
+    await clearReset(staff.userId);
+    return json(origin, 401, { error: 'Invalid or expired code.' });
+  }
+
+  const expires = new Date(String(data.reset_expires_at)).getTime();
+  if (!Number.isFinite(expires) || expires < Date.now()) {
+    await clearReset(staff.userId);
+    return json(origin, 401, { error: 'Invalid or expired code.' });
+  }
+
+  const actual = await hashResetCode(staff.userId, code);
+  if (!hashesEqual(String(data.reset_code_hash), actual)) {
+    await getService()
+      .from('admin_auth')
+      .update({ reset_attempts: attempts + 1 })
+      .eq('user_id', staff.userId);
+    return json(origin, 401, { error: 'Invalid or expired code.' });
+  }
+
+  const db = getService();
+  const { error: updateError } = await db.auth.admin.updateUserById(staff.userId, {
+    password,
+  });
+  if (updateError) {
+    return json(origin, 400, {
+      error: updateError.message || 'Could not update password.',
+    });
+  }
+
+  await db
+    .from('admin_auth')
+    .update({
+      must_change_password: false,
+      reset_code_hash: null,
+      reset_expires_at: null,
+      reset_attempts: 0,
+    })
+    .eq('user_id', staff.userId);
+
+  return json(origin, 200, { ok: true });
 }
 
 async function handleLogout(req: Request, origin: string): Promise<Response> {
@@ -1014,6 +1254,12 @@ Deno.serve(async (req) => {
     if (action === 'login' || !action) return await handleLogin(req, origin, payload);
     if (action === 'logout') return await handleLogout(req, origin);
     if (action === 'session') return await handleSession(req, origin);
+    if (action === 'forgot-password') {
+      return await handleForgotPassword(req, origin, payload);
+    }
+    if (action === 'reset-password') {
+      return await handleResetPassword(req, origin, payload);
+    }
     if (action === 'save-settings') {
       return await handleSaveSettings(req, origin, payload);
     }

@@ -100,7 +100,10 @@ create index if not exists admin_auth_active_idx
 
 alter table public.admin_auth
   add column if not exists display_name text not null default '',
-  add column if not exists must_change_password boolean not null default false;
+  add column if not exists must_change_password boolean not null default false,
+  add column if not exists reset_code_hash text,
+  add column if not exists reset_expires_at timestamptz,
+  add column if not exists reset_attempts integer not null default 0;
 
 drop trigger if exists admin_auth_set_updated_at on public.admin_auth;
 create trigger admin_auth_set_updated_at

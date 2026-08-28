@@ -60,9 +60,6 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
                 alt={article.title}
                 className="absolute inset-0 h-full w-full"
                 imgClassName="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
-                videoClassName="absolute inset-0 h-full w-full object-cover"
-                muted
-                autoPlay={Boolean(article.videoUrl)}
               />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md z-10">
                 TOP NEWS

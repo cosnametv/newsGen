@@ -166,9 +166,42 @@ async function extractFrame(videoUrl: string): Promise<Buffer | null> {
   const bin = await ffmpegBin();
   const out = path.join(os.tmpdir(), `og-${Date.now()}-${Math.random().toString(16).slice(2)}.jpg`);
   const runs: string[][] = [
-    ['-hide_banner', '-loglevel', 'error', '-ss', '1', '-i', videoUrl, '-frames:v', '1', '-vf', 'scale=1200:-2', '-q:v', '4', '-y', out],
-    ['-hide_banner', '-loglevel', 'error', '-i', videoUrl, '-ss', '0.8', '-frames:v', '1', '-vf', 'scale=1200:-2', '-q:v', '4', '-y', out],
-    ['-hide_banner', '-loglevel', 'error', '-i', videoUrl, '-frames:v', '1', '-vf', 'scale=1200:-2', '-q:v', '4', '-y', out],
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-ss',
+      '1',
+      '-t',
+      '3',
+      '-i',
+      videoUrl,
+      '-frames:v',
+      '1',
+      '-vf',
+      'scale=1200:-2',
+      '-q:v',
+      '4',
+      '-y',
+      out,
+    ],
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-t',
+      '3',
+      '-i',
+      videoUrl,
+      '-frames:v',
+      '1',
+      '-vf',
+      'scale=1200:-2',
+      '-q:v',
+      '4',
+      '-y',
+      out,
+    ],
   ];
   try {
     for (const args of runs) {

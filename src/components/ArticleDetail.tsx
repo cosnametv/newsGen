@@ -106,8 +106,8 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
               className="w-full"
               imgClassName="w-full max-h-[460px] object-cover"
               videoClassName="w-full max-h-[460px] object-cover bg-black"
+              playback="player"
               controls={Boolean(article.videoUrl)}
-              muted
             />
             {heroCaption ? (
               <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">

@@ -1707,8 +1707,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                             videoUrl={videoUrl}
                             alt={imageCaption || 'Hero media preview'}
                             className="w-full h-full"
+                            playback="player"
                             controls={Boolean(videoUrl)}
-                            muted
                           />
                         </div>
                         {imageCaption.trim() ? (

@@ -7,11 +7,12 @@ interface FooterProps {
 }
 
 const LEGAL_ORDER: LegalDocId[] = [
+  'about',
+  'contact',
   'privacy',
   'terms',
   'editorial',
-  'contact',
-  'about',
+  'disclaimer',
 ];
 
 export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {

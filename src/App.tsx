@@ -181,7 +181,7 @@ export default function App() {
   // Light Mode Only
   const isDarkMode = false;
 
-  useMonetagAds(!showAdmin);
+  useMonetagAds(SITE.enableThirdPartyAds && !showAdmin);
 
   // Dynamic SEO / document naming
   useSeo(

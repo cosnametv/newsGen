@@ -67,7 +67,7 @@ async function unregisterOldMonetagSw() {
   }
 }
 
-/** Monetag ads on the public site only — never in Publishing Studio. */
+/** Monetag on the public site only, and only when SITE.enableThirdPartyAds is true. */
 export function useMonetagAds(enabled: boolean) {
   useEffect(() => {
     document.documentElement.classList.toggle('no-monetag', !enabled);

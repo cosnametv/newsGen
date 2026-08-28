@@ -15,6 +15,8 @@ interface ArticleMediaProps {
   playback?: 'thumbnail' | 'player';
   controls?: boolean;
   muted?: boolean;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 function PlayMark({ large = false }: { large?: boolean }) {
@@ -35,16 +37,23 @@ function Still({
   imageUrl,
   alt,
   imgClassName,
+  loading = 'lazy',
+  fetchPriority,
 }: {
   imageUrl?: string;
   alt: string;
   imgClassName: string;
+  loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
   if (imageUrl) {
     return (
       <img
         src={imageUrl}
         alt={alt}
+        loading={loading}
+        decoding="async"
+        fetchPriority={fetchPriority}
         referrerPolicy="no-referrer"
         className={imgClassName}
       />
@@ -64,6 +73,8 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   playback = 'thumbnail',
   controls = false,
   muted = false,
+  loading = 'lazy',
+  fetchPriority,
 }) => {
   const [started, setStarted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -103,7 +114,13 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   if (hasVideo && playback === 'player') {
     return (
       <div className={`relative ${className}`}>
-        <Still imageUrl={imageUrl} alt={alt} imgClassName={imgClassName} />
+        <Still
+          imageUrl={imageUrl}
+          alt={alt}
+          imgClassName={imgClassName}
+          loading={loading}
+          fetchPriority={fetchPriority}
+        />
         <button
           type="button"
           aria-label="Play video"
@@ -122,7 +139,13 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   if (imageUrl || hasVideo) {
     return (
       <div className={`relative ${className}`}>
-        <Still imageUrl={imageUrl} alt={alt} imgClassName={imgClassName} />
+        <Still
+          imageUrl={imageUrl}
+          alt={alt}
+          imgClassName={imgClassName}
+          loading={loading}
+          fetchPriority={fetchPriority}
+        />
         {hasVideo ? <PlayMark /> : null}
       </div>
     );

@@ -1,11 +1,18 @@
 import { SITE } from '../config/site';
 
-export type LegalDocId = 'privacy' | 'terms' | 'editorial' | 'contact' | 'about';
+export type LegalDocId =
+  | 'privacy'
+  | 'terms'
+  | 'editorial'
+  | 'disclaimer'
+  | 'contact'
+  | 'about';
 
 export const LEGAL_PATHS: Record<LegalDocId, string> = {
   privacy: '/privacy',
   terms: '/terms',
   editorial: '/editorial-guidelines',
+  disclaimer: '/disclaimer',
   contact: '/contact',
   about: '/about',
 };
@@ -14,6 +21,7 @@ export const LEGAL_TITLES: Record<LegalDocId, string> = {
   privacy: 'Privacy Policy',
   terms: 'Terms of Service',
   editorial: 'Editorial Guidelines',
+  disclaimer: 'Disclaimer',
   contact: 'Contact Us',
   about: 'About Us',
 };
@@ -80,13 +88,29 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '6. Children and third-party services',
+        heading: '6. Cookies and similar technologies',
+        paragraphs: [
+          `We and our service providers may use cookies, local storage, pixels, and similar technologies to keep sessions secure, remember preferences, measure readership, and (when advertising is enabled) deliver or limit ads. You can control cookies through your browser settings. Blocking cookies may affect login, studio tools, or other features.`,
+          `Essential cookies are used to operate the Service. Analytics cookies help us understand which stories are read. Advertising cookies, when in use, help partners show ads and measure campaigns. Details of advertising partners appear in the following section.`,
+        ],
+      },
+      {
+        heading: '7. Advertising',
+        paragraphs: [
+          `The Service may display advertising to support independent journalism. We may work with Google AdSense and other advertising partners. Those partners may collect or receive technical information (such as IP address, cookie identifiers, browser type, and pages viewed) to provide, personalise, or measure ads, subject to their own policies.`,
+          `Third-party ad networks other than Google (including formats such as pop-ups, overlays, or redirects) may be switched off during policy review or at any other time we choose. When they are off, leftover scripts or frames from those networks are not an invitation to interact with ads.`,
+          `Ads are labelled as advertising where practical. Sponsored or paid-for editorial material, if any, will be identified. Advertising does not buy control over news judgement. For advertising sales, email ${SITE.contact.email}.`,
+          `Google's advertising policies and technologies are described in Google's privacy and ads documentation, including how to opt out of personalised ads where Google provides that control. We are not responsible for Google's or any other partner's independent processing.`,
+        ],
+      },
+      {
+        heading: '8. Children and third-party services',
         paragraphs: [
           `The Service is intended for a general audience. We do not knowingly target children in a manner that creates duties beyond those imposed by applicable law. Third-party websites, embeds, and advertisements are governed by their own practices; we are not responsible for them.`,
         ],
       },
       {
-        heading: '7. Changes to this Policy',
+        heading: '9. Changes to this Policy',
         paragraphs: [
           `We may update this Policy at any time by posting a revised version on the Service. Continued use after posting constitutes acceptance. The effective date shown above (or any later date we publish) controls.`,
         ],
@@ -216,7 +240,21 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '8. Updates',
+        heading: '8. Original writing',
+        paragraphs: [
+          `${SITE.legalName} publishes original newsroom copy. Staff must not scrape, copy, or lightly rewrite another publisher's article and present it as ours. Wire copy, official statements, and other people's words must be quoted, attributed, and used only as needed for the story.`,
+          `Short posts that restate a public fact without context, quotes, or reporting are not our standard. Editors should expand them with verification, local context, and named sources where possible before they stay on the homepage.`,
+        ],
+      },
+      {
+        heading: '9. Images, video, and credits',
+        paragraphs: [
+          `Photographs, graphics, and video must be original to ${SITE.legalName}, created for us, or used under a licence we can document. Uncredited stock or screenshots from other publishers are not acceptable.`,
+          `Every published still should carry a caption or photo credit (photographer, agency, or licence such as a named stock source). Alternative text should describe the image for readers who cannot see it.`,
+        ],
+      },
+      {
+        heading: '10. Updates',
         paragraphs: [
           `We may revise these Guidelines at any time. They guide our newsroom practice and do not promise fixed procedures to the public.`,
         ],
@@ -240,12 +278,10 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '2. Email contacts',
+        heading: '2. Email',
         paragraphs: [
-          `General enquiries: ${SITE.contact.email}`,
-          `Advertising: ${SITE.contact.adsEmail}`,
-          `Reader support and corrections: ${SITE.contact.supportEmail}`,
-          `Please include your full name, organisation (if any), and a clear subject line. We aim to respond within five (5) business days. Urgent legal notices should be marked “Legal” in the subject.`,
+          `Email: ${SITE.contact.email}`,
+          `Use this address for all enquiries: news, corrections, advertising, partnerships, legal notices, and privacy requests. Please include your full name, organisation (if any), and a clear subject line. We aim to respond within five (5) business days. Urgent legal notices should be marked “Legal” in the subject.`,
         ],
       },
       {
@@ -258,18 +294,58 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '4. Advertising enquiries',
         paragraphs: [
-          `For sponsorship, display advertising, verification, or billing questions, email ${SITE.contact.adsEmail}. Provide campaign details, preferred dates, and any documentation your platform requires.`,
+          `For sponsorship, display advertising, verification, or billing questions, email ${SITE.contact.email}. Provide campaign details, preferred dates, and any documentation your platform requires.`,
           `Submitting an enquiry does not create a contract. ${SITE.legalName} may accept, decline, or condition advertising at its sole discretion, consistent with our Terms of Service and Editorial Guidelines.`,
         ],
       },
       {
         heading: '5. Privacy and data requests',
         paragraphs: [
-          `For privacy-related requests under our Privacy Policy, contact ${SITE.contact.supportEmail} with sufficient detail for us to identify the request. We may verify identity and apply the limits described in that Policy.`,
+          `For privacy-related requests under our Privacy Policy, contact ${SITE.contact.email} with sufficient detail for us to identify the request. We may verify identity and apply the limits described in that Policy.`,
         ],
       },
     ],
     closing: `This Contact Us page is maintained so readers and partners can reach ${SITE.legalName} through published channels. Prefer email for formal matters. We may update these details at any time by revising this page.`,
+  },
+
+  disclaimer: {
+    id: 'disclaimer',
+    title: 'Disclaimer',
+    effectiveDate: EFFECTIVE,
+    intro: `This Disclaimer applies to all content on ${SITE.legalName}. It should be read with our Terms of Service and Editorial Guidelines. If you do not accept it, do not use the Service.`,
+    sections: [
+      {
+        heading: '1. News, not advice',
+        paragraphs: [
+          `Articles, headlines, captions, videos, and social posts are for general information. They are not legal, medical, financial, investment, or professional advice. You should not treat the Service as a substitute for qualified advice about your own situation.`,
+        ],
+      },
+      {
+        heading: '2. Facts can change',
+        paragraphs: [
+          `Reporting deals with developing events. We do not warrant that any story is complete, current, or free of error. We may update, correct, or withdraw material as described in our Editorial Guidelines. Reliance on the Service is at your own risk.`,
+        ],
+      },
+      {
+        heading: '3. Opinions and third parties',
+        paragraphs: [
+          `Named columnists, guests, sources, and commenters speak for themselves unless we say otherwise. Links to other websites, embeds, and quoted material are provided for context. We are not responsible for third-party sites or their content.`,
+        ],
+      },
+      {
+        heading: '4. Advertising',
+        paragraphs: [
+          `Advertisements, including any Google ads, are not endorsements of the advertiser, product, or claim. Paid or sponsored editorial items, if published, will be labelled. See our Privacy Policy for how advertising partners may process data.`,
+        ],
+      },
+      {
+        heading: '5. Limitation',
+        paragraphs: [
+          `To the maximum extent permitted by Kenyan law, ${SITE.legalName} is not liable for loss arising from use of, or reliance on, the Service. Further limits appear in our Terms of Service.`,
+        ],
+      },
+    ],
+    closing: `Questions about this Disclaimer may be sent through the contacts on our Contact Us page.`,
   },
 
   about: {
@@ -281,7 +357,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '1. Who we are',
         paragraphs: [
-          `${SITE.legalName} publishes news, analysis, and culture coverage for a young, connected audience. We focus on politics, technology and AI, business, entertainment, and sport—with a clear East African lens.`,
+          `${SITE.legalName} publishes news, analysis, and culture coverage for a young, connected audience. We focus on politics, technology and AI, business, entertainment, and sport, with a clear East African lens.`,
           `We are based in ${SITE.contact.location} and operate online for readers wherever they are.`,
         ],
       },
@@ -300,7 +376,14 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '4. Reach us',
+        heading: '4. Ownership and contact',
+        paragraphs: [
+          `${SITE.legalName} is an independent digital publisher. We are not a government outlet and we are not a wire-service reprint desk.`,
+          `Reader and partnership contacts are listed on [Contact Us](/contact). Legal pages, including our [Privacy Policy](/privacy), [Terms of Service](/terms), [Editorial Guidelines](/editorial-guidelines), and [Disclaimer](/disclaimer), are linked in the site footer.`,
+        ],
+      },
+      {
+        heading: '5. Reach us',
         paragraphs: [
           `For general enquiries, advertising, or support, visit our [Contact Us](/contact) page or email ${SITE.contact.email}.`,
           `Follow updates on our WhatsApp Channel: [GenZ News Tv](${SITE.contact.whatsappChannel})`,

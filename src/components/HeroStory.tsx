@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Article } from '../types';
-import { formatPublishedDate } from '../utils/date';
 import { ArticleMedia } from './ArticleMedia';
+import { ArticleByline } from './ArticleByline';
+import { mediaAltText } from '../utils/mediaTitle';
 
 const MAX_TOP_NEWS = 10;
 const AUTO_ADVANCE_MS = 6500;
@@ -57,9 +58,11 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
                 key={article.id}
                 imageUrl={article.imageUrl}
                 videoUrl={article.videoUrl}
-                alt={article.title}
+                alt={mediaAltText(article.imageCaption, article.title)}
                 className="absolute inset-0 h-full w-full"
                 imgClassName="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                loading="eager"
+                fetchPriority="high"
               />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md z-10">
                 TOP NEWS
@@ -94,8 +97,11 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
               </p>
             </div>
 
-            <div className="pt-3 border-t border-neutral-200 flex items-center justify-end text-xs font-bold text-neutral-600 uppercase tracking-wider">
-              <span>{formatPublishedDate(article.publishedAt)}</span>
+            <div className="pt-3 border-t border-neutral-200">
+              <ArticleByline
+                article={article}
+                className="text-xs leading-snug"
+              />
             </div>
           </div>
         </div>

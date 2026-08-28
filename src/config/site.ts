@@ -47,13 +47,13 @@ export const SITE = {
     longitude: '36.817223',
   },
   contact: {
-    email: 'hello@genztv.news',
-    adsEmail: 'ads@genztv.news',
-    supportEmail: 'support@genztv.news',
+    email: 'hello@genztvnews.co.ke',
     whatsappChannel: 'https://whatsapp.com/channel/0029Vb64nfN0QeambIYt5Y3W',
     location: 'Nairobi, Kenya',
     country: 'Kenya',
   },
+  /** Monetag and similar networks. Keep off while Google reviews AdSense. */
+  enableThirdPartyAds: false,
 } as const;
 
 export function siteOrigin(): string {

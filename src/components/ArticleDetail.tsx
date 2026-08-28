@@ -7,8 +7,9 @@ import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
 import { ArticleMedia } from './ArticleMedia';
 import { ArticleContent } from './ArticleContent';
-import { formatPublishedDate, formatPublishedDateTime } from '../utils/date';
-import { resolveImageCaption } from '../utils/mediaTitle';
+import { formatPublishedDate } from '../utils/date';
+import { mediaAltText, resolveImageCaption } from '../utils/mediaTitle';
+import { ArticleByline } from './ArticleByline';
 import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 
@@ -90,10 +91,11 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             {article.subtitle}
           </div>
 
-          <p className="italic text-sm sm:text-[15px] text-neutral-600">
-            By {article.author.name} published on{' '}
-            {formatPublishedDateTime(article.publishedAt)}
-          </p>
+          <ArticleByline
+            article={article}
+            showTime
+            className="text-sm sm:text-[15px] leading-relaxed"
+          />
         </div>
 
         {/* Hero Article Media — caption is image name only, never article title */}
@@ -102,16 +104,17 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             <ArticleMedia
               imageUrl={article.imageUrl}
               videoUrl={article.videoUrl}
-              alt={heroCaption || article.title}
+              alt={mediaAltText(heroCaption || article.imageCaption, article.title)}
               className="w-full"
               imgClassName="w-full max-h-[460px] object-cover"
               videoClassName="w-full max-h-[460px] object-cover bg-black"
               playback="player"
               controls={Boolean(article.videoUrl)}
+              loading="eager"
             />
             {heroCaption ? (
               <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
-                {heroCaption}
+                Photo: {heroCaption}
               </figcaption>
             ) : null}
           </figure>

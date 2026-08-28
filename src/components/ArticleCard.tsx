@@ -1,7 +1,8 @@
 import React from 'react';
 import { Article } from '../types';
-import { formatPublishedDate } from '../utils/date';
 import { ArticleMedia } from './ArticleMedia';
+import { ArticleByline } from './ArticleByline';
+import { mediaAltText } from '../utils/mediaTitle';
 
 interface ArticleCardProps {
   article: Article;
@@ -24,9 +25,10 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           <ArticleMedia
             imageUrl={article.imageUrl}
             videoUrl={article.videoUrl}
-            alt={article.title}
+            alt={mediaAltText(article.imageCaption, article.title)}
             className="w-full h-full"
             imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            loading="lazy"
           />
           {article.isBreaking && (
             <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
@@ -57,8 +59,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider mt-2">
-            <span>{formatPublishedDate(article.publishedAt)}</span>
+          <div className="flex items-center gap-2 text-[11px] mt-2">
+            <ArticleByline article={article} className="text-[11px] leading-snug" />
           </div>
         </div>
       </div>
@@ -74,9 +76,10 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
         <ArticleMedia
           imageUrl={article.imageUrl}
           videoUrl={article.videoUrl}
-          alt={article.title}
+          alt={mediaAltText(article.imageCaption, article.title)}
           className="w-full h-full"
           imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          loading="lazy"
         />
         {article.isBreaking && (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
@@ -107,8 +110,8 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           </p>
         )}
 
-        <div className="mt-auto flex items-center gap-2 text-[11px] font-bold text-neutral-500 uppercase tracking-wider">
-          <span>{formatPublishedDate(article.publishedAt)}</span>
+        <div className="mt-auto flex items-center gap-2 text-[11px]">
+          <ArticleByline article={article} className="text-[11px] leading-snug" />
         </div>
       </div>
     </div>

@@ -14,6 +14,13 @@
   },
   "headers": [
     {
+      "source": "/ads.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=600" }
+      ]
+    },
+    {
       "source": "/sitemap.xml",
       "headers": [
         { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
@@ -33,6 +40,6 @@
       "source": "/article/:path*",
       "destination": "/api/share?slug=/article/:path*"
     },
-    { "source": "/((?!api/|sitemap|robots).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|sitemap|robots|ads\\.txt).*)", "destination": "/index.html" }
   ]
 }

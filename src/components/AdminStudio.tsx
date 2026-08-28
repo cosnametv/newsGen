@@ -1722,17 +1722,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     {hasMedia && (
                       <div>
                         <label className={labelClass} htmlFor="hero-footer-name">
-                          Footer name
+                          Photo credit / caption
                         </label>
                         <input
                           id="hero-footer-name"
                           type="text"
                           value={imageCaption}
                           onChange={(e) => setImageCaption(e.target.value)}
-                          placeholder="Shown under the image on the article"
+                          placeholder="Photographer, agency, or licence (shown under the image)"
                           maxLength={300}
                           className={fieldClass}
                         />
+                        <p className="text-[11px] text-neutral-500 mt-1">
+                          Use original or licensed media only. Name the source so the article can show a credit.
+                        </p>
                       </div>
                     )}
               </div>

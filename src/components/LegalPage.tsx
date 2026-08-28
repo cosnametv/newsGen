@@ -93,7 +93,9 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docId, onBack }) => {
       <article className="space-y-8">
         <header className="space-y-3 border-b border-neutral-200 pb-6">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
-            {SITE.name} · Legal
+            {docId === 'about' || docId === 'contact'
+              ? SITE.name
+              : `${SITE.name} · Legal`}
           </p>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-900">
             {doc.title}

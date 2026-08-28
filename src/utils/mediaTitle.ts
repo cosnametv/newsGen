@@ -63,3 +63,14 @@ export function resolveImageCaption(
   }
   return '';
 }
+
+/** Visible alt text: caption/credit first, then headline. */
+export function mediaAltText(
+  caption?: string | null,
+  title?: string | null
+): string {
+  const cap = String(caption || '').trim();
+  if (cap && !isGenericUploadName(cap)) return cap;
+  const headline = String(title || '').trim();
+  return headline || 'GenZ TV News';
+}

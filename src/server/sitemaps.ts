@@ -13,6 +13,7 @@ const PAGE_PATHS = [
   '/privacy',
   '/terms',
   '/editorial-guidelines',
+  '/disclaimer',
   '/contact',
   '/about',
 ];

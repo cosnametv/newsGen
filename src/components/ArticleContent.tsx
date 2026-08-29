@@ -163,12 +163,12 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
         if (imageMatch) {
           const [, alt, src] = imageMatch;
           return (
-            <figure key={key} className="my-4 rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100">
+            <figure key={key} className="my-4 rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 w-fit max-w-full mx-auto">
               <img
                 src={src}
                 alt={alt || 'Article image'}
                 referrerPolicy="no-referrer"
-                className="w-full max-h-[520px] object-cover"
+                className="block h-auto w-auto max-w-full max-h-[min(80vh,720px)] mx-auto"
                 loading="lazy"
               />
               <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">

@@ -1700,17 +1700,16 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     )}
 
                     {hasMedia && (
-                      <figure className="rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100">
-                        <div className="aspect-video">
+                      <figure className="rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 w-fit max-w-full">
                           <ArticleMedia
                             imageUrl={imageUrl}
                             videoUrl={videoUrl}
                             alt={imageCaption || 'Hero media preview'}
-                            className="w-full h-full"
+                            className="w-full"
+                            fit="contain"
                             playback="player"
                             controls={Boolean(videoUrl)}
                           />
-                        </div>
                         {imageCaption.trim() ? (
                           <figcaption className="p-2.5 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
                             {imageCaption.trim()}

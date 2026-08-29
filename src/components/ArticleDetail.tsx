@@ -13,6 +13,47 @@ import { ArticleByline } from './ArticleByline';
 import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 
+function usePortraitMedia(imageUrl?: string, videoUrl?: string): boolean {
+  const [portrait, setPortrait] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPortrait(false);
+
+    const apply = (width: number, height: number) => {
+      if (cancelled || !width || !height) return;
+      setPortrait(height / width >= 1.15);
+    };
+
+    if (imageUrl) {
+      const img = new Image();
+      img.onload = () => apply(img.naturalWidth, img.naturalHeight);
+      img.src = imageUrl;
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (videoUrl) {
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => apply(video.videoWidth, video.videoHeight);
+      video.src = videoUrl;
+      return () => {
+        cancelled = true;
+        video.removeAttribute('src');
+        video.load();
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrl, videoUrl]);
+
+  return portrait;
+}
+
 interface ArticleDetailProps {
   article: Article;
   allArticles: Article[];
@@ -55,6 +96,8 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
   const others = allArticles.filter((a) => a.id !== article.id);
   const categoryKey = article.category.toLowerCase();
   const heroCaption = resolveImageCaption(article.imageCaption, article.title);
+  const hasHero = Boolean(article.imageUrl || article.videoUrl);
+  const portraitHero = usePortraitMedia(article.imageUrl, article.videoUrl);
 
   const finalRelated = others
     .filter((a) => a.category.toLowerCase() === categoryKey)
@@ -80,44 +123,78 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 
       {/* Main Article Structure */}
       <article className="space-y-6">
-        {/* Title */}
-        <div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 leading-tight mb-4">
-            {article.title}
-          </h1>
-
-          {/* Article Subtitle Callout matching reference design */}
-          <div className="border-l-[4px] border-red-600 bg-neutral-50 text-neutral-700 p-4 sm:p-5 rounded-r-xl font-medium text-sm sm:text-base leading-relaxed mb-4">
-            {article.subtitle}
+        {hasHero && portraitHero ? (
+          <div className="flex flex-col md:grid md:grid-cols-[minmax(15rem,40%)_minmax(0,1fr)] gap-4 md:gap-5 md:items-start">
+            <figure className="order-2 md:order-1 mx-auto w-fit max-w-full rounded-2xl overflow-hidden bg-neutral-50 border border-neutral-200 shadow-xs min-w-0">
+              <ArticleMedia
+                imageUrl={article.imageUrl}
+                videoUrl={article.videoUrl}
+                alt={mediaAltText(heroCaption || article.imageCaption, article.title)}
+                className="w-full"
+                fit="rail"
+                playback="player"
+                controls={Boolean(article.videoUrl)}
+                loading="eager"
+              />
+              {heroCaption ? (
+                <figcaption className="p-2 sm:p-3 text-[10px] sm:text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center break-words">
+                  Photo: {heroCaption}
+                </figcaption>
+              ) : null}
+            </figure>
+            <div className="order-1 md:order-2 min-w-0">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-neutral-900 leading-tight mb-3 sm:mb-4 break-words">
+                {article.title}
+              </h1>
+              {article.subtitle ? (
+                <div className="border-l-[4px] border-red-600 bg-neutral-50 text-neutral-700 p-3.5 sm:p-5 rounded-r-xl font-medium text-sm sm:text-base leading-relaxed mb-3 sm:mb-4">
+                  {article.subtitle}
+                </div>
+              ) : null}
+              <ArticleByline
+                article={article}
+                showTime
+                className="text-sm sm:text-[15px] leading-relaxed break-words"
+              />
+            </div>
           </div>
-
-          <ArticleByline
-            article={article}
-            showTime
-            className="text-sm sm:text-[15px] leading-relaxed"
-          />
-        </div>
-
-        {/* Hero Article Media — caption is image name only, never article title */}
-        {(article.imageUrl || article.videoUrl) && (
-          <figure className="rounded-2xl overflow-hidden bg-neutral-100 border border-neutral-200 shadow-xs">
-            <ArticleMedia
-              imageUrl={article.imageUrl}
-              videoUrl={article.videoUrl}
-              alt={mediaAltText(heroCaption || article.imageCaption, article.title)}
-              className="w-full"
-              imgClassName="w-full max-h-[460px] object-cover"
-              videoClassName="w-full max-h-[460px] object-cover bg-black"
-              playback="player"
-              controls={Boolean(article.videoUrl)}
-              loading="eager"
-            />
-            {heroCaption ? (
-              <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
-                Photo: {heroCaption}
-              </figcaption>
+        ) : (
+          <>
+            <div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-neutral-900 leading-tight mb-4">
+                {article.title}
+              </h1>
+              {article.subtitle ? (
+                <div className="border-l-[4px] border-red-600 bg-neutral-50 text-neutral-700 p-4 sm:p-5 rounded-r-xl font-medium text-sm sm:text-base leading-relaxed mb-4">
+                  {article.subtitle}
+                </div>
+              ) : null}
+              <ArticleByline
+                article={article}
+                showTime
+                className="text-sm sm:text-[15px] leading-relaxed"
+              />
+            </div>
+            {hasHero ? (
+              <figure className="rounded-2xl overflow-hidden bg-neutral-50 border border-neutral-200 shadow-xs w-fit max-w-full mx-auto">
+                <ArticleMedia
+                  imageUrl={article.imageUrl}
+                  videoUrl={article.videoUrl}
+                  alt={mediaAltText(heroCaption || article.imageCaption, article.title)}
+                  className="w-full"
+                  fit="contain"
+                  playback="player"
+                  controls={Boolean(article.videoUrl)}
+                  loading="eager"
+                />
+                {heroCaption ? (
+                  <figcaption className="p-3 text-xs text-neutral-500 bg-neutral-50 border-t border-neutral-200 italic text-center">
+                    Photo: {heroCaption}
+                  </figcaption>
+                ) : null}
+              </figure>
             ) : null}
-          </figure>
+          </>
         )}
 
         {/* Main Article Body Text */}

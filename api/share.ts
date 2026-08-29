@@ -130,27 +130,6 @@ function titleFromSlug(pathname: string): string {
   return tail.replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-function firstContentImage(content?: string | null): string {
-  const text = String(content || '');
-  const markdown = text.match(/!\[[^\]]*\]\(\s*(<?)(https?:[^)\s>]+)\1?\s*\)/i);
-  if (markdown?.[2]) return markdown[2].trim();
-  const html = text.match(/<img[^>]+src=["'](https?:[^"']+)["']/i);
-  if (html?.[1]) return html[1].trim();
-  return '';
-}
-
-function isUsableImage(url?: string | null): boolean {
-  const raw = String(url || '').trim();
-  if (!raw || raw.startsWith('data:')) return false;
-  if (/photo-1504711434969|images\.unsplash\.com\/photo-150471|og-default\.png/i.test(raw)) {
-    return false;
-  }
-  if (/\.(mp4|webm|mov|m4v|avi|mkv|ogv|ogg|3gp|heic|heif|svg)(\?|$)/i.test(raw)) {
-    return false;
-  }
-  return /^(https?:)?\/\//i.test(raw) || raw.startsWith('/');
-}
-
 function defaultLogo(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/og-default.png`;
 }
@@ -161,22 +140,7 @@ function videoPosterUrl(origin: string, slug: string): string {
 }
 
 function absoluteImage(origin: string, article: ShareArticle): string {
-  const candidates = [article.image_url, firstContentImage(article.content)];
-  for (const candidate of candidates) {
-    if (!isUsableImage(candidate)) continue;
-    let raw = String(candidate).trim();
-    if (raw.startsWith('//')) raw = `https:${raw}`;
-    if (raw.startsWith('/')) return `${origin.replace(/\/+$/, '')}${raw}`;
-    if (/^http:\/\//i.test(raw)) raw = raw.replace(/^http:\/\//i, 'https://');
-    try {
-      const parsed = new URL(raw);
-      parsed.protocol = 'https:';
-      return parsed.toString();
-    } catch {
-      continue;
-    }
-  }
-  if (String(article.video_url || '').trim()) {
+  if (article.slug) {
     return videoPosterUrl(origin, article.slug);
   }
   return defaultLogo(origin);

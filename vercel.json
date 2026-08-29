@@ -9,7 +9,7 @@
     "api/share.ts": { "maxDuration": 15 },
     "api/og-image.ts": {
       "maxDuration": 30,
-      "includeFiles": "node_modules/ffmpeg-static/**"
+      "includeFiles": "{api/fonts/**,node_modules/ffmpeg-static/**}"
     }
   },
   "headers": [

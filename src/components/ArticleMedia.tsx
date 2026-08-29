@@ -13,6 +13,8 @@ interface ArticleMediaProps {
    * player: show the poster until play, then load the file.
    */
   playback?: 'thumbnail' | 'player';
+  /** cover crops to the box (listings). contain shows the full frame. rail is a portrait column. */
+  fit?: 'cover' | 'contain' | 'rail';
   controls?: boolean;
   muted?: boolean;
   loading?: 'lazy' | 'eager';
@@ -62,6 +64,15 @@ function Still({
   return <div className="h-full w-full min-h-[8rem] bg-neutral-900" />;
 }
 
+const CONTAIN_STILL =
+  'mx-auto block h-auto w-auto max-w-full max-h-[min(80vh,720px)]';
+const CONTAIN_VIDEO =
+  'mx-auto block h-auto w-auto max-w-full max-h-[min(80vh,720px)]';
+const RAIL_STILL =
+  'mx-auto block h-auto w-auto max-w-full max-h-[min(52vh,26rem)] md:max-h-[min(72vh,640px)]';
+const RAIL_VIDEO =
+  'mx-auto block h-auto w-auto max-w-full max-h-[min(52vh,26rem)] md:max-h-[min(72vh,640px)]';
+
 /** Article media: posters on listings, mp4 only after play on the story page. */
 export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   imageUrl,
@@ -71,6 +82,7 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   imgClassName = 'w-full h-full object-cover',
   videoClassName = 'w-full h-full object-cover',
   playback = 'thumbnail',
+  fit = 'cover',
   controls = false,
   muted = false,
   loading = 'lazy',
@@ -79,6 +91,14 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
   const [started, setStarted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hasVideo = Boolean(videoUrl);
+  const contain = fit === 'contain' || fit === 'rail';
+  const wrapClass = contain
+    ? `relative w-fit max-w-full mx-auto ${className}`
+    : `relative ${className}`;
+  const stillClass =
+    fit === 'rail' ? RAIL_STILL : fit === 'contain' ? CONTAIN_STILL : imgClassName;
+  const playClass =
+    fit === 'rail' ? RAIL_VIDEO : fit === 'contain' ? CONTAIN_VIDEO : videoClassName;
 
   useEffect(() => {
     setStarted(false);
@@ -93,12 +113,12 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
 
   if (hasVideo && playback === 'player' && started && videoUrl) {
     return (
-      <div className={`relative ${className}`}>
+      <div className={wrapClass}>
         <video
           ref={videoRef}
           src={videoUrl}
           poster={imageUrl || undefined}
-          className={videoClassName}
+          className={playClass}
           controls={controls}
           muted={muted}
           playsInline
@@ -113,11 +133,11 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
 
   if (hasVideo && playback === 'player') {
     return (
-      <div className={`relative ${className}`}>
+      <div className={wrapClass}>
         <Still
           imageUrl={imageUrl}
           alt={alt}
-          imgClassName={imgClassName}
+          imgClassName={stillClass}
           loading={loading}
           fetchPriority={fetchPriority}
         />
@@ -138,11 +158,11 @@ export const ArticleMedia: React.FC<ArticleMediaProps> = ({
 
   if (imageUrl || hasVideo) {
     return (
-      <div className={`relative ${className}`}>
+      <div className={wrapClass}>
         <Still
           imageUrl={imageUrl}
           alt={alt}
-          imgClassName={imgClassName}
+          imgClassName={stillClass}
           loading={loading}
           fetchPriority={fetchPriority}
         />

@@ -5,7 +5,7 @@ import { slugLookupCandidates } from '../utils/routeMatch';
 import { isFallbackShareImage, resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 const SOCIAL_BOT =
-  /whatsapp|whatsappbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|redditbot|skypeuripreview|vkshare|preview/i;
+  /whatsapp|whatsappbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|redditbot|skypeuripreview|vkshare/i;
 
 type ShareArticle = {
   title: string;
@@ -25,14 +25,15 @@ type ShareReq = IncomingMessage & {
 
 let spaHtmlCache: { html: string; at: number } | null = null;
 
-export function isShareCrawler(userAgent?: string | string[] | null): boolean {
+export function looksLikeBrowser(userAgent?: string | string[] | null): boolean {
   const ua = Array.isArray(userAgent) ? userAgent[0] : userAgent || '';
-  return SOCIAL_BOT.test(ua) || /googlebot|bingbot|applebot|w3c_validator/i.test(ua);
+  return /Mozilla\/|AppleWebKit\/|Chrome\/|Safari\/|Firefox\//i.test(ua);
 }
 
-function isSocialShareBot(userAgent?: string | string[] | null): boolean {
+export function isShareCrawler(userAgent?: string | string[] | null): boolean {
   const ua = Array.isArray(userAgent) ? userAgent[0] : userAgent || '';
-  return SOCIAL_BOT.test(ua);
+  if (looksLikeBrowser(ua)) return false;
+  return SOCIAL_BOT.test(ua) || /googlebot|bingbot|applebot|w3c_validator/i.test(ua);
 }
 
 function envValue(...names: string[]): string {
@@ -305,11 +306,8 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
     <meta itemprop="image" content="${escapeHtml(share.image)}" />
   </head>
   <body>
-    <article>
-      <p><img src="${escapeHtml(share.image)}" alt="${escapeHtml(share.title)}" /></p>
-      <h1>${escapeHtml(share.title)}</h1>
-      <p>${escapeHtml(share.description)}</p>
-    </article>
+    <div id="root"></div>
+    <p><a href="${escapeHtml(share.url)}">${escapeHtml(share.title)}</a></p>
   </body>
 </html>`;
 }
@@ -343,7 +341,6 @@ async function loadSpaHtml(origin: string): Promise<string | null> {
 export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
   const origin = requestOrigin(req);
   const slug = slugFromRequest(req);
-  const social = isSocialShareBot(req.headers['user-agent']);
   try {
     const article =
       (slug ? await fetchShareArticle(slug) : null) ||
@@ -354,7 +351,7 @@ export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
       res.end('Missing article path');
       return;
     }
-    const spa = social ? null : await loadSpaHtml(origin);
+    const spa = await loadSpaHtml(origin);
     const html = spa
       ? injectShareTags(spa, article, origin)
       : renderShareHtml(article, origin);

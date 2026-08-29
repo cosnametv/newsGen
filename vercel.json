@@ -6,7 +6,10 @@
     "api/news/[...path].ts": { "maxDuration": 30 },
     "api/settings.ts": { "maxDuration": 30 },
     "api/admin/studio.ts": { "maxDuration": 30 },
-    "api/share.ts": { "maxDuration": 15 },
+    "api/share.ts": {
+      "maxDuration": 15,
+      "includeFiles": "dist/index.html"
+    },
     "api/og-image.ts": {
       "maxDuration": 30,
       "includeFiles": "{api/fonts/**,node_modules/ffmpeg-static/**}"

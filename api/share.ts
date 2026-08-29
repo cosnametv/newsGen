@@ -1,7 +1,12 @@
 /**
  * WhatsApp/Facebook share cards. Kept self-contained (no src/ imports) so
  * this function cannot crash at boot the way the Node share preview did.
+ *
+ * Browsers always receive the real SPA. The image+headline card is never
+ * shown as a page — crawlers only need Open Graph tags in <head>.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 const SITE = {
   name: 'GenZ TV News',
   url: 'https://www.genztvnews.co.ke',
@@ -182,12 +187,6 @@ function absoluteImage(origin: string, article: ShareArticle): string {
   return defaultLogo(origin);
 }
 
-function isShareBot(ua: string): boolean {
-  return /whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|preview|bot|crawler|spider|embedly|iframely/i.test(
-    ua
-  );
-}
-
 function isFixedOgSize(url: string): boolean {
   return /og-default\.png/i.test(url);
 }
@@ -250,19 +249,48 @@ function injectSpa(
   return next;
 }
 
-async function spaHtml(origin: string): Promise<string | null> {
+function spaFromDisk(): string | null {
+  const files = [
+    join(process.cwd(), 'dist', 'index.html'),
+    join(process.cwd(), '.vercel', 'output', 'static', 'index.html'),
+    join('/var/task', 'dist', 'index.html'),
+    join('/var/task', 'index.html'),
+  ];
+  for (const file of files) {
+    try {
+      if (!existsSync(file)) continue;
+      const html = readFileSync(file, 'utf8');
+      if (html.includes('<div id="root">') && !html.includes('/src/main')) return html;
+    } catch {
+      /* try the next path */
+    }
+  }
+  return null;
+}
+
+function isSpaDocument(html: string): boolean {
+  return html.includes('<div id="root">') && !html.includes('/src/main');
+}
+
+async function fetchSpa(url: string): Promise<string | null> {
   try {
-    const res = await fetch(`${origin}/`, {
+    const res = await fetch(url, {
       headers: { Accept: 'text/html' },
       redirect: 'follow',
     });
     if (!res.ok) return null;
     const html = await res.text();
-    if (!html.includes('<div id="root">') || html.includes('/src/main')) return null;
-    return html;
+    return isSpaDocument(html) ? html : null;
   } catch {
     return null;
   }
+}
+
+async function spaHtml(origin: string): Promise<string | null> {
+  const fromDisk = spaFromDisk();
+  if (fromDisk) return fromDisk;
+  const base = origin.replace(/\/+$/, '');
+  return (await fetchSpa(`${base}/index.html`)) || (await fetchSpa(`${base}/`));
 }
 
 async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
@@ -336,11 +364,23 @@ function shareHtml(article: ShareArticle, origin: string): string {
     <meta name="twitter:image" content="${escapeHtml(image)}" />
   </head>
   <body>
-    <article>
-      <p><img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" /></p>
-      <h1>${escapeHtml(title)}</h1>
-      <p>${escapeHtml(description)}</p>
-    </article>
+    <div id="root"></div>
+    <p><a href="${escapeHtml(url)}">${escapeHtml(title)}</a></p>
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        if (!/Mozilla|AppleWebKit|Chrome|Safari|Firefox/i.test(ua)) return;
+        fetch('/index.html', { credentials: 'same-origin' })
+          .then(function (r) { return r.text(); })
+          .then(function (html) {
+            if (html.indexOf('id="root"') === -1) return;
+            document.open();
+            document.write(html);
+            document.close();
+          })
+          .catch(function () {});
+      })();
+    </script>
   </body>
 </html>`;
 }
@@ -356,14 +396,11 @@ export default async function handler(req: NodeReq, res: NodeRes) {
         slug,
         image_url: SITE.defaultOgImage,
       };
-    const bot = isShareBot(header(req, 'user-agent'));
-    let html = shareHtml(article, origin);
-    if (!bot) {
-      const spa = await spaHtml(origin);
-      if (spa) html = injectSpa(spa, article, origin);
-    }
+    const spa = await spaHtml(origin);
+    const html = spa ? injectSpa(spa, article, origin) : shareHtml(article, origin);
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Vary', 'User-Agent');
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
     res.end(html);
   } catch (err) {

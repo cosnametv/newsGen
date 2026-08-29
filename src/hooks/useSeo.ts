@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { SITE, absoluteUrl, buildPageTitle, mergeKeywords, siteOrigin } from '../config/site';
 import { categoryPath } from '../utils/categoryPath';
-import { resolveShareImage, shareImageMime } from '../utils/shareImage';
+import { isFallbackShareImage, resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 export interface SeoProps {
   title?: string | null;
@@ -159,16 +159,21 @@ export function useSeo({
       imageType
     );
     upsertMeta('meta[property="og:image:alt"]', { property: 'og:image:alt' }, pageTitle);
-    upsertMeta(
-      'meta[property="og:image:width"]',
-      { property: 'og:image:width' },
-      String(SITE.ogImageWidth)
-    );
-    upsertMeta(
-      'meta[property="og:image:height"]',
-      { property: 'og:image:height' },
-      String(SITE.ogImageHeight)
-    );
+    if (isFallbackShareImage(pageImage)) {
+      upsertMeta(
+        'meta[property="og:image:width"]',
+        { property: 'og:image:width' },
+        String(SITE.ogImageWidth)
+      );
+      upsertMeta(
+        'meta[property="og:image:height"]',
+        { property: 'og:image:height' },
+        String(SITE.ogImageHeight)
+      );
+    } else {
+      removeMeta('meta[property="og:image:width"]');
+      removeMeta('meta[property="og:image:height"]');
+    }
 
     upsertMeta('meta[name="twitter:card"]', { name: 'twitter:card' }, 'summary_large_image');
     upsertMeta('meta[name="twitter:site"]', { name: 'twitter:site' }, SITE.twitterHandle);

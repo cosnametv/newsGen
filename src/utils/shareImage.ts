@@ -42,10 +42,24 @@ export function firstContentImage(content?: string | null): string {
   return '';
 }
 
+function toAbsoluteHttps(origin: string, url: string): string {
+  let raw = url.trim();
+  if (raw.startsWith('//')) raw = `https:${raw}`;
+  if (raw.startsWith('/')) return `${originBase(origin)}${raw}`;
+  if (/^http:\/\//i.test(raw)) raw = raw.replace(/^http:\/\//i, 'https://');
+  try {
+    const parsed = new URL(raw);
+    parsed.protocol = 'https:';
+    parsed.pathname = parsed.pathname.replace(/ /g, '%20');
+    return parsed.toString();
+  } catch {
+    return defaultShareImage(origin);
+  }
+}
+
 /**
- * Article share image for WhatsApp/Facebook.
- * Always use /api/og-image for article links so WhatsApp gets a generated
- * 1200x630 JPEG with the story URL on the card.
+ * Use the story photo as-is so WhatsApp shows the full image.
+ * Only video stories without a still go through /api/og-image.
  */
 export function resolveShareImage(
   origin: string,
@@ -53,16 +67,12 @@ export function resolveShareImage(
   content?: string | null,
   options?: { videoUrl?: string | null; slug?: string | null }
 ): string {
-  const slug = String(options?.slug || '');
-  if (/article\//i.test(slug)) {
-    return videoPosterShareUrl(origin, slug);
+  for (const candidate of [imageUrl, firstContentImage(content)]) {
+    if (!isUsableShareImage(candidate)) continue;
+    return toAbsoluteHttps(origin, String(candidate));
   }
-  const hasMedia =
-    isUsableShareImage(imageUrl) ||
-    isUsableShareImage(firstContentImage(content)) ||
-    Boolean(String(options?.videoUrl || '').trim());
-  if (hasMedia && slug) {
-    return videoPosterShareUrl(origin, slug);
+  if (String(options?.videoUrl || '').trim() && options?.slug) {
+    return videoPosterShareUrl(origin, options.slug);
   }
   return defaultShareImage(origin);
 }

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createClient } from '@supabase/supabase-js';
 import { SITE, buildPageTitle } from '../config/site';
 import { slugLookupCandidates } from '../utils/routeMatch';
-import { resolveShareImage, shareImageMime } from '../utils/shareImage';
+import { isFallbackShareImage, resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 const SOCIAL_BOT =
   /whatsapp|whatsappbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|redditbot|skypeuripreview|vkshare|preview/i;
@@ -208,6 +208,19 @@ function setMeta(
   return html.replace(/<\/head>/i, `    ${tag}\n  </head>`);
 }
 
+function removeMeta(html: string, attr: 'property' | 'name', key: string): string {
+  const re = new RegExp(`\\s*<meta\\s[^>]*${attr}=["']${key}["'][^>]*>`, 'gis');
+  return html.replace(re, '');
+}
+
+function applyOgImageSize(html: string, image: string): string {
+  if (isFallbackShareImage(image)) {
+    let next = setMeta(html, 'property', 'og:image:width', String(SITE.ogImageWidth));
+    return setMeta(next, 'property', 'og:image:height', String(SITE.ogImageHeight));
+  }
+  return removeMeta(removeMeta(html, 'property', 'og:image:width'), 'property', 'og:image:height');
+}
+
 function injectShareTags(html: string, article: ShareArticle, origin: string) {
   const share = shareFields(article, origin);
   let next = html.replace(
@@ -233,8 +246,7 @@ function injectShareTags(html: string, article: ShareArticle, origin: string) {
   next = setMeta(next, 'property', 'og:image:secure_url', share.image);
   next = setMeta(next, 'property', 'og:image:alt', share.title);
   next = setMeta(next, 'property', 'og:image:type', share.imageType);
-  next = setMeta(next, 'property', 'og:image:width', String(SITE.ogImageWidth));
-  next = setMeta(next, 'property', 'og:image:height', String(SITE.ogImageHeight));
+  next = applyOgImageSize(next, share.image);
   next = setMeta(next, 'name', 'twitter:card', 'summary_large_image');
   next = setMeta(next, 'name', 'twitter:title', share.title);
   next = setMeta(next, 'name', 'twitter:description', share.description);
@@ -276,8 +288,12 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
     <meta property="og:image:secure_url" content="${escapeHtml(share.image)}" />
     <meta property="og:image:type" content="${escapeHtml(share.imageType)}" />
     <meta property="og:image:alt" content="${escapeHtml(share.title)}" />
-    <meta property="og:image:width" content="${SITE.ogImageWidth}" />
-    <meta property="og:image:height" content="${SITE.ogImageHeight}" />
+    ${
+      isFallbackShareImage(share.image)
+        ? `<meta property="og:image:width" content="${SITE.ogImageWidth}" />
+    <meta property="og:image:height" content="${SITE.ogImageHeight}" />`
+        : ''
+    }
     <meta property="article:published_time" content="${escapeHtml(share.published)}" />
     <meta property="article:author" content="${escapeHtml(share.author)}" />
     <meta property="article:section" content="${escapeHtml(share.section)}" />
@@ -290,7 +306,7 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
   </head>
   <body>
     <article>
-      <p><img src="${escapeHtml(share.image)}" alt="${escapeHtml(share.title)}" width="1200" height="630" /></p>
+      <p><img src="${escapeHtml(share.image)}" alt="${escapeHtml(share.title)}" /></p>
       <h1>${escapeHtml(share.title)}</h1>
       <p>${escapeHtml(share.description)}</p>
     </article>

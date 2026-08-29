@@ -1,19 +1,17 @@
 /**
- * Landscape JPEG for WhatsApp/Facebook. Builds a 1200x630 card from the
- * story photo or video, then stamps the article URL on the bar.
+ * Still JPEG for WhatsApp/Facebook when a story is video-only.
+ * Keeps the native aspect ratio — no crop and no letterbox bars.
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const SITE_URL = 'https://www.genztvnews.co.ke';
-const OG_W = 1200;
-const OG_H = 630;
-const FIT_VF = `scale=${OG_W}:${OG_H}:force_original_aspect_ratio=decrease,pad=${OG_W}:${OG_H}:(ow-iw)/2:(oh-ih)/2:0x161a20`;
+const SCALE_VF = 'scale=1600:1600:force_original_aspect_ratio=decrease';
 const LOGO_OG = /og-default\.png/i;
 const NEWSPAPER_OG =
   /photo-1504711434969|images\.unsplash\.com\/photo-150471/i;
@@ -122,61 +120,6 @@ async function ffmpegBin(): Promise<string> {
   return name;
 }
 
-function articlePublicPath(slug?: string | null): string {
-  const raw = String(slug || '').trim();
-  if (!raw) return '/';
-  return raw.startsWith('/') ? raw : `/article/${raw}`;
-}
-
-function shareLinkLabel(origin: string, slug?: string | null): string {
-  const host = origin.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  const pathName = articlePublicPath(slug);
-  const full = `${host}${pathName}`;
-  if (full.length <= 72) return full;
-  return `${full.slice(0, 69)}...`;
-}
-
-function escapeDrawtext(value: string): string {
-  return String(value || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, '\u2019')
-    .replace(/:/g, '\\:')
-    .replace(/%/g, '\\%');
-}
-
-function ffmpegFontfile(fontPath: string): string {
-  return fontPath.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '$1\\:');
-}
-
-function shareFontPath(): string {
-  const names = ['ShareSans.ttf', 'LiberationSans-Regular.ttf'];
-  const roots = [
-    path.join(process.cwd(), 'api', 'fonts'),
-    path.join(process.cwd(), 'fonts'),
-    '/var/task/api/fonts',
-  ];
-  for (const root of roots) {
-    for (const name of names) {
-      const candidate = path.join(root, name);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  const system = [
-    'C:/Windows/Fonts/arial.ttf',
-    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
-    '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
-  ];
-  return system.find((file) => existsSync(file)) || '';
-}
-
-function fitAndLinkFilter(link: string): string {
-  let vf = `${FIT_VF},drawbox=x=0:y=${OG_H - 88}:w=${OG_W}:h=88:color=black@0.8:t=fill`;
-  const font = shareFontPath();
-  if (!font) return vf;
-  vf += `,drawtext=fontfile='${ffmpegFontfile(font)}':text='${escapeDrawtext(link)}':fontsize=28:fontcolor=white:x=36:y=${OG_H - 52}`;
-  return vf;
-}
-
 async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
   const supabaseUrl = env('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/+$/, '');
   const key = env(
@@ -220,9 +163,8 @@ async function fetchBytes(
   }
 }
 
-async function extractFrame(videoUrl: string, link: string): Promise<Buffer | null> {
+async function extractFrame(videoUrl: string): Promise<Buffer | null> {
   const bin = await ffmpegBin();
-  const vf = fitAndLinkFilter(link);
   const out = path.join(os.tmpdir(), `og-${Date.now()}-${Math.random().toString(16).slice(2)}.jpg`);
   const runs: string[][] = [
     [
@@ -238,7 +180,7 @@ async function extractFrame(videoUrl: string, link: string): Promise<Buffer | nu
       '-frames:v',
       '1',
       '-vf',
-      vf,
+      SCALE_VF,
       '-q:v',
       '4',
       '-y',
@@ -255,7 +197,7 @@ async function extractFrame(videoUrl: string, link: string): Promise<Buffer | nu
       '-frames:v',
       '1',
       '-vf',
-      vf,
+      SCALE_VF,
       '-q:v',
       '4',
       '-y',
@@ -271,8 +213,6 @@ async function extractFrame(videoUrl: string, link: string): Promise<Buffer | nu
       videoUrl,
       '-frames:v',
       '1',
-      '-vf',
-      FIT_VF,
       '-q:v',
       '4',
       '-y',
@@ -295,55 +235,6 @@ async function extractFrame(videoUrl: string, link: string): Promise<Buffer | nu
     }
     return null;
   } finally {
-    await unlink(out).catch(() => {});
-  }
-}
-
-function extFromType(type: string): string {
-  if (type.includes('png')) return 'png';
-  if (type.includes('webp')) return 'webp';
-  if (type.includes('gif')) return 'gif';
-  return 'jpg';
-}
-
-async function toOgCard(input: Buffer, ext = 'jpg', link = ''): Promise<Buffer | null> {
-  const bin = await ffmpegBin();
-  const token = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const inp = path.join(os.tmpdir(), `ogi-${token}.${ext}`);
-  const out = path.join(os.tmpdir(), `ogo-${token}.jpg`);
-  await writeFile(inp, input);
-  const filters = [fitAndLinkFilter(link), FIT_VF];
-  try {
-    for (const vf of filters) {
-      try {
-        await execFileAsync(
-          bin,
-          [
-            '-hide_banner',
-            '-loglevel',
-            'error',
-            '-i',
-            inp,
-            '-frames:v',
-            '1',
-            '-vf',
-            vf,
-            '-q:v',
-            '4',
-            '-y',
-            out,
-          ],
-          { timeout: 15000, windowsHide: true, maxBuffer: 1024 * 1024 }
-        );
-        const body = await readFile(out);
-        if (body.length > 32) return body;
-      } catch {
-        /* try without the URL overlay if drawtext is unavailable */
-      }
-    }
-    return null;
-  } finally {
-    await unlink(inp).catch(() => {});
     await unlink(out).catch(() => {});
   }
 }
@@ -380,37 +271,22 @@ export default async function handler(req: NodeReq, res: NodeRes) {
       return SITE_URL;
     })();
   const slug = slugFromReq(req);
-  const link = shareLinkLabel(origin, slug);
 
   try {
     const article = slug ? await fetchArticle(slug) : null;
-    const cardLink = shareLinkLabel(origin, article?.slug || slug);
     if (isUsableImage(article?.image_url)) {
       const existing = await fetchBytes(String(article?.image_url));
       if (existing) {
-        const card = await toOgCard(existing.body, extFromType(existing.type), cardLink);
-        if (card) {
-          sendImage(res, card, 'image/jpeg');
-          return;
-        }
+        sendImage(res, existing.body, existing.type);
+        return;
       }
     }
 
     const videoUrl = String(article?.video_url || '').trim();
     if (videoUrl && /^https?:\/\//i.test(videoUrl)) {
-      const frame = await extractFrame(videoUrl, cardLink);
+      const frame = await extractFrame(videoUrl);
       if (frame) {
         sendImage(res, frame, 'image/jpeg', 'public, max-age=3600, s-maxage=86400');
-        return;
-      }
-    }
-
-    const logoUrl = `${origin.replace(/\/+$/, '')}/og-default.png`;
-    const logo = await fetchBytes(logoUrl);
-    if (logo) {
-      const card = await toOgCard(logo.body, extFromType(logo.type), cardLink || link);
-      if (card) {
-        sendImage(res, card, 'image/jpeg', 'public, max-age=3600, s-maxage=86400');
         return;
       }
     }

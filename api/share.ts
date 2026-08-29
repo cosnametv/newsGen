@@ -130,6 +130,27 @@ function titleFromSlug(pathname: string): string {
   return tail.replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
+function firstContentImage(content?: string | null): string {
+  const text = String(content || '');
+  const markdown = text.match(/!\[[^\]]*\]\(\s*(<?)(https?:[^)\s>]+)\1?\s*\)/i);
+  if (markdown?.[2]) return markdown[2].trim();
+  const html = text.match(/<img[^>]+src=["'](https?:[^"']+)["']/i);
+  if (html?.[1]) return html[1].trim();
+  return '';
+}
+
+function isUsableImage(url?: string | null): boolean {
+  const raw = String(url || '').trim();
+  if (!raw || raw.startsWith('data:')) return false;
+  if (/photo-1504711434969|images\.unsplash\.com\/photo-150471|og-default\.png/i.test(raw)) {
+    return false;
+  }
+  if (/\.(mp4|webm|mov|m4v|avi|mkv|ogv|ogg|3gp|heic|heif|svg)(\?|$)/i.test(raw)) {
+    return false;
+  }
+  return /^(https?:)?\/\//i.test(raw) || raw.startsWith('/');
+}
+
 function defaultLogo(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/og-default.png`;
 }
@@ -140,7 +161,22 @@ function videoPosterUrl(origin: string, slug: string): string {
 }
 
 function absoluteImage(origin: string, article: ShareArticle): string {
-  if (article.slug) {
+  const candidates = [article.image_url, firstContentImage(article.content)];
+  for (const candidate of candidates) {
+    if (!isUsableImage(candidate)) continue;
+    let raw = String(candidate).trim();
+    if (raw.startsWith('//')) raw = `https:${raw}`;
+    if (raw.startsWith('/')) return `${origin.replace(/\/+$/, '')}${raw}`;
+    if (/^http:\/\//i.test(raw)) raw = raw.replace(/^http:\/\//i, 'https://');
+    try {
+      const parsed = new URL(raw);
+      parsed.protocol = 'https:';
+      return parsed.toString();
+    } catch {
+      continue;
+    }
+  }
+  if (String(article.video_url || '').trim()) {
     return videoPosterUrl(origin, article.slug);
   }
   return defaultLogo(origin);
@@ -150,6 +186,10 @@ function isShareBot(ua: string): boolean {
   return /whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|preview|bot|crawler|spider|embedly|iframely/i.test(
     ua
   );
+}
+
+function isFixedOgSize(url: string): boolean {
+  return /og-default\.png/i.test(url);
 }
 
 function setMeta(
@@ -162,6 +202,19 @@ function setMeta(
   const tag = `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`;
   if (re.test(html)) return html.replace(re, tag);
   return html.replace(/<\/head>/i, `    ${tag}\n  </head>`);
+}
+
+function removeMeta(html: string, attr: 'property' | 'name', key: string): string {
+  const re = new RegExp(`\\s*<meta\\s[^>]*${attr}=["']${key}["'][^>]*>`, 'gis');
+  return html.replace(re, '');
+}
+
+function applyOgImageSize(html: string, image: string): string {
+  if (isFixedOgSize(image)) {
+    let next = setMeta(html, 'property', 'og:image:width', String(SITE.ogImageWidth));
+    return setMeta(next, 'property', 'og:image:height', String(SITE.ogImageHeight));
+  }
+  return removeMeta(removeMeta(html, 'property', 'og:image:width'), 'property', 'og:image:height');
 }
 
 function injectSpa(
@@ -190,6 +243,7 @@ function injectSpa(
   next = setMeta(next, 'property', 'og:url', url);
   next = setMeta(next, 'property', 'og:image', image);
   next = setMeta(next, 'property', 'og:image:secure_url', image);
+  next = applyOgImageSize(next, image);
   next = setMeta(next, 'name', 'twitter:title', title);
   next = setMeta(next, 'name', 'twitter:description', description);
   next = setMeta(next, 'name', 'twitter:image', image);
@@ -269,8 +323,12 @@ function shareHtml(article: ShareArticle, origin: string): string {
     <meta property="og:image" content="${escapeHtml(image)}" />
     <meta property="og:image:secure_url" content="${escapeHtml(image)}" />
     <meta property="og:image:type" content="${imageType}" />
-    <meta property="og:image:width" content="${SITE.ogImageWidth}" />
-    <meta property="og:image:height" content="${SITE.ogImageHeight}" />
+    ${
+      isFixedOgSize(image)
+        ? `<meta property="og:image:width" content="${SITE.ogImageWidth}" />
+    <meta property="og:image:height" content="${SITE.ogImageHeight}" />`
+        : ''
+    }
     <meta property="og:image:alt" content="${escapeHtml(title)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
@@ -279,7 +337,7 @@ function shareHtml(article: ShareArticle, origin: string): string {
   </head>
   <body>
     <article>
-      <p><img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" width="1200" height="630" /></p>
+      <p><img src="${escapeHtml(image)}" alt="${escapeHtml(title)}" /></p>
       <h1>${escapeHtml(title)}</h1>
       <p>${escapeHtml(description)}</p>
     </article>

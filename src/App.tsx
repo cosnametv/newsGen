@@ -51,7 +51,6 @@ import {
 import { publicSupabase } from './utils/studioClient';
 import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
-import { useAdsterra } from './hooks/useAdsterra';
 import { AdsterraNative, AdsterraStrip } from './components/AdSlot';
 import { SITE, mergeKeywords } from './config/site';
 import {
@@ -181,8 +180,6 @@ export default function App() {
 
   // Light Mode Only
   const isDarkMode = false;
-
-  useAdsterra(!showAdmin);
 
   // Dynamic SEO / document naming
   useSeo(

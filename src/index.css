@@ -13,20 +13,3 @@
 .ad-native-slider::-webkit-scrollbar {
   display: none;
 }
-
-.ad-native-frame {
-  width: 916px;
-  min-width: 916px;
-  height: 240px;
-}
-
-@media (min-width: 768px) {
-  .ad-native-slider {
-    overflow: visible !important;
-  }
-  .ad-native-frame {
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
-  }
-}

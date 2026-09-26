@@ -51,7 +51,8 @@ import {
 import { publicSupabase } from './utils/studioClient';
 import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
-import { useMonetagAds } from './hooks/useMonetagAds';
+import { useAdsterra } from './hooks/useAdsterra';
+import { AdsterraNative, AdsterraStrip } from './components/AdSlot';
 import { SITE, mergeKeywords } from './config/site';
 import {
   LEGAL_PATHS,
@@ -181,7 +182,7 @@ export default function App() {
   // Light Mode Only
   const isDarkMode = false;
 
-  useMonetagAds(SITE.enableThirdPartyAds && !showAdmin);
+  useAdsterra(!showAdmin);
 
   // Dynamic SEO / document naming
   useSeo(
@@ -846,7 +847,8 @@ export default function App() {
         ) : (
           /* Main Feed View */
           <div className="space-y-5">
-            {/* Top Grid: Featured Hero Story + Trending Sidebar */}
+            <AdsterraStrip />
+
             {activeCategory === 'All' && !searchQuery && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:items-start">
                 <div className="lg:col-span-8 min-w-0">
@@ -864,7 +866,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Category page title */}
             {activeCategory !== 'All' && !searchQuery && (
               <div className="flex items-center gap-2 pb-1 border-b-2 border-neutral-200">
                 <span className="w-1 h-6 bg-red-600 rounded-full" />
@@ -874,7 +875,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Search results title on main feed */}
             {searchQuery.trim() && (
               <div className="flex items-baseline gap-2 pb-1 border-b-2 border-neutral-200">
                 <span className="w-1 h-6 bg-red-600 rounded-full shrink-0 self-center" />
@@ -887,7 +887,6 @@ export default function App() {
               </div>
             )}
 
-            {/* News Articles Grid / Feed */}
             {filteredArticles.length === 0 ? (
               <div className="text-center py-12 border border-neutral-200 p-6 space-y-3">
                 <Sparkles className="w-10 h-10 text-red-500 mx-auto" />
@@ -905,28 +904,28 @@ export default function App() {
                 </button>
               </div>
             ) : activeCategory === 'All' && !searchQuery ? (
-              /* Group by Subtopic Section */
               <div className="space-y-8">
-                {adminSettings.categories.map((subTopic) => {
-                    const subArticles = articles
+                {adminSettings.categories
+                  .map((subTopic) => ({
+                    subTopic,
+                    subArticles: articles
                       .filter((art) => art.category === subTopic)
-                      .slice(0, 3);
-
-                    if (subArticles.length === 0) return null;
-
-                    return (
-                      <section key={subTopic} className="space-y-3">
-                        {/* Subtopic Header with Title and More Link */}
+                      .slice(0, 3),
+                  }))
+                  .filter((group) => group.subArticles.length > 0)
+                  .map((group) => (
+                    <React.Fragment key={group.subTopic}>
+                      <section className="space-y-3">
                         <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
                           <div className="flex items-center gap-2">
                             <span className="w-1 h-5 bg-red-600 rounded-full" />
                             <h3 className="text-lg font-extrabold tracking-tight text-neutral-900 uppercase">
-                              {subTopic}
+                              {group.subTopic}
                             </h3>
                           </div>
 
                           <button
-                            onClick={() => handleSelectCategory(subTopic)}
+                            onClick={() => handleSelectCategory(group.subTopic)}
                             className="flex items-center gap-1 text-xs font-extrabold text-red-600 hover:text-red-700 uppercase tracking-wider group transition-colors"
                           >
                             <span>More</span>
@@ -934,9 +933,8 @@ export default function App() {
                           </button>
                         </div>
 
-                        {/* 3 Article Cards */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {subArticles.map((article) => (
+                          {group.subArticles.map((article) => (
                             <ArticleCard
                               key={article.id}
                               article={article}
@@ -945,17 +943,28 @@ export default function App() {
                           ))}
                         </div>
                       </section>
-                    );
-                  })}
+                      {['politics', 'sports', 'entertainment'].includes(
+                        group.subTopic.toLowerCase()
+                      ) ? (
+                        <AdsterraNative />
+                      ) : null}
+                    </React.Fragment>
+                  ))}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredArticles.map((article) => (
-                  <ArticleCard
-                    key={article.id}
-                    article={article}
-                    onSelectArticle={handleSelectArticle}
-                  />
+                {filteredArticles.map((article, idx) => (
+                  <React.Fragment key={article.id}>
+                    <ArticleCard
+                      article={article}
+                      onSelectArticle={handleSelectArticle}
+                    />
+                    {(idx + 1) % 6 === 0 ? (
+                      <div className="col-span-full">
+                        <AdsterraNative />
+                      </div>
+                    ) : null}
+                  </React.Fragment>
                 ))}
               </div>
             )}

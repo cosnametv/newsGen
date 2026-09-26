@@ -37,6 +37,8 @@ import {
   Images,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -1179,6 +1181,17 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     if (ok) setNewCategory('');
   };
 
+  const moveCategory = async (name: string, dir: -1 | 1) => {
+    const i = settings.categories.indexOf(name);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= settings.categories.length) return;
+    const categories = [...settings.categories];
+    const swap = categories[i];
+    categories[i] = categories[j];
+    categories[j] = swap;
+    await saveSettings({ ...settings, categories }, 'Navbar order updated.');
+  };
+
   const requestRemoveCategory = (name: string) => {
     if (settings.categories.length <= 1) {
       showSettingsMsg('Keep at least one category.');
@@ -1968,11 +1981,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   <h4 className="font-bold text-sm text-neutral-900">Categories</h4>
                 </div>
                 <p className="text-[11px] text-neutral-500">
-                  Categories appear in the publish form and site navigation.
+                  Categories appear in the publish form and site navigation. The order here is the navbar order (after Home). Use the arrows to move a category, e.g. News first.
                 </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {settings.categories.map((cat) => (
+                <div className="grid grid-cols-1 gap-2">
+                  {settings.categories.map((cat, idx) => (
                     <div
                       key={cat}
                       className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 min-w-0"
@@ -1980,15 +1993,37 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       <p className="text-sm font-semibold text-neutral-900 truncate">
                         {cat}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => requestRemoveCategory(cat)}
-                        disabled={settingsSaving}
-                        className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 shrink-0"
-                        title="Remove category"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => moveCategory(cat, -1)}
+                          disabled={settingsSaving || idx === 0}
+                          className="p-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
+                          title="Move up in navbar"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveCategory(cat, 1)}
+                          disabled={
+                            settingsSaving || idx === settings.categories.length - 1
+                          }
+                          className="p-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
+                          title="Move down in navbar"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestRemoveCategory(cat)}
+                          disabled={settingsSaving}
+                          className="p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50"
+                          title="Remove category"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

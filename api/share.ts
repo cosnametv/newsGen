@@ -216,6 +216,13 @@ function applyOgImageSize(html: string, image: string): string {
   return removeMeta(removeMeta(html, 'property', 'og:image:width'), 'property', 'og:image:height');
 }
 
+function setLinkRel(html: string, rel: string, href: string): string {
+  const re = new RegExp(`<link\\s[^>]*rel=["']${rel}["'][^>]*>`, 'i');
+  const tag = `<link rel="${rel}" href="${escapeHtml(href)}" />`;
+  if (re.test(html)) return html.replace(re, tag);
+  return html.replace(/<\/head>/i, `    ${tag}\n  </head>`);
+}
+
 function injectSpa(
   html: string,
   article: ShareArticle,
@@ -234,6 +241,13 @@ function injectSpa(
   let next = html.replace(
     /<title>[\s\S]*?<\/title>/i,
     `<title>${escapeHtml(pageTitle)}</title>`
+  );
+  next = setLinkRel(next, 'canonical', url);
+  next = setMeta(
+    next,
+    'name',
+    'robots',
+    'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
   );
   next = setMeta(next, 'name', 'description', description);
   next = setMeta(next, 'property', 'og:type', 'article');
@@ -385,17 +399,36 @@ function shareHtml(article: ShareArticle, origin: string): string {
 </html>`;
 }
 
+function goneHtml(origin: string): string {
+  return `<!doctype html>
+<html lang="${SITE.language}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Story not found | ${escapeHtml(SITE.name)}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="canonical" href="${escapeHtml(origin)}/" />
+  </head>
+  <body>
+    <p>This story is no longer available.</p>
+    <p><a href="${escapeHtml(origin)}/">Back to ${escapeHtml(SITE.name)}</a></p>
+  </body>
+</html>`;
+}
+
 export default async function handler(req: NodeReq, res: NodeRes) {
   const origin = originFrom(req);
   const slug = slugFromReq(req) || '/';
   try {
-    const article =
-      (await fetchArticle(slug)) || {
-        title: titleFromSlug(slug),
-        subtitle: SITE.description,
-        slug,
-        image_url: SITE.defaultOgImage,
-      };
+    const article = await fetchArticle(slug);
+    if (!article) {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120');
+      res.end(goneHtml(origin));
+      return;
+    }
     const spa = await spaHtml(origin);
     const html = spa ? injectSpa(spa, article, origin) : shareHtml(article, origin);
     res.statusCode = 200;
@@ -406,18 +439,9 @@ export default async function handler(req: NodeReq, res: NodeRes) {
   } catch (err) {
     console.error('Share preview failed:', err);
     if (res.headersSent) return;
-    res.statusCode = 200;
+    res.statusCode = 404;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(
-      shareHtml(
-        {
-          title: titleFromSlug(slug),
-          subtitle: SITE.description,
-          slug,
-          image_url: SITE.defaultOgImage,
-        },
-        origin
-      )
-    );
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.end(goneHtml(origin));
   }
 }

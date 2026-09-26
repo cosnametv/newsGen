@@ -342,13 +342,18 @@ export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
   const origin = requestOrigin(req);
   const slug = slugFromRequest(req);
   try {
-    const article =
-      (slug ? await fetchShareArticle(slug) : null) ||
-      (slug ? fallbackArticle(slug) : null);
+    const article = slug ? await fetchShareArticle(slug) : null;
     if (!article) {
-      res.statusCode = 400;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('Missing article path');
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120');
+      res.end(`<!doctype html><html lang="${SITE.language}"><head>
+<meta charset="UTF-8" /><title>Story not found</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="canonical" href="${escapeHtml(origin)}/" />
+</head><body><p>This story is no longer available.</p>
+<p><a href="${escapeHtml(origin)}/">Back to ${escapeHtml(SITE.name)}</a></p></body></html>`);
       return;
     }
     const spa = await loadSpaHtml(origin);
@@ -362,10 +367,10 @@ export async function handleSharePreview(req: ShareReq, res: ServerResponse) {
     res.end(html);
   } catch (err) {
     console.error('Share preview failed:', err);
-    const article = slug ? fallbackArticle(slug) : fallbackArticle('/');
-    res.statusCode = 200;
+    res.statusCode = 404;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
-    res.end(renderShareHtml(article, origin));
+    res.end('Story not found');
   }
 }

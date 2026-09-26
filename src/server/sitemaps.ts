@@ -45,6 +45,29 @@ export function articlePath(slug: string): string {
   return clean.startsWith('/') ? clean : `/${clean}`;
 }
 
+/** Only published article URLs that still exist in the database. */
+export function isLiveSitemapArticle(row: SitemapArticle): boolean {
+  const title = String(row.title || '').trim();
+  const slug = articlePath(row.slug);
+  if (!title) return false;
+  if (!/^\/article\/.+/i.test(slug)) return false;
+  const published = new Date(row.published_at).getTime();
+  return Number.isFinite(published);
+}
+
+export function liveSitemapArticles(rows: SitemapArticle[]): SitemapArticle[] {
+  const seen = new Set<string>();
+  const out: SitemapArticle[] = [];
+  for (const row of rows) {
+    if (!isLiveSitemapArticle(row)) continue;
+    const loc = articlePath(row.slug).toLowerCase();
+    if (seen.has(loc)) continue;
+    seen.add(loc);
+    out.push(row);
+  }
+  return out;
+}
+
 function isoDate(value?: string | null): string | null {
   if (!value) return null;
   const time = new Date(value).getTime();
@@ -161,7 +184,7 @@ ${urls.join('\n')}
 }
 
 export function sitemapArticlesXml(origin: string, rows: SitemapArticle[]): string {
-  const urls = rows.map((row) => {
+  const urls = liveSitemapArticles(rows).map((row) => {
     const lastmod = isoDate(row.updated_at || row.published_at);
     return urlEntry({
       loc: `${origin}${articlePath(row.slug)}`,
@@ -182,7 +205,7 @@ ${urls.join('\n')}
 
 export function sitemapNewsXml(origin: string, rows: SitemapArticle[]): string {
   const cutoff = Date.now() - NEWS_WINDOW_MS;
-  const recent = rows
+  const recent = liveSitemapArticles(rows)
     .filter((row) => {
       const published = new Date(row.published_at).getTime();
       return Number.isFinite(published) && published >= cutoff;
@@ -216,11 +239,12 @@ export function buildSitemapFiles(
   rows: SitemapArticle[] = [],
   categories: string[] = []
 ): Record<string, string> {
-  const latest = rows[0]?.updated_at || rows[0]?.published_at || null;
+  const live = liveSitemapArticles(rows);
+  const latest = live[0]?.updated_at || live[0]?.published_at || null;
   return {
     'sitemap.xml': sitemapIndexXml(origin, latest),
     'sitemap-pages.xml': sitemapPagesXml(origin, categories),
-    'sitemap-articles.xml': sitemapArticlesXml(origin, rows),
-    'sitemap-news.xml': sitemapNewsXml(origin, rows),
+    'sitemap-articles.xml': sitemapArticlesXml(origin, live),
+    'sitemap-news.xml': sitemapNewsXml(origin, live),
   };
 }

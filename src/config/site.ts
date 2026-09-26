@@ -52,8 +52,6 @@ export const SITE = {
     location: 'Nairobi, Kenya',
     country: 'Kenya',
   },
-  /** Monetag and similar networks. Keep off while Google reviews AdSense. */
-  enableThirdPartyAds: false,
 } as const;
 
 export function siteOrigin(): string {

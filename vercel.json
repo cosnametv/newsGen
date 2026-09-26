@@ -6,6 +6,7 @@
     "api/news/[...path].ts": { "maxDuration": 30 },
     "api/settings.ts": { "maxDuration": 30 },
     "api/admin/studio.ts": { "maxDuration": 30 },
+    "api/sitemap.ts": { "maxDuration": 15 },
     "api/share.ts": {
       "maxDuration": 15,
       "includeFiles": "dist/index.html"
@@ -16,13 +17,6 @@
     }
   },
   "headers": [
-    {
-      "source": "/ads.txt",
-      "headers": [
-        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=300, s-maxage=600" }
-      ]
-    },
     {
       "source": "/sitemap.xml",
       "headers": [
@@ -39,6 +33,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap?kind=index"
+    },
+    {
+      "source": "/sitemap-:kind.xml",
+      "destination": "/api/sitemap?kind=:kind"
+    },
     {
       "source": "/article/:path*",
       "destination": "/api/share?slug=/article/:path*"

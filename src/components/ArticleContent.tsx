@@ -144,8 +144,15 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 }
 
 /** Renders article body with Markdown (+ legacy bracket tags). */
-export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
-  if (!content?.trim()) return null;
+export const ArticleContent: React.FC<{
+  content: string;
+  midSlot?: React.ReactNode;
+}> = ({ content, midSlot }) => {
+  if (!content?.trim()) {
+    return midSlot ? (
+      <div className="py-5 my-2 border-y border-neutral-100">{midSlot}</div>
+    ) : null;
+  }
 
   const blocks = content
     .replace(/\r\n/g, '\n')
@@ -153,10 +160,13 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
     .map((b) => b.trim())
     .filter(Boolean);
 
-  return (
-    <div className="max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
-      {blocks.map((block, idx) => {
-        const key = `block-${idx}`;
+  const splitAt =
+    midSlot && blocks.length >= 3
+      ? Math.max(1, Math.floor(blocks.length / 2))
+      : -1;
+
+  const renderBlock = (block: string, idx: number) => {
+    const key = `block-${idx}`;
 
         // Inline / block images: ![alt](https://...)
         const imageMatch = block.match(/^!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)$/i);
@@ -279,7 +289,23 @@ export const ArticleContent: React.FC<{ content: string }> = ({ content }) => {
             {renderInline(block, key)}
           </p>
         );
-      })}
+  };
+
+  return (
+    <div className="max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
+      {blocks.map((block, idx) => (
+        <React.Fragment key={`wrap-${idx}`}>
+          {idx === splitAt ? (
+            <div className="py-5 my-2 border-y border-neutral-100">
+              {midSlot}
+            </div>
+          ) : null}
+          {renderBlock(block, idx)}
+        </React.Fragment>
+      ))}
+      {splitAt < 0 && midSlot ? (
+        <div className="py-5 my-2 border-y border-neutral-100">{midSlot}</div>
+      ) : null}
     </div>
   );
 };

@@ -10,6 +10,7 @@ import { ArticleContent } from './ArticleContent';
 import { formatPublishedDate } from '../utils/date';
 import { mediaAltText, resolveImageCaption } from '../utils/mediaTitle';
 import { ArticleByline } from './ArticleByline';
+import { AdsterraNative, AdsterraRail, AdsterraStrip } from './AdSlot';
 import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 
@@ -109,8 +110,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
     .slice(0, 3);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
-      {/* Top Navigation */}
+    <div className="py-2 px-3 sm:px-6 lg:px-10 xl:px-16">
       <div className="flex items-center justify-between gap-3 mb-6 pb-4 border-b border-neutral-200">
         <button
           onClick={onBack}
@@ -121,8 +121,8 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         </button>
       </div>
 
-      {/* Main Article Structure */}
-      <article className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_160px] gap-6 lg:gap-8 items-start">
+        <article className="min-w-0 space-y-6">
         {hasHero && portraitHero ? (
           <div className="flex flex-col md:grid md:grid-cols-[minmax(15rem,40%)_minmax(0,1fr)] gap-4 md:gap-5 md:items-start">
             <figure className="order-2 md:order-1 mx-auto w-fit max-w-full rounded-2xl overflow-hidden bg-neutral-50 border border-neutral-200 shadow-xs min-w-0">
@@ -198,7 +198,10 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         )}
 
         {/* Main Article Body Text */}
-        <ArticleContent content={article.content} />
+        <ArticleContent
+          content={article.content}
+          midSlot={<AdsterraNative />}
+        />
 
         {/* Article Tags */}
         {article.tags && article.tags.length > 0 && (
@@ -239,6 +242,12 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             <span>{copiedLink ? 'Copied Link' : 'Share this article'}</span>
           </button>
         </div>
+        </article>
+
+        <aside className="hidden lg:flex justify-center lg:sticky lg:top-24 pt-1">
+          <AdsterraRail />
+        </aside>
+      </div>
 
         {/* RELATED NEWS SECTION */}
         {finalRelated.length > 0 && (
@@ -266,6 +275,10 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             </div>
           </section>
         )}
+
+        <div className="mt-8">
+          <AdsterraStrip />
+        </div>
 
         {/* YOU MIGHT BE INTERESTED SECTION */}
         {finalInterested.length > 0 && (
@@ -302,7 +315,6 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             </div>
           </section>
         )}
-      </article>
     </div>
   );
 };

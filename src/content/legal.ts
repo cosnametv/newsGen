@@ -90,23 +90,21 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '6. Cookies and similar technologies',
         paragraphs: [
-          `We and our service providers may use cookies, local storage, pixels, and similar technologies to keep sessions secure, remember preferences, measure readership, and (when advertising is enabled) deliver or limit ads. You can control cookies through your browser settings. Blocking cookies may affect login, studio tools, or other features.`,
-          `Essential cookies are used to operate the Service. Analytics cookies help us understand which stories are read. Advertising cookies, when in use, help partners show ads and measure campaigns. Details of advertising partners appear in the following section.`,
+          `We and our service providers may use cookies, local storage, pixels, and similar technologies to keep sessions secure, remember preferences, measure readership, and deliver or limit ads. You can control cookies through your browser settings. Blocking cookies may affect login, studio tools, or other features.`,
+          `Essential cookies are used to operate the Service. Analytics cookies help us understand which stories are read. Advertising cookies help partners show ads and measure campaigns.`,
         ],
       },
       {
         heading: '7. Advertising',
         paragraphs: [
-          `The Service may display advertising to support independent journalism. We may work with Google AdSense and other advertising partners. Those partners may collect or receive technical information (such as IP address, cookie identifiers, browser type, and pages viewed) to provide, personalise, or measure ads, subject to their own policies.`,
-          `Third-party ad networks other than Google (including formats such as pop-ups, overlays, or redirects) may be switched off during policy review or at any other time we choose. When they are off, leftover scripts or frames from those networks are not an invitation to interact with ads.`,
+          `The Service displays third-party advertising, including Adsterra, to support independent journalism. Advertising partners may collect or receive technical information (such as IP address, cookie identifiers, browser type, and pages viewed) to provide, personalise, or measure ads, subject to their own policies.`,
           `Ads are labelled as advertising where practical. Sponsored or paid-for editorial material, if any, will be identified. Advertising does not buy control over news judgement. For advertising sales, email ${SITE.contact.email}.`,
-          `Google's advertising policies and technologies are described in Google's privacy and ads documentation, including how to opt out of personalised ads where Google provides that control. We are not responsible for Google's or any other partner's independent processing.`,
         ],
       },
       {
         heading: '8. Children and third-party services',
         paragraphs: [
-          `The Service is intended for a general audience. We do not knowingly target children in a manner that creates duties beyond those imposed by applicable law. Third-party websites, embeds, and advertisements are governed by their own practices; we are not responsible for them.`,
+          `The Service is intended for a general audience. We do not knowingly target children in a manner that creates duties beyond those imposed by applicable law. Third-party websites and embeds are governed by their own practices; we are not responsible for them.`,
         ],
       },
       {
@@ -335,7 +333,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '4. Advertising',
         paragraphs: [
-          `Advertisements, including any Google ads, are not endorsements of the advertiser, product, or claim. Paid or sponsored editorial items, if published, will be labelled. See our Privacy Policy for how advertising partners may process data.`,
+          `Advertisements are not endorsements of the advertiser, product, or claim. Paid or sponsored editorial items, if published, will be labelled. See our Privacy Policy for how advertising partners may process data.`,
         ],
       },
       {

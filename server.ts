@@ -1062,7 +1062,14 @@ async function startServer() {
     if (!isShareCrawler(req.get('user-agent'))) return next();
     try {
       const article = await fetchShareArticle(pathname);
-      if (!article) return next();
+      if (!article) {
+        res.status(404);
+        res.set('X-Robots-Tag', 'noindex, nofollow');
+        res.type('html').send(
+          `<!doctype html><html lang="en-KE"><head><meta charset="UTF-8"/><title>Story not found</title><meta name="robots" content="noindex, nofollow"/></head><body><p>This story is no longer available.</p></body></html>`
+        );
+        return;
+      }
       await handleSharePreview(req, res);
     } catch (err) {
       console.error('Share preview failed:', err);

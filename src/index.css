@@ -5,6 +5,9 @@
 }
 
 .ad-native-slider {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -12,4 +15,8 @@
 
 .ad-native-slider::-webkit-scrollbar {
   display: none;
+}
+
+.ad-native-frame {
+  max-width: none;
 }

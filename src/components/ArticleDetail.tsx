@@ -205,7 +205,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 
         {/* Article Tags */}
         {article.tags && article.tags.length > 0 && (
-          <div className="pt-6 border-t border-neutral-200 flex flex-wrap items-center gap-2">
+          <div className="pt-6 flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-neutral-500 mr-2">
               TOPICS:
             </span>
@@ -251,7 +251,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 
         {/* RELATED NEWS SECTION */}
         {finalRelated.length > 0 && (
-          <section className="pt-10 border-t-2 border-neutral-200">
+          <section className="pt-10">
             <div className="flex items-center justify-between gap-3 mb-6">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-1 h-5 bg-red-600 rounded-full shrink-0" />

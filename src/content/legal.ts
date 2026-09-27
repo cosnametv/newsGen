@@ -98,7 +98,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         heading: '7. Advertising',
         paragraphs: [
           `The Service displays third-party advertising, including Adsterra, to support independent journalism. Advertising partners may collect or receive technical information (such as IP address, cookie identifiers, browser type, and pages viewed) to provide, personalise, or measure ads, subject to their own policies.`,
-          `Ads are labelled as advertising where practical. Sponsored or paid-for editorial material, if any, will be identified. Advertising does not buy control over news judgement. For advertising sales, email ${SITE.contact.email}.`,
+          `Display and native ads appear in dedicated slots, separate from editorial copy. Sponsored or paid-for editorial material, if any, will be identified. Advertising does not buy control over news judgement. For advertising sales, email ${SITE.contact.email}.`,
         ],
       },
       {

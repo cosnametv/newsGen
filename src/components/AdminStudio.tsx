@@ -69,6 +69,7 @@ import { formatPublishedDateTime } from '../utils/date';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
 import { ArticlePosterStudio } from './ArticlePosterStudio';
+import { ArticleVideoStudio } from './ArticleVideoStudio';
 import { StudioOverview } from './StudioOverview';
 
 export type AdminStudioTab = 'overview' | 'create' | 'manage' | 'posters' | 'settings';
@@ -198,6 +199,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [loggingOut, setLoggingOut] = useState(false);
   const [refreshingArticles, setRefreshingArticles] = useState(false);
   const [posterArticleId, setPosterArticleId] = useState('');
+  const [posterStudioTab, setPosterStudioTab] = useState<'image' | 'video'>(
+    'image'
+  );
   const [feedSort, setFeedSort] = useState<'latest' | 'popular' | 'trending'>('latest');
   const [feedCategory, setFeedCategory] = useState('');
   const [feedPage, setFeedPage] = useState(1);
@@ -1891,11 +1895,43 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             </div>
           </form>
         ) : activeTab === 'posters' ? (
-          <ArticlePosterStudio
-            articles={articles}
-            staff={staff}
-            seedArticleId={posterArticleId}
-          />
+          <div className="space-y-5">
+            <div className="flex rounded-xl border border-neutral-200 bg-neutral-50 p-1 w-full sm:w-fit">
+              <button
+                type="button"
+                onClick={() => setPosterStudioTab('image')}
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-extrabold transition-colors ${
+                  posterStudioTab === 'image'
+                    ? 'bg-white text-neutral-900 shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-800'
+                }`}
+              >
+                <Images className="w-3.5 h-3.5" />
+                Posters
+              </button>
+              <button
+                type="button"
+                onClick={() => setPosterStudioTab('video')}
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-extrabold transition-colors ${
+                  posterStudioTab === 'video'
+                    ? 'bg-white text-neutral-900 shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-800'
+                }`}
+              >
+                <Video className="w-3.5 h-3.5" />
+                Video
+              </button>
+            </div>
+            {posterStudioTab === 'image' ? (
+              <ArticlePosterStudio
+                articles={articles}
+                staff={staff}
+                seedArticleId={posterArticleId}
+              />
+            ) : (
+              <ArticleVideoStudio />
+            )}
+          </div>
         ) : activeTab === 'settings' ? (
           <div className="space-y-6">
             <div>

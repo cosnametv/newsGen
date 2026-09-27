@@ -51,7 +51,7 @@ import {
 import { publicSupabase } from './utils/studioClient';
 import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
-import { AdsterraNative, AdsterraStrip } from './components/AdSlot';
+import { AdsterraNative, AdsterraStickyFooter, AdsterraStrip } from './components/AdSlot';
 import { SITE, mergeKeywords } from './config/site';
 import {
   LEGAL_PATHS,
@@ -782,7 +782,7 @@ export default function App() {
         className={
           showAdmin && adminAuthenticated
             ? 'w-full flex-1 min-h-0'
-            : 'w-full max-w-screen-2xl mx-auto px-4 sm:px-6 py-4'
+            : 'w-full flex-1 max-w-screen-2xl mx-auto px-4 sm:px-6 py-4'
         }
       >
         {/* Admin Studio View at /admin/* */}
@@ -827,16 +827,19 @@ export default function App() {
             onBack={handleGoHome}
           />
         ) : selectedArticle ? (
-          /* Article Detail View (e.g. /article/explore-google-models-12HFJF) */
-          <ArticleDetail
-            article={selectedArticle}
-            allArticles={articles}
-            onBack={handleGoHome}
-            onSelectArticle={handleSelectArticle}
-            onLikeArticle={handleLikeArticle}
-            onAddComment={handleAddComment}
-            onViewRecorded={handleViewRecorded}
-          />
+          /* Article / blog view */
+          <div className="space-y-5">
+            <AdsterraStrip />
+            <ArticleDetail
+              article={selectedArticle}
+              allArticles={articles}
+              onBack={handleGoHome}
+              onSelectArticle={handleSelectArticle}
+              onLikeArticle={handleLikeArticle}
+              onAddComment={handleAddComment}
+              onViewRecorded={handleViewRecorded}
+            />
+          </div>
         ) : routePending || !deepLinkChecked ? (
           <ArticleDetailSkeleton />
         ) : !articlesReady && articles.length === 0 ? (
@@ -973,6 +976,7 @@ export default function App() {
       <Footer
         onOpenLegal={handleOpenLegal}
       />
+      {!showAdmin && !legalDoc ? <AdsterraStickyFooter /> : null}
     </div>
   );
 }

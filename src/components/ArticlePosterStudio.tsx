@@ -8,7 +8,7 @@ const SIZE = 1080;
 const RED = '#FF0000';
 const INK = '#111111';
 
-const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 300" fill="none">
+export const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 300" fill="none">
   <rect x="8" y="8" width="324" height="284" rx="36" fill="#ffffff"/>
   <line x1="122" y1="115" x2="50" y2="10" stroke="#FF0000" stroke-width="12" stroke-linecap="round"/>
   <line x1="130" y1="115" x2="228" y2="5" stroke="#FF0000" stroke-width="12" stroke-linecap="round"/>
@@ -149,6 +149,10 @@ async function loadLogo(): Promise<HTMLImageElement> {
   return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(LOGO_SVG)}`, false);
 }
 
+export async function loadStudioLogo(): Promise<HTMLImageElement> {
+  return loadLogo();
+}
+
 function drawLogo(
   ctx: CanvasRenderingContext2D,
   logo: HTMLImageElement,
@@ -178,13 +182,13 @@ function drawPoster(
   ctx.fillRect(0, 0, SIZE, SIZE);
   if (photo) drawCover(ctx, photo);
 
-  const wash = ctx.createLinearGradient(0, 260, 0, SIZE);
+  const wash = ctx.createLinearGradient(0, SIZE * 0.45, 0, SIZE);
   wash.addColorStop(0, 'rgba(8,10,16,0)');
   wash.addColorStop(0.42, 'rgba(90,0,0,0.18)');
   wash.addColorStop(0.72, 'rgba(8,10,16,0.78)');
   wash.addColorStop(1, 'rgba(8,10,16,0.96)');
   ctx.fillStyle = wash;
-  ctx.fillRect(0, 260, SIZE, SIZE - 260);
+  ctx.fillRect(0, SIZE * 0.45, SIZE, SIZE * 0.55);
 
   ctx.font = '800 24px Arial, sans-serif';
   const dateW = Math.min(520, ctx.measureText(dateLabel).width + 40);
@@ -195,9 +199,9 @@ function drawPoster(
   ctx.fillText(dateLabel, 56, 74);
 
   const cardX = 32;
-  const cardY = 520;
+  const cardH = Math.round(SIZE * 0.3);
+  const cardY = SIZE - cardH;
   const cardW = SIZE - 64;
-  const cardH = 500;
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
   roundRect(ctx, cardX, cardY, cardW, cardH, 22);
   ctx.fill();
@@ -206,39 +210,39 @@ function drawPoster(
   ctx.fillRect(cardX, SIZE - 22, cardW, 22);
 
   ctx.beginPath();
-  ctx.arc(SIZE - 118, cardY, 62, 0, Math.PI * 2);
+  ctx.arc(SIZE - 108, cardY, 48, 0, Math.PI * 2);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.lineWidth = 7;
+  ctx.lineWidth = 6;
   ctx.strokeStyle = RED;
   ctx.stroke();
-  drawLogo(ctx, logo, SIZE - 164, cardY - 42, 84);
+  drawLogo(ctx, logo, SIZE - 144, cardY - 32, 64);
 
   const quote = kind === 'quote';
   if (quote) {
     ctx.fillStyle = RED;
-    ctx.font = '700 88px Georgia, "Times New Roman", serif';
-    ctx.fillText('\u201C', cardX + 28, cardY + 86);
+    ctx.font = '700 56px Georgia, "Times New Roman", serif';
+    ctx.fillText('\u201C', cardX + 28, cardY + 54);
   } else {
     ctx.fillStyle = RED;
-    roundRect(ctx, cardX + 36, cardY + 24, 118, 40, 8);
+    roundRect(ctx, cardX + 36, cardY + 16, 100, 32, 8);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 18px Arial, sans-serif';
-    ctx.fillText('NEWS', cardX + 56, cardY + 51);
+    ctx.font = '800 15px Arial, sans-serif';
+    ctx.fillText('NEWS', cardX + 52, cardY + 38);
   }
 
   const textX = cardX + 44;
   const textW = cardW - 100;
-  const textTop = quote ? cardY + 96 : cardY + 78;
-  const textBottom = quote && byline.trim() ? SIZE - 130 : SIZE - 58;
+  const textTop = quote ? cardY + 62 : cardY + 56;
+  const textBottom = quote && byline.trim() ? SIZE - 88 : SIZE - 44;
   const { lines, size, lineHeight } = fillHeadline(
     ctx,
     headline,
     textW,
-    Math.max(80, textBottom - textTop),
-    quote ? 78 : 86,
-    28
+    Math.max(64, textBottom - textTop),
+    quote ? 48 : 52,
+    22
   );
   ctx.fillStyle = INK;
   ctx.textBaseline = 'top';
@@ -250,14 +254,14 @@ function drawPoster(
 
   if (quote && byline.trim()) {
     const byText = `By ${byline.trim()}`;
-    ctx.font = '800 24px Arial, sans-serif';
-    const byW = Math.min(cardW - 80, ctx.measureText(byText).width + 40);
-    const byY = SIZE - 92;
+    ctx.font = '800 20px Arial, sans-serif';
+    const byW = Math.min(cardW - 80, ctx.measureText(byText).width + 36);
+    const byY = SIZE - 64;
     ctx.fillStyle = RED;
-    roundRect(ctx, cardX + 36, byY - 34, byW, 46, 8);
+    roundRect(ctx, cardX + 36, byY - 28, byW, 38, 8);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(byText, cardX + 56, byY - 2);
+    ctx.fillText(byText, cardX + 54, byY - 2);
   }
 
   ctx.textAlign = 'right';

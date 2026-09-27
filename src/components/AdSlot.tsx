@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { SHELL_DARK_BG } from '../config/site';
 import {
   ADSTERRA,
   bannerSrc,
@@ -30,14 +32,6 @@ function useIsDesktop() {
   }, []);
 
   return desktop;
-}
-
-function AdLabel() {
-  return (
-    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1.5 text-center">
-      Advertisement
-    </p>
-  );
 }
 
 function nativeSrcDoc(phone: boolean) {
@@ -167,7 +161,6 @@ export function AdsterraNative({ className = '' }: { className?: string }) {
       className={`ad-native w-full max-w-full ${className}`}
       aria-label="Advertisement"
     >
-      <AdLabel />
       {isDesktop ? (
         <iframe
           ref={iframeRef}
@@ -224,7 +217,6 @@ export function AdsterraBanner({
       style={{ width }}
       aria-label="Advertisement"
     >
-      <AdLabel />
       <iframe
         title="Advertisement"
         srcDoc={srcDoc}
@@ -251,7 +243,6 @@ export function AdsterraRail({ className = '' }: { className?: string }) {
 export function AdsterraStrip({ className = '' }: { className?: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const { width, height } = ADSTERRA.banners.leaderboard;
-  const labelH = 24;
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
@@ -272,7 +263,7 @@ export function AdsterraStrip({ className = '' }: { className?: string }) {
     <div
       ref={boxRef}
       className={`w-full max-w-[728px] mx-auto overflow-hidden ${className}`}
-      style={{ height: Math.ceil((height + labelH) * scale) }}
+      style={{ height: Math.ceil((height + 2) * scale) }}
     >
       <div
         style={{
@@ -284,5 +275,62 @@ export function AdsterraStrip({ className = '' }: { className?: string }) {
         <AdsterraBanner unit="leaderboard" />
       </div>
     </div>
+  );
+}
+
+/** Sticky 728×90 at the bottom — close hides it until the user comes back. */
+export function AdsterraStickyFooter() {
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    const showAgain = () => {
+      if (document.visibilityState === 'visible') setHidden(false);
+    };
+    document.addEventListener('visibilitychange', showAgain);
+    window.addEventListener('pageshow', showAgain);
+    window.addEventListener('popstate', showAgain);
+    const push = history.pushState.bind(history);
+    const replace = history.replaceState.bind(history);
+    history.pushState = (...args) => {
+      push(...args);
+      setHidden(false);
+    };
+    history.replaceState = (...args) => {
+      replace(...args);
+      setHidden(false);
+    };
+    return () => {
+      document.removeEventListener('visibilitychange', showAgain);
+      window.removeEventListener('pageshow', showAgain);
+      window.removeEventListener('popstate', showAgain);
+      history.pushState = push;
+      history.replaceState = replace;
+    };
+  }, []);
+
+  const dismiss = () => setHidden(true);
+
+  if (hidden) return null;
+
+  return (
+    <>
+      <div
+        className={`h-[4.25rem] sm:h-[6.75rem] ${SHELL_DARK_BG}`}
+        aria-hidden
+      />
+      <div className="fixed bottom-0 inset-x-0 z-40 bg-white border-t border-neutral-200 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(0,0,0,0.12)]">
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Close advertisement"
+          className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-neutral-800 text-white hover:bg-neutral-700 shadow-sm"
+        >
+          <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+        </button>
+        <div className="px-1.5 py-1 sm:px-10 sm:py-2">
+          <AdsterraStrip />
+        </div>
+      </div>
+    </>
   );
 }

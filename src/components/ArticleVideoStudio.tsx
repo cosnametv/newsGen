@@ -35,7 +35,7 @@ function wrapLines(
     current = word;
   }
   if (current) lines.push(current);
-  return lines.slice(0, 4);
+  return lines;
 }
 
 function drawOverlay(
@@ -45,7 +45,7 @@ function drawOverlay(
   logo: HTMLImageElement | null,
   headline: string
 ) {
-  const fadeTop = h * 0.62;
+  const fadeTop = h * 0.57;
   const wash = ctx.createLinearGradient(0, fadeTop, 0, h);
   wash.addColorStop(0, 'rgba(8,10,16,0)');
   wash.addColorStop(0.35, 'rgba(8,10,16,0.35)');
@@ -62,19 +62,16 @@ function drawOverlay(
   const urlW = ctx.measureText(SITE_HOST).width;
   const pillH = urlSize + 12;
   const pillW = urlW + 18;
-  const pillX = pad;
-  const pillY = pad;
-
   ctx.fillStyle = RED;
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+    ctx.roundRect(pad, pad, pillW, pillH, 8);
   } else {
-    ctx.rect(pillX, pillY, pillW, pillH);
+    ctx.rect(pad, pad, pillW, pillH);
   }
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(SITE_HOST, pillX + 9, pillY + 6);
+  ctx.fillText(SITE_HOST, pad + 9, pad + 6);
 
   if (logo) {
     const logoH = Math.max(26, Math.round(h * 0.07));
@@ -98,23 +95,30 @@ function drawOverlay(
     ctx.drawImage(logo, logoX, logoY, logoW, logoH);
   }
 
+  const bottomPad = Math.max(12, Math.round(h * 0.028));
   const copy = headline.trim();
   if (!copy) return;
-  const maxW = w * 0.9;
-  let size = Math.max(22, Math.round(h * 0.048));
+  const x = w * 0.05;
+  const maxW = w * 0.88;
+  const textRoom = Math.max(48, h * 0.35 - bottomPad);
+  let size = Math.max(28, Math.floor(textRoom / 1.15));
   ctx.font = overlayFont(size);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   let lines = wrapLines(ctx, copy, maxW);
-  while (size > 18 && lines.length > 3) {
+  const tooBig = () =>
+    lines.length * size * 1.15 > textRoom + 1 ||
+    lines.some((line) => ctx.measureText(line).width > maxW);
+  while (size > 20 && tooBig()) {
     size -= 2;
     ctx.font = overlayFont(size);
     lines = wrapLines(ctx, copy, maxW);
   }
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  const lineH = size * 1.18;
-  const bottomPad = Math.max(12, Math.round(h * 0.028));
-  const y = h - bottomPad - lines.length * lineH;
-  const x = w * 0.05;
+  const lineH = size * 1.15;
+  const blockH = lines.length * lineH;
+  const bandTop = h * 0.65;
+  const fittedTop = h - bottomPad - blockH;
+  const y = Math.max(bandTop, fittedTop);
   ctx.fillStyle = RED;
   ctx.fillRect(x, y - 8, 8, lines.length * lineH + 4);
   ctx.fillStyle = '#ffffff';

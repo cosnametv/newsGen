@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, ImagePlus, Images, Loader2 } from 'lucide-react';
 import { Article } from '../types';
 import { SITE } from '../config/site';
+import { ensureStudioFont, studioFont } from '../utils/studioFont';
 import type { StaffProfile } from '../utils/adminAuth';
 
 const SIZE = 1080;
@@ -118,14 +119,14 @@ function fillHeadline(
   const copy = String(text || '').trim() || 'Write a headline';
   let best = { lines: [copy], size: minSize, lineHeight: minSize * 1.16 };
   for (let size = maxSize; size >= minSize; size -= 2) {
-    ctx.font = `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+    ctx.font = studioFont(size);
     const lines = wrapLines(ctx, copy, maxWidth);
     const lineHeight = size * 1.16;
     const height = lines.length * lineHeight;
     if (lines.length > 7 || height > maxHeight) continue;
     return { lines, size, lineHeight };
   }
-  ctx.font = `900 ${minSize}px "Arial Black", Impact, Arial, sans-serif`;
+  ctx.font = studioFont(minSize);
   const lineHeight = minSize * 1.16;
   const maxLines = Math.max(1, Math.floor(maxHeight / lineHeight));
   return {
@@ -190,7 +191,7 @@ function drawPoster(
   ctx.fillStyle = wash;
   ctx.fillRect(0, SIZE * 0.45, SIZE, SIZE * 0.55);
 
-  ctx.font = '800 24px Arial, sans-serif';
+  ctx.font = studioFont(24);
   const dateW = Math.min(520, ctx.measureText(dateLabel).width + 40);
   ctx.fillStyle = RED;
   roundRect(ctx, 36, 36, dateW, 56, 8);
@@ -221,14 +222,14 @@ function drawPoster(
   const quote = kind === 'quote';
   if (quote) {
     ctx.fillStyle = RED;
-    ctx.font = '700 56px Georgia, "Times New Roman", serif';
+    ctx.font = studioFont(56);
     ctx.fillText('\u201C', cardX + 28, cardY + 54);
   } else {
     ctx.fillStyle = RED;
     roundRect(ctx, cardX + 36, cardY + 16, 100, 32, 8);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 15px Arial, sans-serif';
+    ctx.font = studioFont(15);
     ctx.fillText('NEWS', cardX + 52, cardY + 38);
   }
 
@@ -246,7 +247,7 @@ function drawPoster(
   );
   ctx.fillStyle = INK;
   ctx.textBaseline = 'top';
-  ctx.font = `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+  ctx.font = studioFont(size);
   lines.forEach((line, i) => {
     ctx.fillText(line, textX, textTop + i * lineHeight);
   });
@@ -254,7 +255,7 @@ function drawPoster(
 
   if (quote && byline.trim()) {
     const byText = `By ${byline.trim()}`;
-    ctx.font = '800 20px Arial, sans-serif';
+    ctx.font = studioFont(20);
     const byW = Math.min(cardW - 80, ctx.measureText(byText).width + 36);
     const byY = SIZE - 64;
     ctx.fillStyle = RED;
@@ -266,7 +267,7 @@ function drawPoster(
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 16px Arial, sans-serif';
+  ctx.font = studioFont(16);
   ctx.fillText(SITE.url.replace(/^https?:\/\//, ''), SIZE - 48, SIZE - 7);
   ctx.restore();
 }
@@ -323,6 +324,7 @@ export const ArticlePosterStudio: React.FC<ArticlePosterStudioProps> = ({
       }
     }
 
+    await ensureStudioFont();
     const logo = await loadLogo();
     drawPoster(ctx, photo, logo, headline, byline.trim(), dateLabel, kind);
   }, [photoSrc, headline, byline, dateLabel, kind]);

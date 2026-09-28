@@ -1,10 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Loader2, Video } from 'lucide-react';
-import { loadStudioLogo, LOGO_SVG } from './ArticlePosterStudio';
+import { Download, Loader2, Play, Video } from 'lucide-react';
+import { loadStudioLogo } from './ArticlePosterStudio';
 import { SITE } from '../config/site';
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import { ensureStudioFont, studioFont } from '../utils/studioFont';
 
 const RED = '#FF0000';
 const SITE_HOST = SITE.url.replace(/^https?:\/\//, '').replace(/^www\./, '');
+
+function ensureOverlayFont(): Promise<void> {
+  return ensureStudioFont();
+}
+
+function overlayFont(size: number): string {
+  return studioFont(size);
+}
 
 function wrapLines(
   ctx: CanvasRenderingContext2D,
@@ -46,7 +56,7 @@ function drawOverlay(
 
   const pad = Math.max(10, Math.round(h * 0.025));
   const urlSize = Math.max(13, Math.round(h * 0.026));
-  ctx.font = `800 ${urlSize}px Arial, sans-serif`;
+  ctx.font = overlayFont(urlSize);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   const urlW = ctx.measureText(SITE_HOST).width;
@@ -92,11 +102,11 @@ function drawOverlay(
   if (!copy) return;
   const maxW = w * 0.9;
   let size = Math.max(22, Math.round(h * 0.048));
-  ctx.font = `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+  ctx.font = overlayFont(size);
   let lines = wrapLines(ctx, copy, maxW);
   while (size > 18 && lines.length > 3) {
     size -= 2;
-    ctx.font = `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+    ctx.font = overlayFont(size);
     lines = wrapLines(ctx, copy, maxW);
   }
   ctx.textAlign = 'left';
@@ -108,7 +118,7 @@ function drawOverlay(
   ctx.fillStyle = RED;
   ctx.fillRect(x, y - 8, 8, lines.length * lineH + 4);
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${size}px "Arial Black", Impact, Arial, sans-serif`;
+  ctx.font = overlayFont(size);
   lines.forEach((line, i) => {
     ctx.fillText(line, x + 22, y + i * lineH);
   });
@@ -155,35 +165,189 @@ function waitMs(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function pickRecorder(): { mime: string; ext: string } {
-  const options = [
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' },
-  ];
-  for (const option of options) {
-    if (
-      typeof MediaRecorder !== 'undefined' &&
-      MediaRecorder.isTypeSupported(option.mime)
-    ) {
-      return option;
+/** Nearly flat and very dark — a lead-in blank, not a night scene. */
+function isBlackScreen(source: HTMLVideoElement | HTMLCanvasElement): boolean {
+  const width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+  const height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+  if (!width || !height) return true;
+  const sampleW = 40;
+  const sampleH = Math.max(1, Math.round((height / width) * sampleW));
+  const sample = document.createElement('canvas');
+  sample.width = sampleW;
+  sample.height = sampleH;
+  const ctx = sample.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(source, 0, 0, sampleW, sampleH);
+  const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    sum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+    count += 1;
+  }
+  const mean = count ? sum / count : 0;
+  if (mean >= 16) return false;
+  let spread = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+    spread += Math.abs(luma - mean);
+  }
+  spread = count ? spread / count : 0;
+  return mean < 14 && spread < 6;
+}
+
+async function presentFrame(video: HTMLVideoElement) {
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    await new Promise<void>((resolve) => {
+      const timer = window.setTimeout(() => resolve(), 800);
+      video.requestVideoFrameCallback(() => {
+        window.clearTimeout(timer);
+        resolve();
+      });
+    });
+    return;
+  }
+  await waitMs(120);
+}
+
+function contentProbeTimes(duration: number): number[] {
+  if (!(duration > 0.15)) return [0];
+  const marks = [0.04, 0.15, 0.35, 0.6, 1, 1.6, 2.4, 3.5, duration * 0.12, duration * 0.4];
+  const times: number[] = [];
+  const limit = Math.max(0, duration - 0.06);
+  for (const mark of marks) {
+    const time = Math.min(Math.max(0, mark), limit);
+    if (!times.some((existing) => Math.abs(existing - time) < 0.07)) times.push(time);
+  }
+  return times;
+}
+
+function copyVideoFrame(video: HTMLVideoElement): HTMLCanvasElement {
+  const still = document.createElement('canvas');
+  still.width = video.videoWidth || 1;
+  still.height = video.videoHeight || 1;
+  still.getContext('2d')?.drawImage(video, 0, 0, still.width, still.height);
+  return still;
+}
+
+/** First frame that is not a black screen. Falls back to the brightest probe. */
+async function captureVisibleStill(
+  video: HTMLVideoElement
+): Promise<{ still: HTMLCanvasElement; time: number }> {
+  await waitEvent(video, 'loadedmetadata');
+  try {
+    await waitEvent(video, 'loadeddata', 8000);
+  } catch {
+    /* a seek can still produce a frame */
+  }
+  const wasMuted = video.muted;
+  video.muted = true;
+  try {
+    await video.play();
+    await presentFrame(video);
+    video.pause();
+  } catch {
+    /* keep seeking */
+  } finally {
+    video.muted = wasMuted;
+  }
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  let fallback: { still: HTMLCanvasElement; time: number } | null = null;
+  let bestMean = -1;
+  for (const time of contentProbeTimes(duration)) {
+    await seekTo(video, time);
+    await presentFrame(video);
+    if (video.readyState < 2 || !video.videoWidth) continue;
+    const still = copyVideoFrame(video);
+    if (!isBlackScreen(still)) return { still, time };
+    const sample = document.createElement('canvas');
+    sample.width = 8;
+    sample.height = 8;
+    const ctx = sample.getContext('2d', { willReadFrequently: true });
+    let mean = 0;
+    if (ctx) {
+      ctx.drawImage(still, 0, 0, 8, 8);
+      const data = ctx.getImageData(0, 0, 8, 8).data;
+      for (let i = 0; i < data.length; i += 4) {
+        mean += data[i] + data[i + 1] + data[i + 2];
+      }
+      mean /= data.length / 4;
+    }
+    if (mean > bestMean) {
+      bestMean = mean;
+      fallback = { still, time };
     }
   }
-  return { mime: '', ext: 'webm' };
+  return fallback ?? { still: copyVideoFrame(video), time: video.currentTime || 0 };
+}
+
+async function shareableVideoConfig(
+  width: number,
+  height: number
+): Promise<VideoEncoderConfig | null> {
+  if (typeof VideoEncoder === 'undefined') return null;
+  const bitrate = Math.round(Math.min(4_000_000, Math.max(1_400_000, width * height * 2.4)));
+  const codecs = ['avc1.420028', 'avc1.4d0028', 'avc1.640028', 'avc1.42001f'];
+  for (const codec of codecs) {
+    const config = {
+      codec,
+      width,
+      height,
+      bitrate,
+      framerate: 30,
+      latencyMode: 'quality',
+      avc: { format: 'avc' },
+    } as VideoEncoderConfig;
+    try {
+      const support = await VideoEncoder.isConfigSupported(config);
+      if (support.supported) return support.config ?? config;
+    } catch {
+      /* try the next profile */
+    }
+  }
+  return null;
+}
+
+async function shareableAudioConfig(
+  sampleRate: number,
+  numberOfChannels: number
+): Promise<AudioEncoderConfig | null> {
+  if (typeof AudioEncoder === 'undefined') return null;
+  const config: AudioEncoderConfig = {
+    codec: 'mp4a.40.2',
+    sampleRate,
+    numberOfChannels,
+    bitrate: 128_000,
+  };
+  try {
+    const support = await AudioEncoder.isConfigSupported(config);
+    return support.supported ? support.config ?? config : null;
+  } catch {
+    return null;
+  }
 }
 
 export const ArticleVideoStudio: React.FC = () => {
   const previewRef = useRef<HTMLVideoElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef('');
   const stopRef = useRef<(() => void) | null>(null);
+  const rawFrameRef = useRef<HTMLCanvasElement | null>(null);
+  const headlineRef = useRef('');
+  const thumbTokenRef = useRef(0);
+  const contentStartRef = useRef(0);
+  const contentReadyRef = useRef(false);
   const [videoUrl, setVideoUrl] = useState('');
   const [headline, setHeadline] = useState('');
+  const [posterUrl, setPosterUrl] = useState('');
+  const [cover, setCover] = useState(true);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [message, setMessage] = useState('');
   const [aspect, setAspect] = useState({ w: 16, h: 9 });
+
+  headlineRef.current = headline;
 
   useEffect(() => {
     return () => {
@@ -200,10 +364,34 @@ export const ArticleVideoStudio: React.FC = () => {
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
+    rawFrameRef.current = null;
+    contentStartRef.current = 0;
+    contentReadyRef.current = false;
+    setPosterUrl('');
+    setCover(true);
     setVideoUrl(url);
     setAspect({ w: 16, h: 9 });
     setMessage('');
     setProgress('');
+  };
+
+  const paintThumbnail = async (raw: HTMLCanvasElement, text: string) => {
+    const token = ++thumbTokenRef.current;
+    await ensureOverlayFont();
+    if (token !== thumbTokenRef.current) return;
+    const logo = await loadStudioLogo().catch(() => null);
+    if (token !== thumbTokenRef.current) return;
+    const out = document.createElement('canvas');
+    out.width = raw.width;
+    out.height = raw.height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(raw, 0, 0);
+    drawOverlay(ctx, out.width, out.height, logo, text);
+    if (token !== thumbTokenRef.current) return;
+    const url = out.toDataURL('image/jpeg', 0.86);
+    setPosterUrl(url);
+    if (previewRef.current) previewRef.current.poster = url;
   };
 
   useEffect(() => {
@@ -211,20 +399,33 @@ export const ArticleVideoStudio: React.FC = () => {
     if (!video || !videoUrl) return;
     let cancelled = false;
     const capturePoster = async () => {
+      const probe = document.createElement('video');
+      probe.src = videoUrl;
+      probe.muted = true;
+      probe.defaultMuted = true;
+      probe.playsInline = true;
+      probe.preload = 'auto';
+      probe.style.cssText =
+        'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+      document.body.appendChild(probe);
       try {
-        await waitEvent(video, 'loadedmetadata');
-        const length = Number.isFinite(video.duration) ? video.duration : 0;
-        await seekTo(video, length > 0.2 ? length / 2 : 0);
-        if (cancelled || video.readyState < 2) return;
-        const still = document.createElement('canvas');
-        still.width = video.videoWidth || 1;
-        still.height = video.videoHeight || 1;
-        const stillCtx = still.getContext('2d');
-        stillCtx?.drawImage(video, 0, 0, still.width, still.height);
-        video.poster = still.toDataURL('image/jpeg', 0.78);
-        await seekTo(video, 0);
+        const { still, time } = await captureVisibleStill(probe);
+        if (cancelled) return;
+        rawFrameRef.current = still;
+        contentStartRef.current = time;
+        contentReadyRef.current = true;
+        await paintThumbnail(still, headlineRef.current);
+        if (cancelled) return;
+        if (video.paused && video.currentTime < 0.12 && time > 0.12) {
+          await seekTo(video, time);
+        }
       } catch {
         /* keep default poster */
+      } finally {
+        probe.pause();
+        probe.removeAttribute('src');
+        probe.load();
+        probe.remove();
       }
     };
     void capturePoster();
@@ -232,6 +433,46 @@ export const ArticleVideoStudio: React.FC = () => {
       cancelled = true;
     };
   }, [videoUrl]);
+
+  useEffect(() => {
+    const raw = rawFrameRef.current;
+    if (!raw || !videoUrl) return;
+    let cancelled = false;
+    void paintThumbnail(raw, headline).catch(() => {
+      if (!cancelled) {
+        /* keep the last thumbnail */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [headline, videoUrl]);
+
+  useEffect(() => {
+    if (!videoUrl || (cover && posterUrl)) return;
+    const video = previewRef.current;
+    const canvas = overlayRef.current;
+    if (!video || !canvas) return;
+    let cancelled = false;
+    const paint = async () => {
+      await ensureOverlayFont();
+      if (cancelled) return;
+      const logo = await loadStudioLogo().catch(() => null);
+      if (cancelled) return;
+      const w = video.videoWidth || 1280;
+      const h = video.videoHeight || 720;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, w, h);
+      drawOverlay(ctx, w, h, logo, headline);
+    };
+    void paint();
+    return () => {
+      cancelled = true;
+    };
+  }, [cover, posterUrl, videoUrl, headline, aspect]);
 
   const loadOverlayLogo = async (): Promise<HTMLImageElement | null> => {
     return loadStudioLogo();
@@ -243,13 +484,14 @@ export const ArticleVideoStudio: React.FC = () => {
       setMessage('Upload a video first.');
       return;
     }
-    if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
-      setMessage('This browser cannot export video. Try Chrome or Edge.');
+    if (typeof VideoEncoder === 'undefined') {
+      setMessage('This browser cannot export a video you can share. Try Chrome or Edge.');
       return;
     }
     setBusy(true);
     setMessage('');
     setProgress('Preparing…');
+    await ensureOverlayFont();
     let exportVideo: HTMLVideoElement | null = null;
     let audioCtx: AudioContext | null = null;
     try {
@@ -277,90 +519,178 @@ export const ArticleVideoStudio: React.FC = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Could not draw the video.');
 
-      const canvasStream = canvas.captureStream(30);
-      const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
-      try {
-        audioCtx = new (window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext)();
-        await audioCtx.resume();
-        const source = audioCtx.createMediaElementSource(exportVideo);
-        const dest = audioCtx.createMediaStreamDestination();
-        source.connect(dest);
-        dest.stream.getAudioTracks().forEach((track) => tracks.push(track));
-      } catch {
-        /* video-only export */
+      const videoConfig = await shareableVideoConfig(w, h);
+      if (!videoConfig) {
+        throw new Error('This browser cannot make a video you can share. Try Chrome or Edge.');
       }
-
-      const { mime, ext } = pickRecorder();
-      const recorder = mime
-        ? new MediaRecorder(new MediaStream(tracks), { mimeType: mime })
-        : new MediaRecorder(new MediaStream(tracks));
-      const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
-      };
-
-      const done = new Promise<Blob>((resolve, reject) => {
-        recorder.onerror = () => reject(new Error('Recording failed.'));
-        recorder.onstop = () =>
-          resolve(new Blob(chunks, { type: recorder.mimeType || 'video/webm' }));
+      const sampleRate = 48000;
+      const channels = 2;
+      const audioConfig = await shareableAudioConfig(sampleRate, channels);
+      const target = new ArrayBufferTarget();
+      const muxer = new Muxer({
+        target,
+        video: { codec: 'avc', width: w, height: h, frameRate: 30 },
+        ...(audioConfig
+          ? {
+              audio: {
+                codec: 'aac' as const,
+                sampleRate,
+                numberOfChannels: channels,
+              },
+            }
+          : {}),
+        fastStart: 'in-memory',
+        firstTimestampBehavior: 'offset',
       });
 
+      let encodeError: Error | null = null;
+      const videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (err) => {
+          encodeError = err instanceof Error ? err : new Error('Could not encode the video.');
+        },
+      });
+      videoEncoder.configure(videoConfig);
+
+      let audioEncoder: AudioEncoder | null = null;
+      let captureAudio = false;
+      let processor: ScriptProcessorNode | null = null;
+      if (audioConfig) {
+        audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          error: (err) => {
+            encodeError = err instanceof Error ? err : new Error('Could not encode the audio.');
+          },
+        });
+        audioEncoder.configure(audioConfig);
+        audioCtx = new AudioContext({ sampleRate });
+        await audioCtx.resume();
+        const source = audioCtx.createMediaElementSource(exportVideo);
+        processor = audioCtx.createScriptProcessor(4096, channels, channels);
+        const silent = audioCtx.createGain();
+        silent.gain.value = 0;
+        source.connect(processor);
+        processor.connect(silent);
+        silent.connect(audioCtx.destination);
+        let audioUs = 0;
+        processor.onaudioprocess = (event) => {
+          if (!captureAudio || !audioEncoder || audioEncoder.state !== 'configured') return;
+          const input = event.inputBuffer;
+          const frames = input.length;
+          const planar = new Float32Array(frames * channels);
+          for (let channel = 0; channel < channels; channel += 1) {
+            planar.set(
+              input.getChannelData(Math.min(channel, input.numberOfChannels - 1)),
+              channel * frames
+            );
+          }
+          const audioData = new AudioData({
+            format: 'f32-planar',
+            sampleRate,
+            numberOfFrames: frames,
+            numberOfChannels: channels,
+            timestamp: audioUs,
+            data: planar,
+          });
+          audioUs += Math.round((frames / sampleRate) * 1_000_000);
+          try {
+            audioEncoder.encode(audioData);
+          } catch {
+            /* encoder already closed */
+          }
+          audioData.close();
+        };
+      }
+
       let raf = 0;
-      const paint = () => {
+      let lastTimestamp = -1;
+      let lastKey = -1;
+      const encodePicture = (origin: number, keyFrame: boolean) => {
+        if (!exportVideo || exportVideo.readyState < 2) return false;
+        if (videoEncoder.state !== 'configured' || videoEncoder.encodeQueueSize > 10) return false;
+        const timestamp = Math.max(0, Math.round((exportVideo.currentTime - origin) * 1_000_000));
+        if (timestamp <= lastTimestamp) return false;
+        ctx.drawImage(exportVideo, 0, 0, w, h);
+        drawOverlay(ctx, w, h, logo, headline);
+        const frame = new VideoFrame(canvas, { timestamp });
+        videoEncoder.encode(frame, { keyFrame });
+        frame.close();
+        lastTimestamp = timestamp;
+        if (keyFrame) lastKey = timestamp;
+        return true;
+      };
+      const paint = (origin: number) => {
         if (!exportVideo) return;
-        if (exportVideo.readyState >= 2) {
-          ctx.drawImage(exportVideo, 0, 0, w, h);
-          drawOverlay(ctx, w, h, logo, headline);
-        }
+        encodePicture(origin, lastKey < 0 || lastTimestamp - lastKey >= 2_000_000);
         const length = exportVideo.duration || 0;
         if (length > 0) {
           setProgress(
             `Rendering ${exportVideo.currentTime.toFixed(0)}s / ${length.toFixed(0)}s`
           );
         }
-        raf = requestAnimationFrame(paint);
+        raf = requestAnimationFrame(() => paint(origin));
       };
 
       stopRef.current = () => {
+        captureAudio = false;
         cancelAnimationFrame(raf);
         try {
           exportVideo?.pause();
         } catch {
           /* ignore */
         }
-        if (recorder.state !== 'inactive') recorder.stop();
       };
 
-      const length = Number.isFinite(exportVideo.duration) ? exportVideo.duration : 0;
-      const mid = length > 0.2 ? length / 2 : 0;
       setProgress('Capturing thumbnail…');
-      await seekTo(exportVideo, mid);
-      paint();
-      const videoTrack = canvasStream.getVideoTracks()[0] as MediaStreamTrack & {
-        requestFrame?: () => void;
-      };
-      videoTrack.requestFrame?.();
-      recorder.start(100);
-      await waitMs(450);
-      await seekTo(exportVideo, 0);
-      videoTrack.requestFrame?.();
+      let startAt = contentReadyRef.current ? contentStartRef.current : 0;
+      if (!contentReadyRef.current) {
+        try {
+          const found = await captureVisibleStill(exportVideo);
+          startAt = found.time;
+          contentStartRef.current = startAt;
+          contentReadyRef.current = true;
+        } catch {
+          startAt = 0;
+        }
+      }
+      await seekTo(exportVideo, startAt);
+      await presentFrame(exportVideo);
+      if (isBlackScreen(exportVideo)) {
+        const found = await captureVisibleStill(exportVideo);
+        startAt = found.time;
+        contentStartRef.current = startAt;
+        contentReadyRef.current = true;
+        await seekTo(exportVideo, startAt);
+        await presentFrame(exportVideo);
+      }
+      if (!encodePicture(startAt, true)) {
+        throw new Error('Could not read a picture from that video.');
+      }
+      captureAudio = true;
+      paint(startAt);
       await exportVideo.play();
       await new Promise<void>((resolve) => {
+        if (exportVideo!.ended) {
+          resolve();
+          return;
+        }
         exportVideo!.onended = () => resolve();
       });
+      captureAudio = false;
       cancelAnimationFrame(raf);
-      if (exportVideo.readyState >= 2) {
-        ctx.drawImage(exportVideo, 0, 0, w, h);
-        drawOverlay(ctx, w, h, logo, headline);
-      }
-      if (recorder.state !== 'inactive') recorder.stop();
-      const blob = await done;
+      encodePicture(startAt, false);
+      if (encodeError) throw encodeError;
+      if (videoEncoder.state === 'configured') await videoEncoder.flush();
+      if (audioEncoder && audioEncoder.state === 'configured') await audioEncoder.flush();
+      videoEncoder.close();
+      audioEncoder?.close();
+      processor?.disconnect();
+      muxer.finalize();
+      const blob = new Blob([target.buffer], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `genztv-video.${ext}`;
+      a.download = 'genztv-video.mp4';
       a.click();
       URL.revokeObjectURL(url);
       setProgress('');
@@ -437,7 +767,7 @@ export const ArticleVideoStudio: React.FC = () => {
           ) : null}
           {message ? <p className="text-xs font-semibold text-red-600">{message}</p> : null}
           <p className="text-[10px] text-neutral-400 leading-relaxed">
-            Export stays on this computer. Rendering takes about as long as the video.
+            Export stays on this computer and downloads an MP4 you can send on WhatsApp. Rendering takes about as long as the video.
           </p>
         </div>
 
@@ -474,22 +804,39 @@ export const ArticleVideoStudio: React.FC = () => {
                   }}
                   className="block h-auto w-full bg-black"
                   style={{ aspectRatio: `${aspect.w} / ${aspect.h}` }}
+                  onPlay={(e) => {
+                    const start = contentStartRef.current;
+                    const el = e.currentTarget;
+                    if (start > 0.2 && el.currentTime < start - 0.12) {
+                      el.currentTime = start;
+                    }
+                    setCover(false);
+                  }}
                 />
-              <span className="absolute top-2 left-2 z-[1] pointer-events-none rounded bg-red-600 px-2 py-0.5 text-[10px] sm:text-xs font-extrabold text-white shadow">
-                {SITE_HOST}
-              </span>
-              <img
-                  alt=""
-                  src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(LOGO_SVG)}`}
-                  className="absolute top-2 right-2 z-[1] h-8 sm:h-9 w-auto bg-white rounded p-0.5 shadow pointer-events-none"
-                />
-              {headline.trim() ? (
-                <div className="absolute inset-x-0 bottom-0 px-4 pt-20 pb-3 bg-gradient-to-t from-black/90 via-black/55 to-transparent pointer-events-none">
-                  <p className="text-white font-black text-sm sm:text-lg leading-tight border-l-4 border-red-600 pl-3">
-                    {headline.trim()}
-                  </p>
-                </div>
-              ) : null}
+                {cover && posterUrl ? (
+                  <button
+                    type="button"
+                    aria-label="Play video"
+                    className="absolute inset-0 z-[2]"
+                    onClick={() => void previewRef.current?.play()}
+                  >
+                    <img
+                      alt=""
+                      src={posterUrl}
+                      className="h-full w-full object-fill"
+                    />
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/70 text-white shadow-md">
+                        <Play className="h-5 w-5 fill-current ml-0.5" />
+                      </span>
+                    </span>
+                  </button>
+                ) : (
+                  <canvas
+                    ref={overlayRef}
+                    className="absolute inset-0 z-[1] h-full w-full pointer-events-none"
+                  />
+                )}
               </div>
             </div>
           ) : (

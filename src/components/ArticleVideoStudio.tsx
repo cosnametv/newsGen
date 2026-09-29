@@ -612,8 +612,9 @@ export const ArticleVideoStudio: React.FC = () => {
           annexB = !meta?.decoderConfig?.description && hasStartCode(data);
         }
         if (!annexB) {
-          if (meta?.decoderConfig) videoReady = true;
-          if (videoReady) muxer.addVideoChunk(chunk, meta);
+          if (!videoReady && !meta?.decoderConfig) return;
+          muxer.addVideoChunkRaw(data, chunk.type, chunk.timestamp, chunk.duration ?? 0, meta);
+          videoReady = true;
           return;
         }
         const units: Uint8Array[] = [];
@@ -635,7 +636,6 @@ export const ArticleVideoStudio: React.FC = () => {
               description: buildAvcC(sps, pps),
             },
           };
-          videoReady = true;
         }
         muxer.addVideoChunkRaw(
           lengthPrefixed(units),
@@ -644,9 +644,16 @@ export const ArticleVideoStudio: React.FC = () => {
           chunk.duration ?? 0,
           chunkMeta
         );
+        videoReady = true;
       };
       const videoEncoder = new VideoEncoder({
-        output: onVideoChunk,
+        output: (chunk, meta) => {
+          try {
+            onVideoChunk(chunk, meta);
+          } catch (err) {
+            encodeError ??= err instanceof Error ? err : new Error('Could not save the video.');
+          }
+        },
         error: (err) => {
           encodeError = err instanceof Error ? err : new Error('Could not encode the video.');
         },
@@ -658,7 +665,16 @@ export const ArticleVideoStudio: React.FC = () => {
       let processor: ScriptProcessorNode | null = null;
       if (audioConfig) {
         audioEncoder = new AudioEncoder({
-          output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+          output: (chunk, meta) => {
+            try {
+              const data = new Uint8Array(chunk.byteLength);
+              chunk.copyTo(data);
+              const duration = chunk.duration ?? Math.round((1024 / sampleRate) * 1_000_000);
+              muxer.addAudioChunkRaw(data, chunk.type, chunk.timestamp, duration, meta);
+            } catch (err) {
+              encodeError ??= err instanceof Error ? err : new Error('Could not save the audio.');
+            }
+          },
           error: (err) => {
             encodeError = err instanceof Error ? err : new Error('Could not encode the audio.');
           },
@@ -786,6 +802,7 @@ export const ArticleVideoStudio: React.FC = () => {
       videoEncoder.close();
       audioEncoder?.close();
       processor?.disconnect();
+      if (encodeError) throw encodeError;
       if (!videoReady) {
         throw new Error('This browser could not encode the video. Try Chrome or Edge.');
       }

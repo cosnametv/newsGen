@@ -312,6 +312,59 @@ async function shareableVideoConfig(
   return null;
 }
 
+function hasStartCode(data: Uint8Array): boolean {
+  return (
+    data.length > 4 &&
+    data[0] === 0 &&
+    data[1] === 0 &&
+    (data[2] === 1 || (data[2] === 0 && data[3] === 1))
+  );
+}
+
+function splitAnnexB(data: Uint8Array): Uint8Array[] {
+  const units: Uint8Array[] = [];
+  let start = -1;
+  let i = 0;
+  while (i + 2 < data.length) {
+    if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1) {
+      if (start >= 0) {
+        let end = i;
+        while (end > start && data[end - 1] === 0) end -= 1;
+        units.push(data.subarray(start, end));
+      }
+      i += 3;
+      start = i;
+    } else {
+      i += 1;
+    }
+  }
+  if (start >= 0 && start < data.length) units.push(data.subarray(start));
+  return units.filter((unit) => unit.length > 0);
+}
+
+function buildAvcC(sps: Uint8Array, pps: Uint8Array): Uint8Array {
+  const out = new Uint8Array(11 + sps.length + pps.length);
+  out.set([1, sps[1], sps[2], sps[3], 0xff, 0xe1, sps.length >> 8, sps.length & 0xff], 0);
+  out.set(sps, 8);
+  const at = 8 + sps.length;
+  out.set([1, pps.length >> 8, pps.length & 0xff], at);
+  out.set(pps, at + 3);
+  return out;
+}
+
+function lengthPrefixed(units: Uint8Array[]): Uint8Array {
+  const total = units.reduce((sum, unit) => sum + 4 + unit.length, 0);
+  const out = new Uint8Array(total);
+  const view = new DataView(out.buffer);
+  let at = 0;
+  for (const unit of units) {
+    view.setUint32(at, unit.length);
+    out.set(unit, at + 4);
+    at += 4 + unit.length;
+  }
+  return out;
+}
+
 async function shareableAudioConfig(
   sampleRate: number,
   numberOfChannels: number
@@ -548,8 +601,52 @@ export const ArticleVideoStudio: React.FC = () => {
       });
 
       let encodeError: Error | null = null;
+      let videoReady = false;
+      let annexB: boolean | null = null;
+      let sps: Uint8Array | null = null;
+      let pps: Uint8Array | null = null;
+      const onVideoChunk = (chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata) => {
+        const data = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(data);
+        if (annexB === null) {
+          annexB = !meta?.decoderConfig?.description && hasStartCode(data);
+        }
+        if (!annexB) {
+          if (meta?.decoderConfig) videoReady = true;
+          if (videoReady) muxer.addVideoChunk(chunk, meta);
+          return;
+        }
+        const units: Uint8Array[] = [];
+        for (const unit of splitAnnexB(data)) {
+          const type = unit[0] & 0x1f;
+          if (type === 7) sps = unit.slice();
+          else if (type === 8) pps = unit.slice();
+          else if (type !== 9) units.push(unit);
+        }
+        if (!units.length) return;
+        let chunkMeta: EncodedVideoChunkMetadata | undefined;
+        if (!videoReady) {
+          if (!sps || !pps || chunk.type !== 'key') return;
+          chunkMeta = {
+            decoderConfig: {
+              codec: videoConfig.codec,
+              codedWidth: w,
+              codedHeight: h,
+              description: buildAvcC(sps, pps),
+            },
+          };
+          videoReady = true;
+        }
+        muxer.addVideoChunkRaw(
+          lengthPrefixed(units),
+          chunk.type,
+          chunk.timestamp,
+          chunk.duration ?? 0,
+          chunkMeta
+        );
+      };
       const videoEncoder = new VideoEncoder({
-        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        output: onVideoChunk,
         error: (err) => {
           encodeError = err instanceof Error ? err : new Error('Could not encode the video.');
         },
@@ -689,6 +786,9 @@ export const ArticleVideoStudio: React.FC = () => {
       videoEncoder.close();
       audioEncoder?.close();
       processor?.disconnect();
+      if (!videoReady) {
+        throw new Error('This browser could not encode the video. Try Chrome or Edge.');
+      }
       muxer.finalize();
       const blob = new Blob([target.buffer], { type: 'video/mp4' });
       const url = URL.createObjectURL(blob);

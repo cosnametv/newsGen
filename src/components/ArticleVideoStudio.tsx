@@ -368,17 +368,29 @@ function lengthPrefixed(units: Uint8Array[]): Uint8Array {
 async function shareableAudioConfig(
   sampleRate: number,
   numberOfChannels: number
-): Promise<AudioEncoderConfig | null> {
-  if (typeof AudioEncoder === 'undefined') return null;
-  const config: AudioEncoderConfig = {
-    codec: 'mp4a.40.2',
-    sampleRate,
-    numberOfChannels,
-    bitrate: 128_000,
-  };
+): Promise<{ config: AudioEncoderConfig; codec: 'aac' | 'opus' } | null> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  const options = [
+    { codec: 'aac' as const, config: { codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 128_000 } },
+    { codec: 'opus' as const, config: { codec: 'opus', sampleRate, numberOfChannels, bitrate: 128_000 } },
+  ];
+  for (const option of options) {
+    try {
+      const support = await AudioEncoder.isConfigSupported(option.config);
+      if (support.supported) return { codec: option.codec, config: support.config ?? option.config };
+    } catch {
+      /* try the next codec */
+    }
+  }
+  return null;
+}
+
+async function decodeSoundtrack(url: string, sampleRate: number): Promise<AudioBuffer | null> {
   try {
-    const support = await AudioEncoder.isConfigSupported(config);
-    return support.supported ? support.config ?? config : null;
+    const bytes = await (await fetch(url)).arrayBuffer();
+    const ctx = new OfflineAudioContext(2, 1, sampleRate);
+    const buffer = await ctx.decodeAudioData(bytes);
+    return buffer.length > 0 ? buffer : null;
   } catch {
     return null;
   }
@@ -550,12 +562,12 @@ export const ArticleVideoStudio: React.FC = () => {
     setProgress('Preparing…');
     await ensureOverlayFont();
     let exportVideo: HTMLVideoElement | null = null;
-    let audioCtx: AudioContext | null = null;
     try {
       const logo = await loadOverlayLogo();
       exportVideo = document.createElement('video');
       exportVideo.src = videoUrl;
-      exportVideo.muted = false;
+      exportVideo.muted = true;
+      exportVideo.defaultMuted = true;
       exportVideo.playsInline = true;
       exportVideo.preload = 'auto';
       await waitEvent(exportVideo, 'loadedmetadata');
@@ -582,7 +594,9 @@ export const ArticleVideoStudio: React.FC = () => {
       }
       const sampleRate = 48000;
       const channels = 2;
-      const audioConfig = await shareableAudioConfig(sampleRate, channels);
+      setProgress('Reading sound…');
+      const soundtrack = await decodeSoundtrack(videoUrl, sampleRate);
+      const audioConfig = soundtrack ? await shareableAudioConfig(sampleRate, channels) : null;
       const target = new ArrayBufferTarget();
       const muxer = new Muxer({
         target,
@@ -590,7 +604,7 @@ export const ArticleVideoStudio: React.FC = () => {
         ...(audioConfig
           ? {
               audio: {
-                codec: 'aac' as const,
+                codec: audioConfig.codec,
                 sampleRate,
                 numberOfChannels: channels,
               },
@@ -661,8 +675,6 @@ export const ArticleVideoStudio: React.FC = () => {
       videoEncoder.configure(videoConfig);
 
       let audioEncoder: AudioEncoder | null = null;
-      let captureAudio = false;
-      let processor: ScriptProcessorNode | null = null;
       if (audioConfig) {
         audioEncoder = new AudioEncoder({
           output: (chunk, meta) => {
@@ -679,45 +691,39 @@ export const ArticleVideoStudio: React.FC = () => {
             encodeError = err instanceof Error ? err : new Error('Could not encode the audio.');
           },
         });
-        audioEncoder.configure(audioConfig);
-        audioCtx = new AudioContext({ sampleRate });
-        await audioCtx.resume();
-        const source = audioCtx.createMediaElementSource(exportVideo);
-        processor = audioCtx.createScriptProcessor(4096, channels, channels);
-        const silent = audioCtx.createGain();
-        silent.gain.value = 0;
-        source.connect(processor);
-        processor.connect(silent);
-        silent.connect(audioCtx.destination);
-        let audioUs = 0;
-        processor.onaudioprocess = (event) => {
-          if (!captureAudio || !audioEncoder || audioEncoder.state !== 'configured') return;
-          const input = event.inputBuffer;
-          const frames = input.length;
+        audioEncoder.configure(audioConfig.config);
+      }
+
+      const encodeSoundtrack = async (encoder: AudioEncoder, buffer: AudioBuffer, from: number, to: number) => {
+        const block = 4096;
+        const first = Math.max(0, Math.floor(from * sampleRate));
+        const last = Math.min(buffer.length, Math.ceil(to * sampleRate));
+        const sources = Array.from({ length: channels }, (_, channel) =>
+          buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1))
+        );
+        for (let at = first; at < last; at += block) {
+          if (encodeError || encoder.state !== 'configured') return;
+          const frames = Math.min(block, last - at);
           const planar = new Float32Array(frames * channels);
-          for (let channel = 0; channel < channels; channel += 1) {
-            planar.set(
-              input.getChannelData(Math.min(channel, input.numberOfChannels - 1)),
-              channel * frames
-            );
-          }
+          sources.forEach((source, channel) => {
+            planar.set(source.subarray(at, at + frames), channel * frames);
+          });
           const audioData = new AudioData({
             format: 'f32-planar',
             sampleRate,
             numberOfFrames: frames,
             numberOfChannels: channels,
-            timestamp: audioUs,
+            timestamp: Math.round(((at - first) / sampleRate) * 1_000_000),
             data: planar,
           });
-          audioUs += Math.round((frames / sampleRate) * 1_000_000);
-          try {
-            audioEncoder.encode(audioData);
-          } catch {
-            /* encoder already closed */
-          }
+          encoder.encode(audioData);
           audioData.close();
-        };
-      }
+          while (encoder.encodeQueueSize > 32) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+          }
+        }
+        await encoder.flush();
+      };
 
       let raf = 0;
       let lastTimestamp = -1;
@@ -749,7 +755,6 @@ export const ArticleVideoStudio: React.FC = () => {
       };
 
       stopRef.current = () => {
-        captureAudio = false;
         cancelAnimationFrame(raf);
         try {
           exportVideo?.pause();
@@ -783,7 +788,6 @@ export const ArticleVideoStudio: React.FC = () => {
       if (!encodePicture(startAt, true)) {
         throw new Error('Could not read a picture from that video.');
       }
-      captureAudio = true;
       paint(startAt);
       await exportVideo.play();
       await new Promise<void>((resolve) => {
@@ -793,15 +797,17 @@ export const ArticleVideoStudio: React.FC = () => {
         }
         exportVideo!.onended = () => resolve();
       });
-      captureAudio = false;
       cancelAnimationFrame(raf);
       encodePicture(startAt, false);
       if (encodeError) throw encodeError;
       if (videoEncoder.state === 'configured') await videoEncoder.flush();
-      if (audioEncoder && audioEncoder.state === 'configured') await audioEncoder.flush();
+      if (audioEncoder && soundtrack) {
+        setProgress('Adding sound…');
+        const videoEnd = startAt + lastTimestamp / 1_000_000 + 1 / 30;
+        await encodeSoundtrack(audioEncoder, soundtrack, startAt, videoEnd);
+      }
       videoEncoder.close();
       audioEncoder?.close();
-      processor?.disconnect();
       if (encodeError) throw encodeError;
       if (!videoReady) {
         throw new Error('This browser could not encode the video. Try Chrome or Edge.');
@@ -824,7 +830,6 @@ export const ArticleVideoStudio: React.FC = () => {
       stopRef.current = null;
       exportVideo?.removeAttribute('src');
       exportVideo?.load();
-      void audioCtx?.close();
       setBusy(false);
     }
   };

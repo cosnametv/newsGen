@@ -10,8 +10,8 @@ import { ArticleContent } from './ArticleContent';
 import { formatPublishedDate } from '../utils/date';
 import { mediaAltText, resolveImageCaption } from '../utils/mediaTitle';
 import { ArticleByline } from './ArticleByline';
-import { AdsterraNative, AdsterraRail, AdsterraStrip } from './AdSlot';
 import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
+import { selectTopNews } from '../utils/topNews';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 
 function usePortraitMedia(imageUrl?: string, videoUrl?: string): boolean {
@@ -107,7 +107,8 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
 
   const finalInterested = others
     .filter((a) => !relatedIds.has(a.id))
-    .slice(0, 3);
+    .slice(0, 5);
+  const topNewsIds = new Set(selectTopNews(allArticles).map((item) => item.id));
 
   return (
     <div className="py-2 px-3 sm:px-6 lg:px-10 xl:px-16">
@@ -121,8 +122,8 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_160px] gap-6 lg:gap-8 items-start">
-        <article className="min-w-0 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-8 lg:gap-10 items-start">
+      <article className="min-w-0 space-y-6">
         {hasHero && portraitHero ? (
           <div className="flex flex-col md:grid md:grid-cols-[minmax(15rem,40%)_minmax(0,1fr)] gap-4 md:gap-5 md:items-start">
             <figure className="order-2 md:order-1 mx-auto w-fit max-w-full rounded-2xl overflow-hidden bg-neutral-50 border border-neutral-200 shadow-xs min-w-0">
@@ -198,10 +199,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         )}
 
         {/* Main Article Body Text */}
-        <ArticleContent
-          content={article.content}
-          midSlot={<AdsterraNative />}
-        />
+        <ArticleContent content={article.content} />
 
         {/* Article Tags */}
         {article.tags && article.tags.length > 0 && (
@@ -242,11 +240,37 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             <span>{copiedLink ? 'Copied Link' : 'Share this article'}</span>
           </button>
         </div>
-        </article>
+      </article>
 
-        <aside className="hidden lg:flex justify-center lg:sticky lg:top-24 pt-1">
-          <AdsterraRail />
-        </aside>
+        {finalInterested.length > 0 && (
+          <aside className="min-w-0 lg:sticky lg:top-24">
+            <section className="p-4 sm:p-5 bg-neutral-50 border border-neutral-200 rounded-2xl shadow-xs">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-3 pb-2 border-b border-neutral-200">
+                YOU MIGHT BE INTERESTED
+              </div>
+              <div className="space-y-3">
+                {finalInterested.map((relItem, relIdx) => (
+                  <div
+                    key={relItem.id}
+                    onClick={() => onSelectArticle(relItem)}
+                    className={`group cursor-pointer ${
+                      relIdx < finalInterested.length - 1
+                        ? 'pb-3 border-b border-dashed border-neutral-200'
+                        : ''
+                    }`}
+                  >
+                    <h4 className="font-bold text-sm text-neutral-900 group-hover:text-red-600 leading-snug transition-colors line-clamp-3">
+                      {relItem.title}
+                    </h4>
+                    <span className="mt-1 block text-xs text-neutral-500 font-medium">
+                      {formatPublishedDate(relItem.publishedAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </aside>
+        )}
       </div>
 
         {/* RELATED NEWS SECTION */}
@@ -269,6 +293,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
                 <ArticleCard
                   key={rel.id}
                   article={rel}
+                  showTopNews={topNewsIds.has(rel.id)}
                   onSelectArticle={onSelectArticle}
                 />
               ))}
@@ -276,45 +301,6 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
           </section>
         )}
 
-        <div className="mt-8">
-          <AdsterraStrip />
-        </div>
-
-        {/* YOU MIGHT BE INTERESTED SECTION */}
-        {finalInterested.length > 0 && (
-          <section className="mt-8 p-5 bg-neutral-50 border border-neutral-200 rounded-2xl shadow-xs">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-red-600 mb-3 pb-2 border-b border-neutral-200">
-              YOU MIGHT BE INTERESTED
-            </div>
-            <div className="space-y-3">
-              {finalInterested.map((relItem, relIdx) => (
-                <div
-                  key={relItem.id}
-                  onClick={() => onSelectArticle(relItem)}
-                  className={`group cursor-pointer ${
-                    relIdx < finalInterested.length - 1
-                      ? 'pb-3 border-b border-dashed border-neutral-200'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h4 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors flex-1 line-clamp-3">
-                      {relItem.title}
-                    </h4>
-                    <span className="text-xs text-neutral-500 font-medium whitespace-nowrap shrink-0">
-                      {formatPublishedDate(relItem.publishedAt)}
-                    </span>
-                  </div>
-                  {relItem.subtitle && (
-                    <p className="text-xs text-neutral-500 font-medium mt-1 line-clamp-2 leading-relaxed">
-                      {relItem.subtitle}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
     </div>
   );
 };

@@ -1,58 +1,74 @@
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
+
+function formatHoursAgo(hours: number): string {
+  return hours === 1 ? '1 Hour Ago' : `${hours} Hours Ago`;
+}
+
+function formatDaysAgo(days: number): string {
+  return days === 1 ? '1 day Ago' : `${days} days Ago`;
+}
+
+/** Hours, then days, then a full date once the story is a week old. */
+function formatAge(diffMs: number, when: Date): string {
+  if (diffMs < 0 || diffMs >= WEEK_MS) return formatDateToFull(when);
+
+  if (diffMs < HOUR_MS) {
+    const mins = Math.max(1, Math.floor(diffMs / (60 * 1000)));
+    return mins === 1 ? '1 Min Ago' : `${mins} Mins Ago`;
+  }
+
+  if (diffMs < DAY_MS) {
+    return formatHoursAgo(Math.floor(diffMs / HOUR_MS));
+  }
+
+  return formatDaysAgo(Math.floor(diffMs / DAY_MS));
+}
+
 export function formatPublishedDate(publishedAt: string): string {
   if (!publishedAt) return '';
 
   const lower = publishedAt.toLowerCase();
 
-  // If it's a relative time like "10 Mins Ago", "5 Hours Ago", "Just Now"
+  if (lower.includes('just now')) return 'Just Now';
+
+  const hourMatch = lower.match(/(\d+)\s*hour/);
+  if (hourMatch) {
+    const hours = parseInt(hourMatch[1], 10);
+    if (hours < 24) return formatHoursAgo(hours);
+    return formatAge(hours * HOUR_MS, new Date(Date.now() - hours * HOUR_MS));
+  }
+
   if (
-    lower.includes('just now') ||
     lower.includes('min') ||
     lower.includes('mins') ||
-    lower.includes('minute') ||
-    lower.includes('hour') ||
-    lower.includes('hours')
+    lower.includes('minute')
   ) {
-    const hourMatch = lower.match(/(\d+)\s*hour/);
-    if (hourMatch) {
-      const hours = parseInt(hourMatch[1], 10);
-      if (hours >= 24) {
-        const date = new Date(Date.now() - hours * 3600 * 1000);
-        return formatDateToFull(date);
-      }
-    }
     return publishedAt;
   }
 
-  // If it's "1 Day Ago", "2 Days Ago", "Yesterday", etc.
-  if (lower.includes('day') || lower.includes('yesterday') || lower.includes('week') || lower.includes('month')) {
+  if (
+    lower.includes('day') ||
+    lower.includes('yesterday') ||
+    lower.includes('week') ||
+    lower.includes('month')
+  ) {
     let daysAgo = 1;
     const dayMatch = lower.match(/(\d+)\s*day/);
-    if (dayMatch) {
-      daysAgo = parseInt(dayMatch[1], 10);
-    } else if (lower.includes('yesterday')) {
-      daysAgo = 1;
-    } else if (lower.includes('week')) {
-      daysAgo = 7;
+    if (dayMatch) daysAgo = parseInt(dayMatch[1], 10);
+    else if (lower.includes('week')) {
+      const weekMatch = lower.match(/(\d+)\s*week/);
+      daysAgo = (weekMatch ? parseInt(weekMatch[1], 10) : 1) * 7;
+    } else if (lower.includes('month')) {
+      daysAgo = 31;
     }
-    const date = new Date(Date.now() - daysAgo * 24 * 3600 * 1000);
-    return formatDateToFull(date);
+    return formatAge(daysAgo * DAY_MS, new Date(Date.now() - daysAgo * DAY_MS));
   }
 
-  // If it's an ISO date or parseable date string
   const parsed = new Date(publishedAt);
   if (!isNaN(parsed.getTime())) {
-    const diffMs = Date.now() - parsed.getTime();
-    const diffHours = diffMs / (1000 * 60 * 60);
-
-    if (diffHours >= 0 && diffHours < 24) {
-      const hours = Math.floor(diffHours);
-      if (hours < 1) {
-        const mins = Math.max(1, Math.floor(diffMs / (1000 * 60)));
-        return `${mins} Mins Ago`;
-      }
-      return `${hours} Hours Ago`;
-    }
-    return formatDateToFull(parsed);
+    return formatAge(Date.now() - parsed.getTime(), parsed);
   }
 
   return publishedAt;

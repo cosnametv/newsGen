@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroStory } from './components/HeroStory';
 import { TrendingSidebar } from './components/TrendingSidebar';
@@ -51,7 +51,8 @@ import {
 import { publicSupabase } from './utils/studioClient';
 import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
-import { AdsterraNative, AdsterraStickyFooter, AdsterraStrip } from './components/AdSlot';
+import { selectTopNews } from './utils/topNews';
+import { MonetagAds } from './components/MonetagAds';
 import { SITE, mergeKeywords } from './config/site';
 import {
   LEGAL_PATHS,
@@ -743,14 +744,9 @@ export default function App() {
     return matchesCategory && matchesSearch;
   });
 
-  // Top News slider (up to 10); fall back to featured / latest if none marked
-  const topNewsArticles = (() => {
-    const marked = articles.filter((a) => a.isBreaking).slice(0, 10);
-    if (marked.length > 0) return marked;
-    const featured = articles.find((a) => a.isFeatured);
-    if (featured) return [featured];
-    return articles.slice(0, 1);
-  })();
+  // Top News is the 10 latest stories. Older flagged stories stay out.
+  const topNewsArticles = selectTopNews(articles);
+  const topNewsIds = new Set(topNewsArticles.map((article) => article.id));
 
   useEffect(() => {
     // Keep a human-readable site label in the browser tab for screen readers / a11y trees
@@ -829,7 +825,6 @@ export default function App() {
         ) : selectedArticle ? (
           /* Article / blog view */
           <div className="space-y-5">
-            <AdsterraStrip />
             <ArticleDetail
               article={selectedArticle}
               allArticles={articles}
@@ -847,8 +842,6 @@ export default function App() {
         ) : (
           /* Main Feed View */
           <div className="space-y-5">
-            <AdsterraStrip />
-
             {activeCategory === 'All' && !searchQuery && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:items-start">
                 <div className="lg:col-span-8 min-w-0">
@@ -914,8 +907,7 @@ export default function App() {
                   }))
                   .filter((group) => group.subArticles.length > 0)
                   .map((group) => (
-                    <React.Fragment key={group.subTopic}>
-                      <section className="space-y-3">
+                      <section key={group.subTopic} className="space-y-3">
                         <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
                           <div className="flex items-center gap-2">
                             <span className="w-1 h-5 bg-red-600 rounded-full" />
@@ -938,33 +930,23 @@ export default function App() {
                             <ArticleCard
                               key={article.id}
                               article={article}
+                              showTopNews={topNewsIds.has(article.id)}
                               onSelectArticle={handleSelectArticle}
                             />
                           ))}
                         </div>
                       </section>
-                      {['politics', 'sports', 'entertainment'].includes(
-                        group.subTopic.toLowerCase()
-                      ) ? (
-                        <AdsterraNative />
-                      ) : null}
-                    </React.Fragment>
                   ))}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredArticles.map((article, idx) => (
-                  <React.Fragment key={article.id}>
-                    <ArticleCard
-                      article={article}
-                      onSelectArticle={handleSelectArticle}
-                    />
-                    {(idx + 1) % 6 === 0 ? (
-                      <div className="col-span-full">
-                        <AdsterraNative />
-                      </div>
-                    ) : null}
-                  </React.Fragment>
+                {filteredArticles.map((article) => (
+                  <ArticleCard
+                    key={article.id}
+                    article={article}
+                    showTopNews={topNewsIds.has(article.id)}
+                    onSelectArticle={handleSelectArticle}
+                  />
                 ))}
               </div>
             )}
@@ -976,7 +958,7 @@ export default function App() {
       <Footer
         onOpenLegal={handleOpenLegal}
       />
-      {!showAdmin && !legalDoc ? <AdsterraStickyFooter /> : null}
+      <MonetagAds enabled={!showAdmin && !legalDoc} />
     </div>
   );
 }

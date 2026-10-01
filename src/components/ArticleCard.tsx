@@ -8,12 +8,14 @@ interface ArticleCardProps {
   article: Article;
   onSelectArticle: (article: Article) => void;
   layout?: 'grid' | 'horizontal';
+  showTopNews?: boolean;
 }
 
 export const ArticleCard: React.FC<ArticleCardProps> = ({
   article,
   onSelectArticle,
   layout = 'grid',
+  showTopNews = false,
 }) => {
   if (layout === 'horizontal') {
     return (
@@ -30,7 +32,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
             imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
           />
-          {article.isBreaking && (
+          {showTopNews && (
             <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
               TOP NEWS
             </span>
@@ -81,7 +83,7 @@ export const ArticleCard: React.FC<ArticleCardProps> = ({
           imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           loading="lazy"
         />
-        {article.isBreaking && (
+        {showTopNews && (
           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md animate-pulse whitespace-nowrap shrink-0 z-10">
             TOP NEWS
           </span>

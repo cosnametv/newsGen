@@ -3,27 +3,3 @@
 :root {
   color-scheme: light;
 }
-
-.ad-native-slider {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.ad-native-slider::-webkit-scrollbar {
-  display: none;
-}
-
-.ad-native-frame {
-  max-width: none;
-}
-
-iframe[src*="pl31518205"],
-iframe[src*="pl31518203"] {
-  display: none !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}

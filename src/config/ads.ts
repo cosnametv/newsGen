@@ -1,26 +1,18 @@
-/** Adsterra units used on the public site (never in studio). */
+/** Monetag units on the public site. Never loaded in the studio. */
 
-export const ADSTERRA = {
-  native: {
-    src: 'https://pl31518204.profitableratecpmnetwork.com/7cd908ac157785c96d48a8c5f975e0b3/invoke.js',
-    containerId: 'container-7cd908ac157785c96d48a8c5f975e0b3',
+export const MONETAG = {
+  vignette: {
+    zone: '11582149',
+    src: 'https://n6wxm.com/vignette.min.js',
   },
-  banners: {
-    skyscraper: {
-      key: 'a28c44f19338cad511bb70090784e0d9',
-      width: 160,
-      height: 300,
-    },
-    leaderboard: {
-      key: '7471bb06d7cc7a7a2eea39a99d9ea378',
-      width: 728,
-      height: 90,
-    },
+  inPage: {
+    zone: '11582143',
+    src: 'https://nap5k.com/tag.min.js',
   },
+  tag: {
+    zone: '270311',
+    src: 'https://quge5.com/88/tag.min.js',
+  },
+  /** Not loaded. Opening this on click sends the reader away. */
+  loudDirect: 'https://omg10.com/4/11936138',
 } as const;
-
-export type AdsterraBannerId = keyof typeof ADSTERRA.banners;
-
-export function bannerSrc(key: string) {
-  return `https://www.highrevenueformat.com/${key}/invoke.js`;
-}

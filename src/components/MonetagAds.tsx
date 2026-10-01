@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { MONETAG } from '../config/ads';
 
+const LOUD_KEY = 'monetag-loud-opened';
+
 function zoneScriptId(zone: string) {
   return `monetag-zone-${zone}`;
 }
 
-/** Matches Monetag's install snippet: append the tag, then set zone and src. */
 function installZoneScript(
   zone: string,
   src: string,
@@ -23,17 +24,43 @@ function installZoneScript(
   script.src = src;
 }
 
-/**
- * Vignette and in-page banner only. Both stay on the page until the reader
- * clicks the ad. The loud direct link and the extra tag are not loaded,
- * so a normal click does not open another tab.
- */
+function loudAlreadyOpened() {
+  try {
+    return sessionStorage.getItem(LOUD_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markLoudOpened() {
+  try {
+    sessionStorage.setItem(LOUD_KEY, '1');
+  } catch {
+    /* private browsing */
+  }
+}
+
 export function MonetagAds({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
 
     installZoneScript(MONETAG.vignette.zone, MONETAG.vignette.src);
     installZoneScript(MONETAG.inPage.zone, MONETAG.inPage.src);
+    installZoneScript(MONETAG.tag.zone, MONETAG.tag.src, {
+      async: true,
+      cfasync: false,
+    });
+
+    if (loudAlreadyOpened()) return;
+
+    const onClick = () => {
+      if (loudAlreadyOpened()) return;
+      markLoudOpened();
+      window.open(MONETAG.loudDirect, '_blank', 'noopener,noreferrer');
+      document.removeEventListener('click', onClick, true);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
   }, [enabled]);
 
   return null;

@@ -958,7 +958,7 @@ export default function App() {
       <Footer
         onOpenLegal={handleOpenLegal}
       />
-      <MonetagAds enabled={!showAdmin && !legalDoc} />
+      <MonetagAds enabled={!showAdmin} />
     </div>
   );
 }

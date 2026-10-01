@@ -13,6 +13,5 @@ export const MONETAG = {
     zone: '270311',
     src: 'https://quge5.com/88/tag.min.js',
   },
-  /** Not loaded. Opening this on click sends the reader away. */
   loudDirect: 'https://omg10.com/4/11936138',
 } as const;

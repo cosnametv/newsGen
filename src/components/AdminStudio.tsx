@@ -1632,7 +1632,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         className="h-4 w-4 rounded border-neutral-300 text-red-600 focus:ring-red-500 accent-red-600"
                       />
                       <span className="text-sm font-bold text-neutral-800">
-                        TOP NEWS badge
+                        Show in Top News
                       </span>
                     </label>
                   </div>

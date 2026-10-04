@@ -7,9 +7,10 @@ function publishedTime(article: Article) {
   return Number.isFinite(time) ? time : 0;
 }
 
-/** The current Top News list: the latest stories only, never older ones. */
+/** Stories an editor marked Top News in the studio, newest first. */
 export function selectTopNews(articles: Article[]): Article[] {
-  return [...articles]
+  return articles
+    .filter((article) => article.isBreaking)
     .sort((a, b) => publishedTime(b) - publishedTime(a))
     .slice(0, TOP_NEWS_LIMIT);
 }

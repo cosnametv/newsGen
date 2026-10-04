@@ -744,7 +744,7 @@ export default function App() {
     return matchesCategory && matchesSearch;
   });
 
-  // Top News is the 10 latest stories. Older flagged stories stay out.
+  // Top News is only stories marked in the studio, newest first.
   const topNewsArticles = selectTopNews(articles);
   const topNewsIds = new Set(topNewsArticles.map((article) => article.id));
 
@@ -844,13 +844,21 @@ export default function App() {
           <div className="space-y-5">
             {activeCategory === 'All' && !searchQuery && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:items-start">
-                <div className="lg:col-span-8 min-w-0">
-                  <HeroStory
-                    articles={topNewsArticles}
-                    onSelectArticle={handleSelectArticle}
-                  />
-                </div>
-                <div className="lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6 min-w-0">
+                {topNewsArticles.length > 0 && (
+                  <div className="lg:col-span-8 min-w-0">
+                    <HeroStory
+                      articles={topNewsArticles}
+                      onSelectArticle={handleSelectArticle}
+                    />
+                  </div>
+                )}
+                <div
+                  className={`min-w-0 ${
+                    topNewsArticles.length > 0
+                      ? 'lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6'
+                      : 'lg:col-span-4'
+                  }`}
+                >
                   <TrendingSidebar
                     articles={articles}
                     onSelectArticle={handleSelectArticle}

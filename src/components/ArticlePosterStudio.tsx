@@ -113,27 +113,50 @@ function fillHeadline(
   text: string,
   maxWidth: number,
   maxHeight: number,
-  maxSize: number,
   minSize: number
-): { lines: string[]; size: number; lineHeight: number } {
+): { lines: string[]; size: number; ascent: number; lineHeight: number; block: number } {
   const copy = String(text || '').trim() || 'Write a headline';
-  let best = { lines: [copy], size: minSize, lineHeight: minSize * 1.16 };
-  for (let size = maxSize; size >= minSize; size -= 2) {
+  const cap = Math.max(minSize, Math.min(168, Math.floor(maxHeight)));
+
+  const measure = (size: number) => {
     ctx.font = studioFont(size);
+    const sample = ctx.measureText('Hg');
+    const ascent = sample.actualBoundingBoxAscent || size * 0.8;
+    const descent = sample.actualBoundingBoxDescent || size * 0.22;
+    const gap = Math.max(4, Math.round(size * 0.06));
+    const words = copy.split(/\s+/).filter(Boolean);
+    const wordFits = words.every((word) => ctx.measureText(word).width <= maxWidth);
     const lines = wrapLines(ctx, copy, maxWidth);
-    const lineHeight = size * 1.16;
-    const height = lines.length * lineHeight;
-    if (lines.length > 7 || height > maxHeight) continue;
-    return { lines, size, lineHeight };
-  }
-  ctx.font = studioFont(minSize);
-  const lineHeight = minSize * 1.16;
-  const maxLines = Math.max(1, Math.floor(maxHeight / lineHeight));
-  return {
-    lines: wrapLines(ctx, copy, maxWidth).slice(0, maxLines),
-    size: minSize,
-    lineHeight,
+    const lineHeight = ascent + descent + gap;
+    const block = Math.max(ascent + descent, lines.length * lineHeight - gap);
+    return { lines, size, ascent, lineHeight, block, wordFits };
   };
+
+  let fit = measure(minSize);
+  for (let size = cap; size >= minSize; size -= 2) {
+    const next = measure(size);
+    if (!next.wordFits && size > minSize) continue;
+    if (next.block <= maxHeight + 0.5) {
+      fit = next;
+      break;
+    }
+  }
+
+  if (fit.block > maxHeight + 0.5) {
+    const maxLines = Math.max(1, Math.floor(maxHeight / fit.lineHeight));
+    const lines = fit.lines.slice(0, maxLines);
+    const last = lines[lines.length - 1];
+    if (last && fit.lines.length > lines.length) {
+      lines[lines.length - 1] = last.replace(/\s+\S*$/, '').replace(/[.,;:]+$/, '') + '…';
+    }
+    fit = {
+      ...fit,
+      lines,
+      block: Math.max(fit.ascent + (fit.lineHeight - fit.ascent), lines.length * fit.lineHeight),
+    };
+  }
+
+  return fit;
 }
 
 function loadImage(src: string, cors: boolean): Promise<HTMLImageElement> {
@@ -200,9 +223,17 @@ function drawPoster(
   ctx.fillText(dateLabel, 56, 74);
 
   const cardX = 32;
-  const cardH = Math.round(SIZE * 0.3);
-  const cardY = SIZE - cardH;
   const cardW = SIZE - 64;
+  const quote = kind === 'quote';
+  const hasByline = quote && Boolean(byline.trim());
+  const topInset = quote ? 64 : 58;
+  const bottomInset = hasByline ? 96 : 36;
+  const maxCardH = Math.round(SIZE * 0.32);
+  const textW = cardW - 88;
+  const maxBlock = Math.max(80, maxCardH - topInset - bottomInset);
+  const fitted = fillHeadline(ctx, headline, textW, maxBlock, 22);
+  const cardH = Math.min(maxCardH, topInset + Math.ceil(fitted.block) + bottomInset);
+  const cardY = SIZE - cardH;
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
   roundRect(ctx, cardX, cardY, cardW, cardH, 22);
   ctx.fill();
@@ -219,7 +250,6 @@ function drawPoster(
   ctx.stroke();
   drawLogo(ctx, logo, SIZE - 144, cardY - 32, 64);
 
-  const quote = kind === 'quote';
   if (quote) {
     ctx.fillStyle = RED;
     ctx.font = studioFont(56);
@@ -233,25 +263,15 @@ function drawPoster(
     ctx.fillText('NEWS', cardX + 52, cardY + 38);
   }
 
-  const textX = cardX + 44;
-  const textW = cardW - 100;
-  const textTop = quote ? cardY + 62 : cardY + 56;
-  const textBottom = quote && byline.trim() ? SIZE - 88 : SIZE - 44;
-  const { lines, size, lineHeight } = fillHeadline(
-    ctx,
-    headline,
-    textW,
-    Math.max(64, textBottom - textTop),
-    quote ? 48 : 52,
-    22
-  );
+  const textX = cardX + 40;
+  const textTop = cardY + topInset;
+  const { lines, size, ascent, lineHeight } = fitted;
   ctx.fillStyle = INK;
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = 'alphabetic';
   ctx.font = studioFont(size);
   lines.forEach((line, i) => {
-    ctx.fillText(line, textX, textTop + i * lineHeight);
+    ctx.fillText(line, textX, textTop + ascent + i * lineHeight);
   });
-  ctx.textBaseline = 'alphabetic';
 
   if (quote && byline.trim()) {
     const byText = `By ${byline.trim()}`;

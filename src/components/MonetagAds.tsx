@@ -1,8 +1,6 @@
 import { useEffect } from 'react';
 import { MONETAG } from '../config/ads';
 
-const LOUD_KEY = 'monetag-loud-opened';
-
 function zoneScriptId(zone: string) {
   return `monetag-zone-${zone}`;
 }
@@ -24,22 +22,6 @@ function installZoneScript(
   script.src = src;
 }
 
-function loudAlreadyOpened() {
-  try {
-    return sessionStorage.getItem(LOUD_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function markLoudOpened() {
-  try {
-    sessionStorage.setItem(LOUD_KEY, '1');
-  } catch {
-    /* private browsing */
-  }
-}
-
 export function MonetagAds({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled) return;
@@ -50,17 +32,6 @@ export function MonetagAds({ enabled }: { enabled: boolean }) {
       async: true,
       cfasync: false,
     });
-
-    if (loudAlreadyOpened()) return;
-
-    const onClick = () => {
-      if (loudAlreadyOpened()) return;
-      markLoudOpened();
-      window.open(MONETAG.loudDirect, '_blank', 'noopener,noreferrer');
-      document.removeEventListener('click', onClick, true);
-    };
-    document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
   }, [enabled]);
 
   return null;

@@ -1,16 +1,12 @@
-/** Monetag units on the public site. Never loaded in the studio. */
+/** Overlay ads on the public site. Click-out / popunder units are not loaded. */
 
 export const MONETAG = {
   vignette: {
     zone: '11582149',
     src: 'https://n6wxm.com/vignette.min.js',
   },
-  inPage: {
+  inPagePush: {
     zone: '11582143',
     src: 'https://nap5k.com/tag.min.js',
-  },
-  tag: {
-    zone: '270311',
-    src: 'https://quge5.com/88/tag.min.js',
   },
 } as const;

@@ -10,6 +10,7 @@
     "api/share.ts": {
       "maxDuration": 15,
       "includeFiles": "dist/index.html"
+      
     },
     "api/og-image.ts": {
       "maxDuration": 30,

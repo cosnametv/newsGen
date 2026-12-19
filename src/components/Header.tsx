@@ -4,6 +4,7 @@ import { Article, CategoryType } from '../types';
 import { GenZTVLogo } from './GenZTVLogo';
 import { SHELL_DARK_BG } from '../config/site';
 import { categoryPath, findCategoryByQuery } from '../utils/categoryPath';
+import { rankSearchArticles } from '../utils/fuzzySearch';
 
 interface HeaderProps {
   activeCategory: CategoryType;
@@ -81,30 +82,18 @@ export const Header: React.FC<HeaderProps> = ({
       return byBest(articles).slice(0, 5);
     }
 
-    // Category search: "Sports", "tech", "Tech & AI" → that category's best stories
+    // Category search: "Sports", "tech", "Tech & AI" → prioritize that category's stories
     const matchedCategory = findCategoryByQuery(searchQuery, categories);
     if (matchedCategory) {
       const inCategory = articles.filter(
         (a) => a.category.toLowerCase() === matchedCategory.toLowerCase()
       );
       if (inCategory.length > 0) {
-        return byBest(inCategory).slice(0, 5);
+        return byBest(inCategory).slice(0, 8);
       }
     }
 
-    const filtered = articles.filter((a) => {
-      const cat = a.category.toLowerCase();
-      return (
-        a.title.toLowerCase().includes(q) ||
-        a.subtitle.toLowerCase().includes(q) ||
-        cat.includes(q) ||
-        q.includes(cat) ||
-        a.tags.some((t) => t.toLowerCase().includes(q)) ||
-        a.author?.name?.toLowerCase().includes(q)
-      );
-    });
-
-    return byBest(filtered).slice(0, 5);
+    return rankSearchArticles(articles, searchQuery).slice(0, 8);
   }, [articles, searchQuery, categories]);
 
   const handlePickArticle = (article: Article) => {
@@ -177,7 +166,7 @@ export const Header: React.FC<HeaderProps> = ({
               })}
             </nav>
 
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className={`flex items-center gap-2 sm:gap-3 ${studioMode ? '' : 'lg:hidden'}`}>
               {studioMode ? (
                 <button
                   type="button"
@@ -188,28 +177,28 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               ) : (
                 <>
-              <button
-                onClick={() => (isSearchOpen ? closeSearch() : openSearch())}
-                className="p-1.5 text-red-500 hover:text-red-400 transition-colors"
-                title="Search"
-                aria-label="Search"
-                type="button"
-              >
-                <Search className="w-5 h-5" />
-              </button>
+                  <button
+                    onClick={() => (isSearchOpen ? closeSearch() : openSearch())}
+                    className="p-1.5 text-red-400 hover:text-red-300 transition-colors"
+                    title="Search"
+                    aria-label="Search"
+                    type="button"
+                  >
+                    <Search className="w-5 h-5" />
+                  </button>
 
-              <button
-                onClick={() => {
-                  setIsSearchOpen(false);
-                  setIsMenuOpen(!isMenuOpen);
-                }}
-                className="p-1.5 text-red-500 hover:text-red-400 transition-colors"
-                title="Open navigation menu"
-                aria-label="Open navigation menu"
-                type="button"
-              >
-                {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-              </button>
+                  <button
+                    onClick={() => {
+                      setIsSearchOpen(false);
+                      setIsMenuOpen(!isMenuOpen);
+                    }}
+                    className="p-1.5 text-red-400 hover:text-red-300 transition-colors"
+                    title="Open navigation menu"
+                    aria-label="Open navigation menu"
+                    type="button"
+                  >
+                    {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+                  </button>
                 </>
               )}
             </div>
@@ -220,26 +209,26 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Overlays outside transformed header so fixed positioning uses the viewport */}
       {!studioMode && isSearchOpen && (
         <div
-          className="fixed inset-x-0 bottom-0 z-[60] flex justify-end"
+          className="fixed inset-x-0 bottom-0 z-[60] flex justify-end lg:hidden"
           style={{ top: headerBottom }}
         >
           <button
             type="button"
-            className="absolute inset-0 bg-slate-950/35"
+            className="absolute inset-0 bg-[#161a20]/45"
             aria-label="Close search"
             onClick={closeSearch}
           />
-          <div className="relative w-full md:w-1/2 h-full flex flex-col overflow-hidden border-l border-neutral-200/80 bg-white/85 backdrop-blur-xl text-neutral-900">
-            <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-neutral-200/80">
+          <div className="relative w-full sm:max-w-md h-full flex flex-col overflow-hidden border-l border-[#e3dfd6] bg-[#fcfbf8] text-[#2f3338] shadow-2xl">
+            <div className="px-4 pt-4 pb-3 border-b border-[#e3dfd6]">
               <div className="relative flex items-center">
-                <Search className="absolute left-3.5 w-5 h-5 text-red-600 pointer-events-none" />
+                <Search className="absolute left-3.5 w-4 h-4 text-[#b91c1c] pointer-events-none" />
                 <input
                   type="text"
                   autoFocus
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Search articles, topics..."
-                  className="w-full pl-11 pr-11 py-3 text-sm sm:text-base rounded-full bg-white border border-neutral-200 text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500/25 focus:border-red-400"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm rounded-lg bg-[#f6f4ef] border border-[#e3dfd6] text-[#2f3338] placeholder-[#787e86] focus:outline-none focus:ring-2 focus:ring-[#b91c1c]/20 focus:border-[#b91c1c]"
                 />
                 <button
                   type="button"
@@ -247,7 +236,7 @@ export const Header: React.FC<HeaderProps> = ({
                     if (searchQuery) onSearchChange('');
                     else closeSearch();
                   }}
-                  className="absolute right-2.5 p-1.5 rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 transition-colors"
+                  className="absolute right-2 p-1.5 rounded-md text-[#787e86] hover:text-[#2f3338] hover:bg-[#e9e5dc] transition-colors"
                   aria-label={searchQuery ? 'Clear search' : 'Close search'}
                 >
                   <X className="w-4 h-4" />
@@ -255,24 +244,24 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-2 sm:px-3 py-3">
+            <div className="flex-1 overflow-y-auto px-2 py-3">
               <div className="px-3 mb-2">
                 {searchQuery.trim() ? (
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
-                    Showing results for{' '}
-                    <span className="normal-case tracking-normal text-neutral-900">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b91c1c]">
+                    Results for{' '}
+                    <span className="normal-case tracking-normal text-[#2f3338]">
                       “{searchQuery.trim()}”
                     </span>
                   </p>
                 ) : (
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-red-600">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b91c1c]">
                     Recommended
                   </p>
                 )}
               </div>
 
               {recommendations.length === 0 ? (
-                <p className="px-3 py-10 text-sm text-neutral-500 text-center">
+                <p className="px-3 py-10 text-sm text-[#787e86] text-center">
                   No matching stories. Try another keyword.
                 </p>
               ) : (
@@ -282,20 +271,20 @@ export const Header: React.FC<HeaderProps> = ({
                       <button
                         type="button"
                         onClick={() => handlePickArticle(article)}
-                        className="w-full text-left flex items-start gap-3 px-3 py-3 rounded-xl hover:bg-neutral-100/80 transition-colors group"
+                        className="w-full text-left flex items-start gap-3 px-3 py-3 rounded-lg hover:bg-[#f2efe8] transition-colors group"
                       >
                         <BookOpen
-                          className="w-5 h-5 text-red-600 shrink-0 mt-0.5"
+                          className="w-4 h-4 text-[#b91c1c] shrink-0 mt-1"
                           strokeWidth={1.75}
                         />
                         <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-extrabold uppercase tracking-wider text-red-600 mb-0.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#b91c1c] mb-0.5">
                             {article.category}
                           </p>
-                          <p className="text-sm sm:text-[15px] font-bold text-neutral-900 leading-snug group-hover:text-red-700 transition-colors">
+                          <p className="font-news text-[15px] font-semibold text-[#2f3338] leading-snug group-hover:text-[#b91c1c] transition-colors">
                             {article.title}
                           </p>
-                          <p className="mt-0.5 text-xs sm:text-[13px] text-neutral-500">
+                          <p className="mt-0.5 text-xs text-[#787e86]">
                             {[article.readTime, article.author?.name]
                               .filter(Boolean)
                               .join(' · ')}
@@ -312,14 +301,14 @@ export const Header: React.FC<HeaderProps> = ({
       )}
 
       {!studioMode && isMenuOpen && (
-        <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
-          <div className="w-full max-w-xs sm:max-w-sm bg-slate-50 border-l border-slate-200 text-slate-900 p-6 h-full overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-[60] bg-[#161a20]/55 backdrop-blur-xs flex justify-end lg:hidden animate-in fade-in duration-200">
+          <div className="w-full max-w-xs sm:max-w-sm bg-[#fcfbf8] border-l border-[#e3dfd6] text-[#2f3338] p-6 h-full overflow-y-auto shadow-2xl">
             <div className="space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+              <div className="flex items-center justify-between pb-4 border-b border-[#e3dfd6]">
                 <GenZTVLogo size="sm" showBackgroundBox={true} />
                 <button
                   onClick={() => setIsMenuOpen(false)}
-                  className="p-2 rounded-full bg-red-600 hover:bg-red-700 text-white transition-colors"
+                  className="p-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white transition-colors"
                   title="Close Menu"
                 >
                   <X className="w-5 h-5" />
@@ -334,10 +323,10 @@ export const Header: React.FC<HeaderProps> = ({
                     onGoHome();
                     setIsMenuOpen(false);
                   }}
-                  className={`py-2.5 px-3 text-left font-bold text-base transition-colors rounded-lg flex items-center justify-between cursor-pointer ${
+                  className={`py-2.5 px-3 text-left font-news font-semibold text-base transition-colors rounded-lg flex items-center justify-between cursor-pointer ${
                     activeCategory === 'All'
-                      ? 'text-red-600 bg-red-50/80 font-black'
-                      : 'text-slate-800 hover:text-red-600 hover:bg-slate-200/50'
+                      ? 'text-[#b91c1c] bg-[#f2efe8]'
+                      : 'text-[#2f3338] hover:text-[#b91c1c] hover:bg-[#f2efe8]'
                   }`}
                 >
                   <span>Home</span>
@@ -351,10 +340,10 @@ export const Header: React.FC<HeaderProps> = ({
                       onSelectCategory(cat);
                       setIsMenuOpen(false);
                     }}
-                    className={`py-2.5 px-3 text-left font-bold text-base transition-colors rounded-lg flex items-center justify-between ${
+                    className={`py-2.5 px-3 text-left font-news font-semibold text-base transition-colors rounded-lg flex items-center justify-between ${
                       activeCategory === cat
-                        ? 'text-red-600 bg-red-50/80 font-black'
-                        : 'text-slate-800 hover:text-red-600 hover:bg-slate-200/50'
+                        ? 'text-[#b91c1c] bg-[#f2efe8]'
+                        : 'text-[#2f3338] hover:text-[#b91c1c] hover:bg-[#f2efe8]'
                     }`}
                   >
                     <span>{cat}</span>

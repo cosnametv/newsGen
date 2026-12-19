@@ -35,6 +35,7 @@ import {
   loadArticlesCache,
   saveArticlesCache,
 } from './utils/articlesCache';
+import { rankSearchArticles } from './utils/fuzzySearch';
 import { HomeFeedSkeleton } from './components/HomeFeedSkeleton';
 import {
   AdminSettings,
@@ -150,6 +151,7 @@ export default function App() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const moreNewsRef = useRef<HTMLElement>(null);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
   const lastFetchedAtRef = useRef<number>(
     typeof window !== 'undefined' && isArticlesCacheFresh() ? Date.now() : 0
@@ -884,22 +886,15 @@ export default function App() {
     }
   };
 
-  // Filter Articles for Main Feed
-  const filteredArticles = articles.filter((a) => {
-    const matchesCategory =
+  // Filter Articles for Main Feed (with typo-tolerant search)
+  const categoryFiltered = articles.filter(
+    (a) =>
       activeCategory === 'All' ||
-      a.category.toLowerCase() === activeCategory.toLowerCase();
-
-    const q = searchQuery.toLowerCase().trim();
-    const matchesSearch =
-      !q ||
-      a.title.toLowerCase().includes(q) ||
-      a.subtitle.toLowerCase().includes(q) ||
-      a.slug.toLowerCase().includes(q) ||
-      a.tags.some((t) => t.toLowerCase().includes(q));
-
-    return matchesCategory && matchesSearch;
-  });
+      a.category.toLowerCase() === activeCategory.toLowerCase()
+  );
+  const filteredArticles = searchQuery.trim()
+    ? rankSearchArticles(categoryFiltered, searchQuery)
+    : categoryFiltered;
 
   // Top News is only stories marked in the studio, newest first.
   const topNewsArticles = selectTopNews(articles);
@@ -936,7 +931,11 @@ export default function App() {
   const goToPage = (page: number) => {
     const next = Math.min(Math.max(1, page), totalPages);
     setCurrentPage(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (isHomeMixed && moreNewsRef.current) {
+      moreNewsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   useEffect(() => {
@@ -1079,6 +1078,7 @@ export default function App() {
                 >
                   <TrendingSidebar
                     articles={articles}
+                    excludeIds={afterHeroIds}
                     onSelectArticle={handleSelectArticle}
                   />
                 </div>
@@ -1131,7 +1131,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <section className="space-y-5">
+              <section ref={moreNewsRef} className="space-y-5 scroll-mt-24">
                 {isHomeMixed && (
                   <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#e3dfd6]">
                     <h2 className="font-news text-xl sm:text-2xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">

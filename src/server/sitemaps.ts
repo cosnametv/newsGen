@@ -126,6 +126,9 @@ Allow: /
 Disallow: /admin
 Disallow: /genz/admin
 
+User-agent: Mediapartners-Google
+Allow: /
+
 Sitemap: ${origin}/sitemap.xml
 Sitemap: ${origin}/sitemap-news.xml
 `;

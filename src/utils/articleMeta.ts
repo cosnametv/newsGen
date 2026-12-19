@@ -94,6 +94,7 @@ function isUsableTopicWord(raw: string): boolean {
 function tokenizeWithMeta(text: string): Array<{ word: string; isMidSentenceCap: boolean }> {
   const cleaned = (text || '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/\[\/?(?:title|subtitle|heading|bold|roman|caps|quote)\]/gi, ' ')
     .replace(/^#{1,6}\s+/gm, ' ')

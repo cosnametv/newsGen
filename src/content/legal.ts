@@ -97,7 +97,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '7. Advertising and Google AdSense disclosure',
         paragraphs: [
-          `The Service displays third-party advertising, including Google AdSense and vetted ad partners, to support independent journalism. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites.`,
+          `The Service displays third-party advertising through Google AdSense to support independent journalism. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites.`,
           `Google's use of advertising cookies enables it and its partners to serve ads to readers based on their visit to ${SITE.name} and other sites on the Internet. Users may opt out of personalised advertising by visiting [Google Ads Settings](https://adssettings.google.com/) or [AboutAds.info](https://www.aboutads.info/choices/).`,
           `Advertising is clearly separated from editorial copy and does not influence news judgement. Sponsored or paid-for editorial material, if any, is explicitly labelled. For advertising enquiries, email ${SITE.contact.email}.`,
         ],

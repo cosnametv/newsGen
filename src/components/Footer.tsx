@@ -17,8 +17,8 @@ const LEGAL_ORDER: LegalDocId[] = [
 
 const SOCIAL_LINKS = [
   {
-    name: 'Twitter',
-    label: 'Follow GenZ TV News on Twitter (X)',
+    name: 'X',
+    label: 'Follow GenZ TV News on X',
     href: SITE.twitterUrl,
     icon: (
       <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -65,10 +65,10 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
       className={`mt-auto ${SHELL_DARK_BG} text-white border-t border-white/5`}
     >
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex flex-col items-center sm:items-start gap-3">
           <nav
             aria-label="Legal and editorial"
-            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1.5 sm:gap-x-6 text-[11px] sm:text-xs font-medium text-white/75"
+            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 sm:gap-x-6 gap-y-1.5 text-[11px] sm:text-xs font-medium text-white/75"
           >
             {LEGAL_ORDER.map((id) => (
               <button
@@ -84,7 +84,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
 
           <div
             aria-label="Social media"
-            className="flex items-center gap-4 text-[11px] sm:text-xs font-medium text-white/70"
+            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 sm:gap-x-6 gap-y-1.5 text-[11px] sm:text-xs font-medium text-white/70"
           >
             {SOCIAL_LINKS.map((social) => (
               <a

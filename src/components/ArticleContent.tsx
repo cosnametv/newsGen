@@ -77,10 +77,25 @@ export function insertTextareaSnippet(
   return { next, selectionStart: caret, selectionEnd: caret };
 }
 
+function safeHref(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const pattern =
-    /(\[caps\]([\s\S]*?)\[\/caps\])|(\[roman\]([\s\S]*?)\[\/roman\])|(\[bold\]([\s\S]*?)\[\/bold\])|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(!!([^!]+)!!)/g;
+    /(\[([^\]\n]+)\]\(([^)\s]+)\))|(\[caps\]([\s\S]*?)\[\/caps\])|(\[roman\]([\s\S]*?)\[\/roman\])|(\[bold\]([\s\S]*?)\[\/bold\])|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(!!([^!]+)!!)/g;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -92,42 +107,62 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     }
 
     if (match[1]) {
+      const label = match[2];
+      const href = safeHref(match[3]);
+      if (href) {
+        const isInternal = href.startsWith('/');
+        nodes.push(
+          <a
+            key={`${keyPrefix}-link-${i}`}
+            href={href}
+            {...(isInternal
+              ? {}
+              : { target: '_blank', rel: 'noopener noreferrer' })}
+            className="text-[#b91c1c] font-medium underline decoration-[#b91c1c]/40 underline-offset-2 hover:decoration-[#b91c1c] transition-colors"
+          >
+            {label}
+          </a>
+        );
+      } else {
+        nodes.push(match[0]);
+      }
+    } else if (match[4]) {
       nodes.push(
         <span
           key={`${keyPrefix}-caps-${i}`}
           className="uppercase tracking-wider font-semibold text-[#2f3338]"
         >
-          {match[2]}
+          {match[5]}
         </span>
       );
-    } else if (match[3]) {
+    } else if (match[6]) {
       nodes.push(
         <em
           key={`${keyPrefix}-roman-${i}`}
           className="italic font-news text-[1.05em] text-[#464b52]"
         >
-          {match[4]}
+          {match[7]}
         </em>
       );
-    } else if (match[5] || match[7]) {
+    } else if (match[8] || match[10]) {
       nodes.push(
         <strong key={`${keyPrefix}-bold-${i}`} className="font-semibold text-[#2f3338]">
-          {match[6] || match[8]}
+          {match[9] || match[11]}
         </strong>
       );
-    } else if (match[9]) {
+    } else if (match[12]) {
       nodes.push(
         <em key={`${keyPrefix}-em-${i}`} className="italic font-news text-[#464b52]">
-          {match[10]}
+          {match[13]}
         </em>
       );
-    } else if (match[11]) {
+    } else if (match[14]) {
       nodes.push(
         <span
           key={`${keyPrefix}-bang-${i}`}
           className="uppercase tracking-wider font-semibold text-[#2f3338]"
         >
-          {match[12]}
+          {match[15]}
         </span>
       );
     }

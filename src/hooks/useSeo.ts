@@ -249,7 +249,12 @@ export function useSeo({
         addressLocality: SITE.contact.location,
         addressCountry: SITE.contact.country,
       },
-      sameAs: [SITE.twitterUrl, SITE.facebookUrl, SITE.contact.whatsappChannel].filter(Boolean),
+      sameAs: [
+        SITE.twitterUrl,
+        SITE.instagramUrl,
+        SITE.facebookUrl,
+        SITE.contact.whatsappChannel,
+      ].filter(Boolean),
     });
 
     if (type === 'article' && title) {
@@ -332,6 +337,12 @@ export function useSeo({
           {
             '@type': 'ListItem',
             position: 2,
+            name: 'Author',
+            item: absoluteUrl('/'),
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
             name: title,
             item: pageUrl,
           },

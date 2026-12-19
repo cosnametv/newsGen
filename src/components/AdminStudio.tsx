@@ -16,9 +16,8 @@ import {
   Heading1,
   Heading2,
   Bold,
-  Italic,
+  Link2,
   CaseUpper,
-  Quote,
   List,
   Image as ImageIcon,
   LogOut,
@@ -216,6 +215,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [settingsMessageError, setSettingsMessageError] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [showContentPreview, setShowContentPreview] = useState(false);
+  const [linkBarOpen, setLinkBarOpen] = useState(false);
+  const [linkLabel, setLinkLabel] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<
     | null
     | { type: 'author'; name: string; userId: string }
@@ -534,14 +537,75 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     };
   };
 
+  const openLinkBar = () => {
+    const el = contentRef.current;
+    const remembered = contentSelectionRef.current;
+    const start = el && document.activeElement === el ? el.selectionStart : remembered.start;
+    const end = el && document.activeElement === el ? el.selectionEnd : remembered.end;
+    contentSelectionRef.current = { start, end };
+    const selected = content.slice(start, end).trim();
+    setLinkLabel(selected);
+    setLinkUrl('');
+    setLinkError('');
+    setShowContentPreview(false);
+    setLinkBarOpen(true);
+  };
+
+  const handleInsertLink = () => {
+    const rawUrl = linkUrl.trim();
+    if (!rawUrl) {
+      setLinkError('Enter a URL (for example https://x.com/Genztvnews21 or /article/...).');
+      return;
+    }
+
+    let normalized = rawUrl;
+    if (!normalized.startsWith('/') && !/^https?:\/\//i.test(normalized)) {
+      normalized = `https://${normalized}`;
+    }
+
+    const isValidRelative = normalized.startsWith('/') && !normalized.startsWith('//');
+    if (!isValidRelative) {
+      try {
+        const parsed = new URL(normalized);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          throw new Error('Invalid protocol');
+        }
+        normalized = parsed.toString();
+      } catch {
+        setLinkError('Enter a valid http://, https://, or /article/... link.');
+        return;
+      }
+    }
+
+    const safeLabel = (linkLabel.trim() || normalized).replace(/[[\]]/g, '').trim() || normalized;
+    const snippet = `[${safeLabel}](${normalized})`;
+    const { start, end } = contentSelectionRef.current;
+    const safeStart = Math.max(0, Math.min(start, content.length));
+    const safeEnd = Math.max(safeStart, Math.min(end, content.length));
+    const next = content.slice(0, safeStart) + snippet + content.slice(safeEnd);
+    const caret = safeStart + snippet.length;
+
+    updateContent(next);
+    contentSelectionRef.current = { start: caret, end: caret };
+    setLinkBarOpen(false);
+    setLinkLabel('');
+    setLinkUrl('');
+    setLinkError('');
+
+    requestAnimationFrame(() => {
+      const textarea = contentRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(caret, caret);
+    });
+  };
+
   const applyContentFormat = (
     mode:
       | 'title'
       | 'subtitle'
       | 'bold'
-      | 'roman'
       | 'caps'
-      | 'quote'
       | 'list'
   ) => {
     const el = contentRef.current;
@@ -571,9 +635,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       case 'bold':
         result = wrapTextareaSelection(el, content, '**', '**', 'bold text');
         break;
-      case 'roman':
-        result = wrapTextareaSelection(el, content, '*', '*', 'roman text');
-        break;
       case 'caps': {
         const start = el.selectionStart;
         const end = el.selectionEnd;
@@ -592,9 +653,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         }
         break;
       }
-      case 'quote':
-        result = prefixTextareaLines(el, content, '> ');
-        break;
       case 'list':
         result = prefixTextareaLines(el, content, '- ');
         break;
@@ -1814,9 +1872,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           { mode: 'title', label: 'Title', icon: Heading1 },
                           { mode: 'subtitle', label: 'Subtitle', icon: Heading2 },
                           { mode: 'bold', label: 'Bold', icon: Bold },
-                          { mode: 'roman', label: 'Roman', icon: Italic },
                           { mode: 'caps', label: 'Caps', icon: CaseUpper },
-                          { mode: 'quote', label: 'Quote', icon: Quote },
                           { mode: 'list', label: 'List', icon: List },
                         ] as const
                       ).map(({ mode, label, icon: Icon }) => (
@@ -1832,6 +1888,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                           <span className="hidden sm:inline">{label}</span>
                         </button>
                       ))}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={openLinkBar}
+                        title="Insert link"
+                        className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                          linkBarOpen
+                            ? 'border-red-500 text-red-600 bg-red-50'
+                            : 'text-neutral-700 bg-white border-neutral-200 hover:border-red-500 hover:text-red-600'
+                        }`}
+                      >
+                        <Link2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Link</span>
+                      </button>
                       <button
                         type="button"
                         onMouseDown={(e) => e.preventDefault()}
@@ -1855,6 +1925,80 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                       </button>
                     </div>
 
+                    {linkBarOpen && (
+                      <div className="p-2.5 border-b border-neutral-200 bg-red-50/40 shrink-0 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={linkLabel}
+                            onChange={(e) => {
+                              setLinkLabel(e.target.value);
+                              if (linkError) setLinkError('');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleInsertLink();
+                              } else if (e.key === 'Escape') {
+                                setLinkBarOpen(false);
+                              }
+                            }}
+                            placeholder="Display text (e.g. X)"
+                            aria-label="Link display text"
+                            className="w-full px-2.5 py-2 rounded-lg border border-neutral-300 bg-white text-base sm:text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-red-500"
+                          />
+                          <input
+                            type="url"
+                            inputMode="url"
+                            value={linkUrl}
+                            onChange={(e) => {
+                              setLinkUrl(e.target.value);
+                              if (linkError) setLinkError('');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleInsertLink();
+                              } else if (e.key === 'Escape') {
+                                setLinkBarOpen(false);
+                              }
+                            }}
+                            placeholder="URL (e.g. https://x.com/Genztvnews21)"
+                            aria-label="Link URL"
+                            className="w-full px-2.5 py-2 rounded-lg border border-neutral-300 bg-white text-base sm:text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-red-500"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {linkError ? (
+                            <p className="text-[11px] font-medium text-red-600">{linkError}</p>
+                          ) : (
+                            <p className="text-[11px] text-neutral-500">
+                              Shows the display text as a clickable link inside the story.
+                            </p>
+                          )}
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLinkBarOpen(false);
+                                setLinkError('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-neutral-300 bg-white text-[11px] font-semibold text-neutral-700 hover:bg-neutral-100"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleInsertLink}
+                              className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold"
+                            >
+                              Insert link
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                     {showContentPreview ? (
                       <div className="relative flex-1 min-h-0 overflow-y-auto p-4 bg-white">
                         {content.trim() ? (
@@ -1868,7 +2012,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <textarea
                           ref={contentRef}
                           required
-                          placeholder={`Write your article here.\n\nUse Markdown: # Title, ## Subtitle, **bold**, *roman*, !!CAPS!!, > quote, - list.\nUse the Image button to insert photos in the article.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
+                          placeholder={`Write your article here.\n\nUse Markdown: # Title, ## Subtitle, **bold**, !!CAPS!!, - list, [X](https://x.com/Genztvnews21).\nUse the Link button to add clickable links and Image to insert photos.\n\nShortcuts: Ctrl+A select all, Ctrl+C copy, Ctrl+V paste, Ctrl+Z undo.`}
                           value={content}
                           onChange={(e) => updateContent(e.target.value)}
                           onSelect={rememberContentSelection}
@@ -1884,7 +2028,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     )}
                   </div>
                   <p className="mt-1.5 text-[11px] text-neutral-500 shrink-0">
-                    Tip: Title uses #, Subtitle ##, Bold **, Roman *, Caps !!text!!, Quote {'>'}, List -. Use Image to insert photos in the body.
+                    Tip: Title #, Subtitle ##, Bold **, Caps !!text!!, List -, Link [X](https://x.com/Genztvnews21). Use Link to add clickable links and Image to insert photos.
                   </p>
                 </div>
 

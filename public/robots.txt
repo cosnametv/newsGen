@@ -9,5 +9,8 @@ Allow: /
 Disallow: /admin
 Disallow: /genz/admin
 
+User-agent: Mediapartners-Google
+Allow: /
+
 Sitemap: https://www.genztvnews.co.ke/sitemap.xml
 Sitemap: https://www.genztvnews.co.ke/sitemap-news.xml

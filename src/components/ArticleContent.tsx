@@ -95,7 +95,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <span
           key={`${keyPrefix}-caps-${i}`}
-          className="uppercase tracking-wider font-semibold text-neutral-900"
+          className="uppercase tracking-wider font-semibold text-[#2f3338]"
         >
           {match[2]}
         </span>
@@ -104,20 +104,20 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <em
           key={`${keyPrefix}-roman-${i}`}
-          className="italic font-serif text-[1.05em] text-neutral-800"
+          className="italic font-news text-[1.05em] text-[#464b52]"
         >
           {match[4]}
         </em>
       );
     } else if (match[5] || match[7]) {
       nodes.push(
-        <strong key={`${keyPrefix}-bold-${i}`} className="font-bold text-neutral-950">
+        <strong key={`${keyPrefix}-bold-${i}`} className="font-semibold text-[#2f3338]">
           {match[6] || match[8]}
         </strong>
       );
     } else if (match[9]) {
       nodes.push(
-        <em key={`${keyPrefix}-em-${i}`} className="italic font-serif text-neutral-800">
+        <em key={`${keyPrefix}-em-${i}`} className="italic font-news text-[#464b52]">
           {match[10]}
         </em>
       );
@@ -125,7 +125,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(
         <span
           key={`${keyPrefix}-bang-${i}`}
-          className="uppercase tracking-wider font-semibold text-neutral-900"
+          className="uppercase tracking-wider font-semibold text-[#2f3338]"
         >
           {match[12]}
         </span>
@@ -196,7 +196,7 @@ export const ArticleContent: React.FC<{
           return (
             <h3
               key={key}
-              className="text-xl font-bold text-neutral-900 pt-2 pb-1 border-b border-neutral-200"
+              className="font-news text-xl font-semibold text-[#2f3338] pt-3 pb-1 border-b border-[#e3dfd6]"
             >
               {renderInline(text, key)}
             </h3>
@@ -210,7 +210,7 @@ export const ArticleContent: React.FC<{
           return (
             <h2
               key={key}
-              className="text-xl sm:text-2xl font-semibold text-neutral-600 leading-snug"
+              className="font-news text-xl sm:text-2xl font-semibold text-[#464b52] leading-snug"
             >
               {renderInline(text, key)}
             </h2>
@@ -224,7 +224,7 @@ export const ArticleContent: React.FC<{
           return (
             <h1
               key={key}
-              className="text-3xl sm:text-4xl font-black tracking-tight text-neutral-950 leading-tight"
+              className="font-news text-3xl sm:text-4xl font-semibold tracking-tight text-[#2f3338] leading-tight"
             >
               {renderInline(text, key)}
             </h1>
@@ -242,7 +242,7 @@ export const ArticleContent: React.FC<{
           return (
             <blockquote
               key={key}
-              className="p-4 my-2 border-l-4 border-red-500 bg-red-50/50 text-neutral-900 font-medium rounded-r-xl italic"
+              className="font-news p-5 my-3 border border-[#e3dfd6] bg-[#fcfbf8] text-[#3a3f46] text-lg rounded-xl italic leading-relaxed"
             >
               {renderInline(text, key)}
             </blockquote>
@@ -292,7 +292,7 @@ export const ArticleContent: React.FC<{
   };
 
   return (
-    <div className="max-w-none text-neutral-800 text-base leading-relaxed space-y-4">
+    <div className="max-w-[70ch] text-[#464b52] text-[16px] sm:text-[17px] leading-[1.75] space-y-5">
       {blocks.map((block, idx) => (
         <React.Fragment key={`wrap-${idx}`}>
           {idx === splitAt ? (

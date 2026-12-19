@@ -11,6 +11,7 @@ import {
   getBearerToken,
   getSupabaseAdmin,
   getSupabaseAnon,
+  isSupabaseConfigured,
 } from './src/server/supabase';
 import { isRegisteredAdmin } from './src/server/adminRoster';
 import {
@@ -54,6 +55,7 @@ import {
 import {
   getArticlePerformance,
   getSiteTodayViews,
+  getWeeklyViewsByArticle,
   recordArticleView,
 } from './src/server/articleViews';
 import {
@@ -89,6 +91,7 @@ app.use(
   helmet({
     contentSecurityPolicy: false, // Vite/dev + React assets; enable strict CSP at the CDN in production
     crossOriginEmbedderPolicy: false,
+    frameguard: false, // Allow rendering inside the preview iframe
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
@@ -112,6 +115,12 @@ async function requireAdmin(
   res: express.Response,
   next: express.NextFunction
 ) {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      error:
+        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+    });
+  }
   try {
     const token = getBearerToken(req);
     if (!token) {
@@ -139,6 +148,7 @@ async function listArticleRows(filters: {
   trending?: boolean;
   featured?: boolean;
 }): Promise<ArticleRow[]> {
+  if (!isSupabaseConfigured()) return [];
   const db = getSupabaseAdmin();
   let query = db.from('articles').select('*').order('published_at', {
     ascending: false,
@@ -170,6 +180,7 @@ async function listArticleRows(filters: {
 async function fetchArticleWithComments(
   match: { column: 'id' | 'slug'; value: string }
 ): Promise<ArticleRow | null> {
+  if (!isSupabaseConfigured()) return null;
   const db = getSupabaseAdmin();
 
   if (match.column === 'id') {
@@ -258,10 +269,12 @@ async function recomputeTrendingFlags() {
     rows = (withRead.data || []) as typeof rows;
   }
 
+  const weeklyViews = await getWeeklyViewsByArticle();
+  const hasWeekly = weeklyViews.size > 0;
   const trendingIds = pickTrendingIds(
     rows.map((r) => ({
       id: r.id,
-      views: r.views || 0,
+      views: hasWeekly ? weeklyViews.get(r.id) || 0 : r.views || 0,
       readSeconds: r.read_seconds || 0,
       publishedAt: r.published_at,
       readTime: r.read_time,
@@ -304,34 +317,64 @@ async function ensureUniqueSlug(title: string, excludeId?: string) {
 // --- Admin auth (Supabase Auth email + password) ---
 
 app.post('/api/admin/login', loginRateLimit, async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      error:
+        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+    });
+  }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
   const result = await handleAdminLogin(req.body || {}, ip);
   res.status(result.status).json(result.body);
 });
 
 app.post('/api/admin/forgot-password', loginRateLimit, async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      error:
+        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+    });
+  }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
   const result = await handleAdminForgotPassword(req.body || {}, ip);
   res.status(result.status).json(result.body);
 });
 
 app.post('/api/admin/reset-password', loginRateLimit, async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      error:
+        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+    });
+  }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
   const result = await handleAdminResetPassword(req.body || {}, ip);
   res.status(result.status).json(result.body);
 });
 
 app.post('/api/admin/logout', async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(200).json({ ok: true });
+  }
   const result = await handleAdminLogout(req.headers.authorization);
   res.status(result.status).json(result.body);
 });
 
 app.get('/api/admin/session', async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(200).json({ authenticated: false });
+  }
   const result = await handleAdminSession(req.headers.authorization);
   res.status(result.status).json(result.body);
 });
 
 app.post('/api/admin/studio', async (req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.status(503).json({
+      error:
+        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+    });
+  }
   const body =
     req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
   const result = await handleAdminStudioAction(req.headers.authorization, body);
@@ -341,6 +384,13 @@ app.post('/api/admin/studio', async (req, res) => {
 // --- Settings ---
 
 app.get('/api/settings', async (_req, res) => {
+  if (!isSupabaseConfigured()) {
+    return res.json({
+      authors: ['Kevine Omondi', 'GenZ TV Editorial'],
+      defaultAuthor: 'Kevine Omondi',
+      categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
+    });
+  }
   try {
     const { data, error } = await getSupabaseAdmin()
       .from('site_settings')
@@ -499,7 +549,16 @@ app.get('/api/news', async (req, res) => {
       trending: req.query.trending === 'true',
       featured: req.query.featured === 'true',
     });
-    res.json(rows.map((row) => mapArticle({ ...row, comments: [] })));
+    const weeklyMap = rows.length > 0 ? await getWeeklyViewsByArticle() : new Map<string, number>();
+    res.json(
+      rows.map((row) =>
+        mapArticle({
+          ...row,
+          weekly_views: weeklyMap.has(row.id) ? weeklyMap.get(row.id) : undefined,
+          comments: [],
+        })
+      )
+    );
   } catch (err) {
     console.error('List news failed:', err);
     res.status(500).json({ error: 'Failed to load articles' });
@@ -530,6 +589,9 @@ app.post(
   requireArticleUuid,
   viewRateLimit,
   async (req, res) => {
+    if (!isSupabaseConfigured()) {
+      return res.status(503).json({ error: 'Database not configured.' });
+    }
     try {
       const total = await bumpViews(req.params.id);
       if (total == null) {
@@ -598,6 +660,9 @@ app.post(
   requireArticleUuid,
   engagementRateLimit,
   async (req, res) => {
+    if (!isSupabaseConfigured()) {
+      return res.status(503).json({ error: 'Database not configured.' });
+    }
   try {
     let seconds = Math.min(
       120,
@@ -895,6 +960,9 @@ app.post(
   requireArticleUuid,
   likeRateLimit,
   async (req, res) => {
+    if (!isSupabaseConfigured()) {
+      return res.status(503).json({ error: 'Database not configured.' });
+    }
   try {
     const db = getSupabaseAdmin();
     const { data: article, error } = await db
@@ -924,6 +992,9 @@ app.post(
   requireArticleUuid,
   commentRateLimit,
   async (req, res) => {
+    if (!isSupabaseConfigured()) {
+      return res.status(503).json({ error: 'Database not configured.' });
+    }
   try {
     const author = clampText(
       req.body?.author || 'GenZ Reader',
@@ -979,6 +1050,7 @@ function sendXml(res: express.Response, body: string) {
 }
 
 async function sitemapCategories(): Promise<string[]> {
+  if (!isSupabaseConfigured()) return [];
   const { data: settingsRow } = await getSupabaseAdmin()
     .from('site_settings')
     .select('categories')
@@ -1051,9 +1123,14 @@ app.use('/api', (_req, res) => {
 });
 
 async function startServer() {
-  // Fail fast if env is incomplete
-  getSupabaseAnon();
-  getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    getSupabaseAnon();
+    getSupabaseAdmin();
+  } else {
+    console.warn(
+      '[GenZ TV News Server] Supabase env vars not configured — running without database until SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY are set.'
+    );
+  }
 
   app.use(async (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();

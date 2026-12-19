@@ -1,5 +1,10 @@
 import { getSupabaseAdmin } from './supabase';
-import { nairobiDateISO, summarizeViewDays, type ViewDayRow } from '../utils/viewDays';
+import {
+  addCalendarDays,
+  nairobiDateISO,
+  summarizeViewDays,
+  type ViewDayRow,
+} from '../utils/viewDays';
 
 export type ArticlePerformance = {
   title: string;
@@ -107,4 +112,32 @@ export async function getSiteTodayViews(): Promise<number> {
     .eq('day', today);
   if (error) throw error;
   return (data || []).reduce((sum, row) => sum + (Number(row.views) || 0), 0);
+}
+
+/**
+ * Sum views from the rolling last 7 Nairobi calendar days per article.
+ * Returns an empty map gracefully if the table is unavailable.
+ */
+export async function getWeeklyViewsByArticle(): Promise<Map<string, number>> {
+  const totals = new Map<string, number>();
+  try {
+    const db = getSupabaseAdmin();
+    const today = nairobiDateISO();
+    const fromDay = addCalendarDays(today, -6);
+    const { data, error } = await db
+      .from('article_view_days')
+      .select('article_id, views')
+      .gte('day', fromDay)
+      .lte('day', today);
+    if (error || !Array.isArray(data)) return totals;
+    for (const row of data) {
+      const id = String((row as { article_id?: string }).article_id || '');
+      const count = Number((row as { views?: number }).views) || 0;
+      if (!id || count <= 0) continue;
+      totals.set(id, (totals.get(id) || 0) + count);
+    }
+  } catch {
+    // Gracefully fall back if article_view_days migration isn't applied yet
+  }
+  return totals;
 }

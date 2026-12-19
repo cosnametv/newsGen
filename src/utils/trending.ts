@@ -77,3 +77,62 @@ export function pickTrendingIds(articles: EngagementInput[]): Set<string> {
 
   return new Set(ranked.map((a) => a.id));
 }
+
+export type WeeklyArticleLike = {
+  id: string;
+  views?: number;
+  weeklyViews?: number;
+  publishedAt: string;
+};
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Rank stories for the "Trending Now" section strictly by weekly views.
+ * When no article has tracked weekly view buckets yet, falls back to
+ * views on articles published within the last 7 days, then lifetime views.
+ */
+export function selectTrendingNow<T extends WeeklyArticleLike>(
+  articles: T[],
+  limit = 5,
+  excludeIds?: Set<string>
+): T[] {
+  const pool = excludeIds
+    ? articles.filter((a) => !excludeIds.has(a.id))
+    : [...articles];
+  if (pool.length === 0) return [];
+
+  const hasWeeklyData = pool.some((a) => (Number(a.weeklyViews) || 0) > 0);
+  if (hasWeeklyData) {
+    return pool
+      .sort((a, b) => {
+        const byWeekly = (Number(b.weeklyViews) || 0) - (Number(a.weeklyViews) || 0);
+        if (byWeekly !== 0) return byWeekly;
+        const byTotal = (Number(b.views) || 0) - (Number(a.views) || 0);
+        if (byTotal !== 0) return byTotal;
+        return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+      })
+      .slice(0, limit);
+  }
+
+  const cutoff = Date.now() - WEEK_MS;
+  const recent = pool.filter((a) => {
+    const ts = new Date(a.publishedAt).getTime();
+    return Number.isFinite(ts) && ts >= cutoff;
+  });
+  const source = recent.length >= Math.min(limit, pool.length) ? recent : pool;
+  return source
+    .sort((a, b) => {
+      const byViews = (Number(b.views) || 0) - (Number(a.views) || 0);
+      if (byViews !== 0) return byViews;
+      return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+    })
+    .slice(0, limit);
+}
+
+export function formatCompactViews(count: number): string {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(n);
+}

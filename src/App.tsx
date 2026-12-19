@@ -9,8 +9,20 @@ import { AdminStudio, AdminStudioTab, PublishResult } from './components/AdminSt
 import { AdminLogin } from './components/AdminLogin';
 import { Footer } from './components/Footer';
 import { LegalPage } from './components/LegalPage';
+import { AuthorPage } from './components/AuthorPage';
+import { AuthorsDirectory } from './components/AuthorsDirectory';
 import { Article, CategoryType } from './types';
 import { Sparkles, ChevronRight } from 'lucide-react';
+import {
+  AUTHORS_DIRECTORY_PATH,
+  authorPath,
+  authorSlug,
+  buildAuthorBio,
+  isAuthorPath,
+  isAuthorsDirectoryPath,
+  parseAuthorSlug,
+} from './utils/authorPath';
+import { addCalendarDays, nairobiDateISO } from './utils/viewDays';
 import {
   categoryPath,
   findCategoryByPath,
@@ -156,12 +168,21 @@ export default function App() {
       isAdmin: isAdminPath,
       parseLegal: parseLegalPath,
       findCategory: findCategoryByPath,
+      isAuthor: isAuthorPath,
     });
   });
   // Cached feed must not count as "this URL is resolved" — wait for slug lookup
   const [deepLinkChecked, setDeepLinkChecked] = useState(() => !routePending);
   const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() =>
     typeof window !== 'undefined' ? parseLegalPath(window.location.pathname) : null
+  );
+  const [authorViewSlug, setAuthorViewSlug] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? parseAuthorSlug(window.location.pathname) : null
+  );
+  const [showAuthorsDirectory, setShowAuthorsDirectory] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isAuthorsDirectoryPath(window.location.pathname)
+      : false
   );
   const [showAdmin, setShowAdmin] = useState(() =>
     typeof window !== 'undefined' && isAdminPath(window.location.pathname)
@@ -182,6 +203,21 @@ export default function App() {
   // Light Mode Only
   const isDarkMode = false;
 
+  // Resolve display name for the active author profile route
+  const activeAuthorArticles = authorViewSlug
+    ? articles.filter(
+        (a) => authorSlug(a.author?.name || 'GenZ TV Editorial') === authorViewSlug
+      )
+    : [];
+  const activeAuthorName = authorViewSlug
+    ? activeAuthorArticles[0]?.author?.name ||
+      adminSettings.authors.find((n) => authorSlug(n) === authorViewSlug) ||
+      authorViewSlug
+        .split('-')
+        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+        .join(' ')
+    : '';
+
   // Dynamic SEO / document naming
   useSeo(
     showAdmin
@@ -191,6 +227,26 @@ export default function App() {
           path: adminPathForTab(adminTab),
           noIndex: true,
         }
+      : showAuthorsDirectory
+        ? {
+            title: 'Authors & Publishers',
+            description: `Meet the journalists and editorial writers behind ${SITE.name} and browse every author's published archive.`,
+            path: AUTHORS_DIRECTORY_PATH,
+            keywords: mergeKeywords('Authors', 'Journalists', SITE.name),
+          }
+        : authorViewSlug
+          ? {
+              title: activeAuthorName,
+              description: buildAuthorBio(
+                activeAuthorName,
+                activeAuthorArticles[0]?.author?.role,
+                [...new Set(activeAuthorArticles.map((a) => a.category).filter(Boolean))]
+              ),
+              path: `/author/${authorViewSlug}`,
+              type: 'profile',
+              author: activeAuthorName,
+              keywords: mergeKeywords(activeAuthorName, 'Articles', SITE.name),
+            }
       : legalDoc
         ? {
             title: LEGAL_TITLES[legalDoc],
@@ -305,7 +361,33 @@ export default function App() {
           .select('*')
           .order('published_at', { ascending: false });
         if (!error && Array.isArray(data)) {
-          const mapped = data.map((row) => mapArticle(row as ArticleRow));
+          const weeklyMap = new Map<string, number>();
+          try {
+            const today = nairobiDateISO();
+            const fromDay = addCalendarDays(today, -6);
+            const { data: dayRows, error: dayErr } = await db
+              .from('article_view_days')
+              .select('article_id, views')
+              .gte('day', fromDay)
+              .lte('day', today);
+            if (!dayErr && Array.isArray(dayRows)) {
+              for (const row of dayRows) {
+                const id = String((row as { article_id?: string }).article_id || '');
+                const v = Number((row as { views?: number }).views) || 0;
+                if (id && v > 0) weeklyMap.set(id, (weeklyMap.get(id) || 0) + v);
+              }
+            }
+          } catch {
+            // Optional table — fall back gracefully
+          }
+          const mapped = data.map((row) =>
+            mapArticle({
+              ...(row as ArticleRow),
+              weekly_views: weeklyMap.has((row as ArticleRow).id)
+                ? weeklyMap.get((row as ArticleRow).id)
+                : undefined,
+            })
+          );
           setArticles(mapped);
           saveArticlesCache(mapped);
           return;
@@ -345,6 +427,7 @@ export default function App() {
         !isHomePath(path) &&
         !isAdminPath(path) &&
         !parseLegalPath(path) &&
+        !isAuthorPath(path) &&
         !findCategoryByPath(
           path,
           cachedSettings?.categories || [...DEFAULT_CATEGORIES]
@@ -399,6 +482,8 @@ export default function App() {
       setAdminTab(tab);
       setSelectedArticle(null);
       setLegalDoc(null);
+      setAuthorViewSlug(null);
+      setShowAuthorsDirectory(false);
       setRoutePending(false);
       // Normalize legacy /genz/admin → /admin/write
       if (path.replace(/\/+$/, '') === '/genz/admin') {
@@ -408,6 +493,28 @@ export default function App() {
     }
 
     setShowAdmin(false);
+
+    if (isAuthorsDirectoryPath(path)) {
+      setShowAuthorsDirectory(true);
+      setAuthorViewSlug(null);
+      setLegalDoc(null);
+      setSelectedArticle(null);
+      setRoutePending(false);
+      return;
+    }
+
+    setShowAuthorsDirectory(false);
+
+    const parsedAuthor = parseAuthorSlug(path);
+    if (parsedAuthor) {
+      setAuthorViewSlug(parsedAuthor);
+      setLegalDoc(null);
+      setSelectedArticle(null);
+      setRoutePending(false);
+      return;
+    }
+
+    setAuthorViewSlug(null);
 
     const legal = parseLegalPath(path);
     if (legal) {
@@ -475,6 +582,8 @@ export default function App() {
     setRoutePending(false);
     setDeepLinkChecked(true);
     setLegalDoc(null);
+    setAuthorViewSlug(null);
+    setShowAuthorsDirectory(false);
     setShowAdmin(false);
     setSearchQuery('');
     const next = categoryPath(cat);
@@ -483,6 +592,43 @@ export default function App() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleOpenAuthors = () => {
+    setShowAuthorsDirectory(true);
+    setAuthorViewSlug(null);
+    setLegalDoc(null);
+    setSelectedArticle(null);
+    setRoutePending(false);
+    setDeepLinkChecked(true);
+    setShowAdmin(false);
+    setSearchQuery('');
+    if (window.location.pathname !== AUTHORS_DIRECTORY_PATH) {
+      window.history.pushState({}, '', AUTHORS_DIRECTORY_PATH);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectAuthor = (authorName: string) => {
+    const slug = authorSlug(authorName);
+    if (!slug) {
+      handleOpenAuthors();
+      return;
+    }
+    setAuthorViewSlug(slug);
+    setShowAuthorsDirectory(false);
+    setLegalDoc(null);
+    setSelectedArticle(null);
+    setRoutePending(false);
+    setDeepLinkChecked(true);
+    setShowAdmin(false);
+    setSearchQuery('');
+    const next = authorPath(authorName);
+    if (window.location.pathname !== next) {
+      window.history.pushState({}, '', next);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleAdminTabChange = (tab: AdminStudioTab) => {
     const nextTab =
       staffProfile?.role !== 'admin' && tab === 'settings' ? 'create' : tab;
@@ -495,6 +641,8 @@ export default function App() {
 
   const handleOpenLegal = (doc: LegalDocId) => {
     setLegalDoc(doc);
+    setAuthorViewSlug(null);
+    setShowAuthorsDirectory(false);
     setSelectedArticle(null);
     setRoutePending(false);
     setDeepLinkChecked(true);
@@ -533,6 +681,8 @@ export default function App() {
     setRoutePending(false);
     setDeepLinkChecked(true);
     setLegalDoc(null);
+    setAuthorViewSlug(null);
+    setShowAuthorsDirectory(false);
     setShowAdmin(false);
     setSelectedArticle({ ...article, slug });
     window.history.pushState({}, '', slug);
@@ -549,6 +699,8 @@ export default function App() {
     setDeepLinkChecked(true);
     setShowAdmin(false);
     setLegalDoc(null);
+    setAuthorViewSlug(null);
+    setShowAuthorsDirectory(false);
     setActiveCategory('All');
     setSearchQuery('');
     if (window.location.pathname !== '/') {
@@ -754,11 +906,11 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 font-sans antialiased flex flex-col">
+    <div className="min-h-screen bg-[#f6f4ef] text-[#464b52] font-sans antialiased flex flex-col">
       {/* Header Bar */}
       <Header
         activeCategory={
-          selectedArticle || routePending || legalDoc
+          selectedArticle || routePending || legalDoc || authorViewSlug || showAuthorsDirectory
             ? ''
             : activeCategory
         }
@@ -817,6 +969,25 @@ export default function App() {
               onCancel={handleGoHome}
             />
           )
+        ) : showAuthorsDirectory ? (
+          <AuthorsDirectory
+            articles={articles}
+            knownAuthors={adminSettings.authors}
+            onGoHome={handleGoHome}
+            onSelectAuthor={handleSelectAuthor}
+          />
+        ) : authorViewSlug ? (
+          <AuthorPage
+            authorName={activeAuthorName}
+            authorSlug={authorViewSlug}
+            articles={activeAuthorArticles}
+            allArticles={articles}
+            onGoHome={handleGoHome}
+            onOpenAuthors={handleOpenAuthors}
+            onSelectArticle={handleSelectArticle}
+            onSelectAuthor={handleSelectAuthor}
+            onOpenLegal={handleOpenLegal}
+          />
         ) : legalDoc ? (
           <LegalPage
             docId={legalDoc}
@@ -829,6 +1000,8 @@ export default function App() {
               article={selectedArticle}
               allArticles={articles}
               onBack={handleGoHome}
+              onSelectCategory={handleSelectCategory}
+              onSelectAuthor={handleSelectAuthor}
               onSelectArticle={handleSelectArticle}
               onLikeArticle={handleLikeArticle}
               onAddComment={handleAddComment}
@@ -841,21 +1014,22 @@ export default function App() {
           <HomeFeedSkeleton />
         ) : (
           /* Main Feed View */
-          <div className="space-y-5">
+          <div className="space-y-6">
             {activeCategory === 'All' && !searchQuery && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 lg:items-start">
                 {topNewsArticles.length > 0 && (
                   <div className="lg:col-span-8 min-w-0">
                     <HeroStory
                       articles={topNewsArticles}
                       onSelectArticle={handleSelectArticle}
+                      onSelectAuthor={handleSelectAuthor}
                     />
                   </div>
                 )}
                 <div
                   className={`min-w-0 ${
                     topNewsArticles.length > 0
-                      ? 'lg:col-span-4 lg:border-l lg:border-neutral-200 lg:pl-6'
+                      ? 'lg:col-span-4 lg:border-l lg:border-[#e3dfd6] lg:pl-6'
                       : 'lg:col-span-4'
                   }`}
                 >
@@ -868,20 +1042,18 @@ export default function App() {
             )}
 
             {activeCategory !== 'All' && !searchQuery && (
-              <div className="flex items-center gap-2 pb-1 border-b-2 border-neutral-200">
-                <span className="w-1 h-6 bg-red-600 rounded-full" />
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-900 uppercase">
+              <div className="flex items-center gap-2 pb-2 border-b border-[#e3dfd6]">
+                <h1 className="font-news text-2xl sm:text-3xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
                   {activeCategory}
                 </h1>
               </div>
             )}
 
             {searchQuery.trim() && (
-              <div className="flex items-baseline gap-2 pb-1 border-b-2 border-neutral-200">
-                <span className="w-1 h-6 bg-red-600 rounded-full shrink-0 self-center" />
-                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-neutral-900">
-                  <span className="text-red-600 uppercase tracking-wider text-xs sm:text-sm">
-                    Showing results for
+              <div className="flex items-baseline gap-2 pb-2 border-b border-[#e3dfd6]">
+                <h1 className="font-news text-xl sm:text-2xl font-semibold tracking-tight text-[#2f3338]">
+                  <span className="font-sans text-[#b91c1c] uppercase tracking-wider text-xs font-semibold">
+                    Results for
                   </span>{' '}
                   <span>“{searchQuery.trim()}”</span>
                 </h1>
@@ -889,23 +1061,23 @@ export default function App() {
             )}
 
             {filteredArticles.length === 0 ? (
-              <div className="text-center py-12 border border-neutral-200 p-6 space-y-3">
-                <Sparkles className="w-10 h-10 text-red-500 mx-auto" />
-                <h3 className="font-extrabold text-lg text-neutral-900">
+              <div className="text-center py-14 bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-6 space-y-3">
+                <Sparkles className="w-9 h-9 text-[#b91c1c] mx-auto" />
+                <h3 className="font-news font-semibold text-xl text-[#2f3338]">
                   No stories found
                 </h3>
-                <p className="text-xs text-neutral-500 max-w-md mx-auto">
+                <p className="text-sm text-[#656b73] max-w-md mx-auto">
                   Nothing matched this search or category. Try another keyword, or browse Home for the latest stories.
                 </p>
                 <button
                   onClick={handleGoHome}
-                  className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold shadow-md hover:bg-red-700 transition-colors"
+                  className="px-4 py-2 rounded-lg bg-[#b91c1c] text-white text-xs font-semibold hover:bg-[#991b1b] transition-colors"
                 >
                   Back to Home
                 </button>
               </div>
             ) : activeCategory === 'All' && !searchQuery ? (
-              <div className="space-y-8">
+              <div className="space-y-10">
                 {adminSettings.categories
                   .map((subTopic) => ({
                     subTopic,
@@ -915,31 +1087,29 @@ export default function App() {
                   }))
                   .filter((group) => group.subArticles.length > 0)
                   .map((group) => (
-                      <section key={group.subTopic} className="space-y-3">
-                        <div className="flex items-center justify-between pb-2 border-b-2 border-neutral-200">
-                          <div className="flex items-center gap-2">
-                            <span className="w-1 h-5 bg-red-600 rounded-full" />
-                            <h3 className="text-lg font-extrabold tracking-tight text-neutral-900 uppercase">
-                              {group.subTopic}
-                            </h3>
-                          </div>
+                      <section key={group.subTopic} className="space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-[#e3dfd6]">
+                          <h3 className="font-news text-xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
+                            {group.subTopic}
+                          </h3>
 
                           <button
                             onClick={() => handleSelectCategory(group.subTopic)}
-                            className="flex items-center gap-1 text-xs font-extrabold text-red-600 hover:text-red-700 uppercase tracking-wider group transition-colors"
+                            className="flex items-center gap-1 text-xs font-semibold text-[#b91c1c] hover:text-[#991b1b] group transition-colors"
                           >
-                            <span>More</span>
+                            <span>More {group.subTopic}</span>
                             <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                           {group.subArticles.map((article) => (
                             <ArticleCard
                               key={article.id}
                               article={article}
                               showTopNews={topNewsIds.has(article.id)}
                               onSelectArticle={handleSelectArticle}
+                              onSelectAuthor={handleSelectAuthor}
                             />
                           ))}
                         </div>
@@ -947,13 +1117,14 @@ export default function App() {
                   ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {filteredArticles.map((article) => (
                   <ArticleCard
                     key={article.id}
                     article={article}
                     showTopNews={topNewsIds.has(article.id)}
                     onSelectArticle={handleSelectArticle}
+                    onSelectAuthor={handleSelectAuthor}
                   />
                 ))}
               </div>
@@ -965,6 +1136,7 @@ export default function App() {
       {/* Footer */}
       <Footer
         onOpenLegal={handleOpenLegal}
+        onOpenAuthors={handleOpenAuthors}
       />
       <MonetagAds enabled={!showAdmin} />
     </div>

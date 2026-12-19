@@ -29,6 +29,7 @@ export interface Article {
   content: string;
   summaryBullets: string[];
   views: number;
+  weeklyViews?: number;
   likes: number;
   isTrending: boolean;
   isBreaking: boolean;

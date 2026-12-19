@@ -1,5 +1,6 @@
 import { publicSupabase } from './studioClient';
 import { ensureFreshAdminToken } from './adminAuth';
+import { isValidSupabaseKey, isValidSupabaseUrl } from './supabaseUrl';
 
 export const DEFAULT_CATEGORIES = [
   'Politics',
@@ -175,7 +176,7 @@ export async function persistAdminSettings(
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
   // Production: service-role write via admin-auth (browser RLS cannot update settings)
-  if (url && anon && token) {
+  if (isValidSupabaseUrl(url) && isValidSupabaseKey(anon) && token) {
     try {
       const res = await fetch(`${url}/functions/v1/admin-auth`, {
         method: 'POST',

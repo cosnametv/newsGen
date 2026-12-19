@@ -241,6 +241,7 @@ export const loginRateLimit = rateLimit({
   max: 8,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => {
     const email = String(req.body?.email || req.body?.username || '')
       .trim()
@@ -255,6 +256,7 @@ export const writeRateLimit = rateLimit({
   max: 60,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => clientIp(req),
   message: { error: 'Too many requests. Please slow down.' },
 });
@@ -264,6 +266,7 @@ export const commentRateLimit = rateLimit({
   max: 20,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => clientIp(req),
   message: { error: 'Too many comments. Please wait before posting again.' },
 });
@@ -273,6 +276,7 @@ export const engagementRateLimit = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => `${clientIp(req)}:${req.params.id || ''}`,
   message: { error: 'Too many engagement updates.' },
 });
@@ -282,6 +286,7 @@ export const likeRateLimit = rateLimit({
   max: 40,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => `${clientIp(req)}:${req.params.id || ''}`,
   message: { error: 'Too many likes from this connection.' },
 });
@@ -291,6 +296,7 @@ export const viewRateLimit = rateLimit({
   max: 40,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
   keyGenerator: (req) => clientIp(req),
   message: { error: 'Too many requests.' },
 });

@@ -1,5 +1,44 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Public Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+
+  /* Softened newsprint surfaces and calmer charcoal ink palette */
+  --color-paper: #f6f4ef;
+  --color-surface: #fcfbf8;
+  --color-hairline: #e3dfd6;
+  --color-ink: #2f3338;
+  --color-ink-body: #464b52;
+  --color-ink-muted: #656b73;
+  --color-ink-soft: #787e86;
+  --color-crimson: #b91c1c;
+  --color-crimson-hover: #991b1b;
+}
+
 :root {
   color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink-body);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+}
+
+.font-news {
+  font-family: var(--font-serif);
 }

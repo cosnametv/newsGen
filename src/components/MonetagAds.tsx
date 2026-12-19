@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { MONETAG } from '../config/ads';
+import { INTRUSIVE_OVERLAYS_ENABLED, MONETAG } from '../config/ads';
 
 function zoneScriptId(zone: string) {
   return `monetag-zone-${zone}`;
@@ -18,7 +18,7 @@ function installZoneScript(zone: string, src: string) {
 
 export function MonetagAds({ enabled }: { enabled: boolean }) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !INTRUSIVE_OVERLAYS_ENABLED) return;
     installZoneScript(MONETAG.vignette.zone, MONETAG.vignette.src);
     installZoneScript(MONETAG.inPagePush.zone, MONETAG.inPagePush.src);
   }, [enabled]);

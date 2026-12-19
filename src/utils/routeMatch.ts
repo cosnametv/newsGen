@@ -43,7 +43,7 @@ export function findArticleByPath(
   });
 }
 
-/** Path that should resolve to an article, category, admin, or legal — not the home feed yet. */
+/** Path that should resolve to an article, category, author, admin, or legal — not the home feed yet. */
 export function isUnresolvedDeepPath(
   pathname: string,
   opts: {
@@ -52,12 +52,14 @@ export function isUnresolvedDeepPath(
     isAdmin: (path: string) => boolean;
     parseLegal: (path: string) => string | null;
     findCategory: (path: string, categories: string[]) => string | null;
+    isAuthor?: (path: string) => boolean;
   }
 ): boolean {
   const path = (pathname || '').replace(/\/+$/, '') || '/';
   if (isHomePath(path)) return false;
   if (opts.isAdmin(path)) return false;
   if (opts.parseLegal(path)) return false;
+  if (opts.isAuthor?.(path)) return false;
   if (findArticleByPath(path, opts.articles)) return false;
   if (opts.findCategory(path, opts.categories)) return false;
   return true;

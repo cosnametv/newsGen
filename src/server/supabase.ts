@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { isValidSupabaseKey, isValidSupabaseUrl } from '../utils/supabaseUrl';
 
 function envValue(...names: string[]): string {
   for (const name of names) {
@@ -16,6 +17,17 @@ function requireEnv(...names: string[]): string {
     );
   }
   return value;
+}
+
+/** True when real (non-placeholder) Supabase env vars are set to initialize server clients. */
+export function isSupabaseConfigured(): boolean {
+  const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL');
+  const anon = envValue('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY');
+  const service = envValue('SUPABASE_SERVICE_ROLE_KEY');
+  return (
+    isValidSupabaseUrl(url) &&
+    (isValidSupabaseKey(anon) || isValidSupabaseKey(service))
+  );
 }
 
 let anonClient: SupabaseClient | null = null;

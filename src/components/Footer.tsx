@@ -4,6 +4,7 @@ import { LEGAL_TITLES, type LegalDocId } from '../content/legal';
 
 interface FooterProps {
   onOpenLegal: (doc: LegalDocId) => void;
+  onOpenAuthors?: () => void;
 }
 
 const LEGAL_ORDER: LegalDocId[] = [
@@ -15,7 +16,7 @@ const LEGAL_ORDER: LegalDocId[] = [
   'disclaimer',
 ];
 
-export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
+export const Footer: React.FC<FooterProps> = ({ onOpenLegal, onOpenAuthors }) => {
   return (
     <footer
       id="site-footer"
@@ -23,9 +24,18 @@ export const Footer: React.FC<FooterProps> = ({ onOpenLegal }) => {
     >
       <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
         <nav
-          aria-label="Legal"
-          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 sm:gap-x-6 text-[11px] sm:text-xs font-semibold text-white/70"
+          aria-label="Legal and editorial"
+          className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 sm:gap-x-6 text-[11px] sm:text-xs font-medium text-white/75"
         >
+          {onOpenAuthors && (
+            <button
+              type="button"
+              onClick={onOpenAuthors}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              Authors
+            </button>
+          )}
           {LEGAL_ORDER.map((id) => (
             <button
               key={id}

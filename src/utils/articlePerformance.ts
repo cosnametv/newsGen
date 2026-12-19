@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { ensureFreshAdminToken } from './adminAuth';
 import { publicSupabase } from './studioClient';
 import { nairobiDateISO, summarizeViewDays, type ViewDayRow } from './viewDays';
+import { isValidSupabaseKey, isValidSupabaseUrl } from './supabaseUrl';
 
 export type ArticlePerformance = {
   title: string;
@@ -32,7 +33,7 @@ function edgeAuthConfig(): { url: string; anon: string } | null {
     .trim()
     .replace(/\/+$/, '');
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!url || !anon) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
   return { url: `${url}/functions/v1/admin-auth`, anon };
 }
 
@@ -41,7 +42,7 @@ function supabaseConfig(): { url: string; anon: string } | null {
     .trim()
     .replace(/\/+$/, '');
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!url || !anon) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
   return { url, anon };
 }
 

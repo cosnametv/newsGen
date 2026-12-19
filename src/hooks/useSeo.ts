@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { SITE, absoluteUrl, buildPageTitle, mergeKeywords, siteOrigin } from '../config/site';
 import { categoryPath } from '../utils/categoryPath';
+import { authorPath } from '../utils/authorPath';
 import { isFallbackShareImage, resolveShareImage, shareImageMime } from '../utils/shareImage';
 
 export interface SeoProps {
@@ -10,7 +11,7 @@ export interface SeoProps {
   image?: string | null;
   videoUrl?: string | null;
   content?: string | null;
-  type?: 'website' | 'article';
+  type?: 'website' | 'article' | 'profile';
   noIndex?: boolean;
   keywords?: string[];
   publishedTime?: string | null;
@@ -270,6 +271,7 @@ export function useSeo({
         author: {
           '@type': 'Person',
           name: author || SITE.name,
+          url: absoluteUrl(authorPath(author || SITE.name)),
         },
         publisher: {
           '@type': 'NewsMediaOrganization',
@@ -312,11 +314,58 @@ export function useSeo({
           },
         ],
       });
+    } else if (type === 'profile' && title) {
+      const existingArticle = document.getElementById('seo-jsonld-article');
+      if (existingArticle) existingArticle.remove();
+      const existingWebsite = document.getElementById('seo-jsonld-website');
+      if (existingWebsite) existingWebsite.remove();
+      upsertJsonLd('seo-jsonld-breadcrumb', {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: absoluteUrl('/'),
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'Authors',
+            item: absoluteUrl('/authors'),
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: title,
+            item: pageUrl,
+          },
+        ],
+      });
+      upsertJsonLd('seo-jsonld-profile', {
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        url: pageUrl,
+        mainEntity: {
+          '@type': 'Person',
+          name: title,
+          description: pageDescription,
+          url: pageUrl,
+          worksFor: {
+            '@type': 'NewsMediaOrganization',
+            name: SITE.name,
+            url: absoluteUrl('/'),
+          },
+        },
+      });
     } else {
       const existingArticle = document.getElementById('seo-jsonld-article');
       if (existingArticle) existingArticle.remove();
       const existingBreadcrumb = document.getElementById('seo-jsonld-breadcrumb');
       if (existingBreadcrumb) existingBreadcrumb.remove();
+      const existingProfile = document.getElementById('seo-jsonld-profile');
+      if (existingProfile) existingProfile.remove();
       upsertJsonLd('seo-jsonld-website', {
         '@context': 'https://schema.org',
         '@type': 'WebSite',

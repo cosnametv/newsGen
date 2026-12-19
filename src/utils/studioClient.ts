@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { isValidSupabaseKey, isValidSupabaseUrl } from './supabaseUrl';
 
 const TOKEN_KEY = 'genztv_admin_token';
 
@@ -7,7 +8,7 @@ function supabaseConfig(): { url: string; anon: string } | null {
     .trim()
     .replace(/\/+$/, '');
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!url || !anon) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
   return { url, anon };
 }
 

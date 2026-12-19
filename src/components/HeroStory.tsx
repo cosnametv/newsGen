@@ -10,11 +10,13 @@ const AUTO_ADVANCE_MS = 6500;
 interface HeroStoryProps {
   articles: Article[];
   onSelectArticle: (article: Article) => void;
+  onSelectAuthor?: (authorName: string) => void;
 }
 
 export const HeroStory: React.FC<HeroStoryProps> = ({
   articles,
   onSelectArticle,
+  onSelectAuthor,
 }) => {
   const slides = useMemo(
     () => articles.slice(0, MAX_TOP_NEWS),
@@ -51,9 +53,9 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
         onClick={() => onSelectArticle(article)}
         className="group cursor-pointer min-w-0"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start min-w-0">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start min-w-0">
           <div className="lg:col-span-7 min-w-0 w-full">
-            <div className="relative w-full aspect-[16/10] sm:aspect-[5/4] overflow-hidden rounded-xl bg-neutral-100">
+            <div className="relative w-full aspect-[16/10] sm:aspect-[5/4] overflow-hidden rounded-xl bg-[#edeae2] border border-[#e3dfd6]">
               <ArticleMedia
                 key={article.id}
                 imageUrl={article.imageUrl}
@@ -64,11 +66,11 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
                 loading="eager"
                 fetchPriority="high"
               />
-              <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-wider bg-red-600 text-white shadow-md z-10">
-                TOP NEWS
+              <span className="absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] font-semibold uppercase tracking-wider bg-[#b91c1c] text-white shadow-sm z-10">
+                Top News
               </span>
               {article.videoUrl && (
-                <span className="absolute bottom-3 left-3 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-black/70 text-white z-10">
+                <span className="absolute bottom-3 left-3 px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-[#2f3338]/80 text-white z-10">
                   Video
                 </span>
               )}
@@ -78,28 +80,29 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
           <div className="lg:col-span-5 min-w-0 flex flex-col justify-between gap-4 py-0.5 self-stretch">
             <div className="min-w-0">
               <div className="flex items-center justify-between gap-3 mb-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-red-600">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#b91c1c]">
                   {article.category}
                 </span>
                 {article.readTime ? (
-                  <span className="text-xs font-semibold text-neutral-500 whitespace-nowrap shrink-0">
+                  <span className="text-xs font-normal text-[#787e86] whitespace-nowrap shrink-0">
                     {article.readTime}
                   </span>
                 ) : null}
               </div>
 
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 group-hover:text-red-600 leading-snug tracking-tight mb-3 transition-colors break-words line-clamp-5">
+              <h1 className="font-news text-2xl sm:text-[32px] font-semibold text-[#2f3338] group-hover:text-[#b91c1c] leading-[1.2] tracking-[-0.01em] mb-3 transition-colors break-words line-clamp-5">
                 {article.title}
               </h1>
 
-              <p className="text-neutral-600 text-sm sm:text-base leading-relaxed line-clamp-4 mb-4 break-words">
+              <p className="text-[#5f656d] text-sm sm:text-[15px] leading-relaxed line-clamp-4 mb-4 break-words">
                 {article.subtitle}
               </p>
             </div>
 
-            <div className="pt-3 border-t border-neutral-200">
+            <div className="pt-3 border-t border-[#e3dfd6]">
               <ArticleByline
                 article={article}
+                onSelectAuthor={onSelectAuthor}
                 className="text-xs leading-snug"
               />
             </div>
@@ -117,8 +120,8 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
               onClick={() => setIndex(i)}
               className={`h-1.5 rounded-full transition-all ${
                 i === index
-                  ? 'w-5 bg-red-600'
-                  : 'w-1.5 bg-neutral-300 hover:bg-neutral-400'
+                  ? 'w-5 bg-[#b91c1c]'
+                  : 'w-1.5 bg-[#cbc5b8] hover:bg-[#a9a294]'
               }`}
             />
           ))}

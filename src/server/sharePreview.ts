@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SITE, buildPageTitle } from '../config/site';
 import { slugLookupCandidates } from '../utils/routeMatch';
 import { isFallbackShareImage, resolveShareImage, shareImageMime } from '../utils/shareImage';
+import { isValidSupabaseKey, isValidSupabaseUrl } from '../utils/supabaseUrl';
 
 const SOCIAL_BOT =
   /whatsapp|whatsappbot|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|pinterest|embedly|iframely|redditbot|skypeuripreview|vkshare/i;
@@ -144,7 +145,7 @@ function shareDb() {
     'SUPABASE_ANON_KEY',
     'VITE_SUPABASE_ANON_KEY'
   );
-  if (!url || !key) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(key)) return null;
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });

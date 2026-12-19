@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Article } from '../types';
 import { formatPublishedDate } from '../utils/date';
+import { formatCompactViews, selectTrendingNow } from '../utils/trending';
 
 interface TrendingSidebarProps {
   articles: Article[];
@@ -11,36 +12,105 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   articles,
   onSelectArticle,
 }) => {
-  const latestArticles = articles.slice(0, 5);
+  const latestArticles = useMemo(() => articles.slice(0, 5), [articles]);
+  const trendingNow = useMemo(
+    () => selectTrendingNow(articles, 5),
+    [articles]
+  );
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="mb-3 shrink-0">
-        <h2 className="font-extrabold text-lg tracking-tight text-neutral-900 uppercase inline-block pb-1 border-b-2 border-red-600">
-          Latest Stories
-        </h2>
-      </div>
-
-      <div className="flex-1 flex flex-col justify-between min-h-0">
-        {latestArticles.map((article, idx) => (
-          <div
-            key={article.id}
-            onClick={() => onSelectArticle(article)}
-            className={`group cursor-pointer py-3 ${
-              idx !== latestArticles.length - 1
-                ? 'border-b border-dotted border-neutral-300'
-                : ''
-            }`}
+    <div className="h-full flex flex-col gap-7">
+      {/* Latest Stories */}
+      <section aria-labelledby="latest-stories-heading">
+        <div className="mb-2.5 pb-2 border-b border-[#e3dfd6]">
+          <h2
+            id="latest-stories-heading"
+            className="font-news font-semibold text-xl tracking-tight text-[#2f3338] inline-block border-b-2 border-[#b91c1c] pb-1 -mb-[9px]"
           >
-            <h3 className="font-bold text-sm sm:text-base text-neutral-900 group-hover:text-red-600 leading-snug transition-colors line-clamp-2">
-              {article.title}
-            </h3>
-            <p className="text-xs text-neutral-500 mt-1 font-medium">
-              {formatPublishedDate(article.publishedAt)}
-            </p>
+            Latest Stories
+          </h2>
+        </div>
+
+        <div className="flex flex-col">
+          {latestArticles.map((article, idx) => (
+            <div
+              key={article.id}
+              onClick={() => onSelectArticle(article)}
+              className={`group cursor-pointer py-3 ${
+                idx !== latestArticles.length - 1
+                  ? 'border-b border-dotted border-[#d6d1c6]'
+                  : ''
+              }`}
+            >
+              <h3 className="font-news font-semibold text-[15px] sm:text-base text-[#2f3338] group-hover:text-[#b91c1c] leading-snug transition-colors line-clamp-2">
+                {article.title}
+              </h3>
+              <p className="text-xs text-[#787e86] mt-1 font-normal">
+                {formatPublishedDate(article.publishedAt)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Trending Now — calculated on weekly views */}
+      {trendingNow.length > 0 && (
+        <section aria-labelledby="trending-now-heading">
+          <div className="mb-2.5 pb-2 border-b border-[#e3dfd6] flex items-baseline justify-between gap-2">
+            <h2
+              id="trending-now-heading"
+              className="font-news font-semibold text-xl tracking-tight text-[#2f3338] inline-block border-b-2 border-[#b91c1c] pb-1 -mb-[9px]"
+            >
+              Trending Now
+            </h2>
+            <span className="text-[11px] text-[#787e86]">This week</span>
           </div>
-        ))}
-      </div>
+
+          <ol className="flex flex-col">
+            {trendingNow.map((article, idx) => {
+              const weeklyCount =
+                typeof article.weeklyViews === 'number' && article.weeklyViews > 0
+                  ? article.weeklyViews
+                  : 0;
+              return (
+                <li
+                  key={article.id}
+                  onClick={() => onSelectArticle(article)}
+                  className={`group cursor-pointer py-3 flex items-start gap-3 ${
+                    idx !== trendingNow.length - 1
+                      ? 'border-b border-dotted border-[#d6d1c6]'
+                      : ''
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="font-news text-xl font-semibold text-[#c5bfb2] group-hover:text-[#b91c1c] tabular-nums leading-none pt-0.5 w-5 shrink-0 transition-colors"
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-news font-semibold text-[15px] text-[#2f3338] group-hover:text-[#b91c1c] leading-snug transition-colors line-clamp-2">
+                      {article.title}
+                    </h3>
+                    <p className="text-xs text-[#787e86] mt-1 font-normal tabular-nums">
+                      {article.category}
+                      {weeklyCount > 0 ? (
+                        <>
+                          {' '}
+                          · {formatCompactViews(weeklyCount)}{' '}
+                          {weeklyCount === 1 ? 'view' : 'views'} this week
+                        </>
+                      ) : (
+                        <> · {formatPublishedDate(article.publishedAt)}</>
+                      )}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
     </div>
   );
 };

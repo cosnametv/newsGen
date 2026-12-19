@@ -1,4 +1,5 @@
 import { stampCopyrightLogo } from './mediaWatermark';
+import { isValidSupabaseKey, isValidSupabaseUrl } from './supabaseUrl';
 
 const TOKEN_KEY = 'genztv_admin_token';
 const REFRESH_KEY = 'genztv_admin_refresh';
@@ -92,7 +93,7 @@ function supabasePublicConfig(): { url: string; anon: string } | null {
     .trim()
     .replace(/\/+$/, '');
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!url || !anon) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
   return { url, anon };
 }
 
@@ -141,7 +142,7 @@ function edgeAuthConfig(): { url: string; anon: string } | null {
     .trim()
     .replace(/\/+$/, '');
   const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!url || !anon) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
   return { url: `${url}/functions/v1/admin-auth`, anon };
 }
 

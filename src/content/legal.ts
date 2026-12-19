@@ -95,10 +95,11 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '7. Advertising',
+        heading: '7. Advertising and Google AdSense disclosure',
         paragraphs: [
-          `The Service displays third-party advertising, including Monetag, to support independent journalism. Advertising partners may collect or receive technical information (such as IP address, cookie identifiers, browser type, and pages viewed) to provide, personalise, or measure ads, subject to their own policies.`,
-          `Ads may appear as on-page units, interstitials, or similar formats, separate from editorial copy. Sponsored or paid-for editorial material, if any, will be identified. Advertising does not buy control over news judgement. For advertising sales, email ${SITE.contact.email}.`,
+          `The Service displays third-party advertising, including Google AdSense and vetted ad partners, to support independent journalism. Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to this website or other websites.`,
+          `Google's use of advertising cookies enables it and its partners to serve ads to readers based on their visit to ${SITE.name} and other sites on the Internet. Users may opt out of personalised advertising by visiting [Google Ads Settings](https://adssettings.google.com/) or [AboutAds.info](https://www.aboutads.info/choices/).`,
+          `Advertising is clearly separated from editorial copy and does not influence news judgement. Sponsored or paid-for editorial material, if any, is explicitly labelled. For advertising enquiries, email ${SITE.contact.email}.`,
         ],
       },
       {
@@ -374,9 +375,9 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
       },
       {
-        heading: '4. Ownership and contact',
+        heading: '4. Ownership, authors, and contact',
         paragraphs: [
-          `${SITE.legalName} is an independent digital publisher. We are not a government outlet and we are not a wire-service reprint desk.`,
+          `${SITE.legalName} is an independent digital publisher. We are not a government outlet and we are not a wire-service reprint desk. Every published story carries a named byline linked to that publisher's dedicated archive on our [Authors](/authors) directory.`,
           `Reader and partnership contacts are listed on [Contact Us](/contact). Legal pages, including our [Privacy Policy](/privacy), [Terms of Service](/terms), [Editorial Guidelines](/editorial-guidelines), and [Disclaimer](/disclaimer), are linked in the site footer.`,
         ],
       },

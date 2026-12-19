@@ -16,6 +16,7 @@ export type ArticleRow = {
   content: string;
   summary_bullets: string[] | null;
   views: number;
+  weekly_views?: number;
   likes: number;
   read_seconds?: number;
   is_trending: boolean;
@@ -78,6 +79,9 @@ export function mapArticle(row: ArticleRow): Article {
     content: row.content || '',
     summaryBullets: row.summary_bullets || [],
     views: row.views ?? 0,
+    ...(typeof row.weekly_views === 'number'
+      ? { weeklyViews: row.weekly_views }
+      : {}),
     likes: row.likes ?? 0,
     isTrending: Boolean(row.is_trending),
     isBreaking: Boolean(row.is_breaking),

@@ -1,4 +1,5 @@
 import type { Article } from '../types';
+import { isValidSupabaseKey, isValidSupabaseUrl } from './supabaseUrl';
 import { generateTagsFromText, computeFeedFlags } from './articleMeta';
 import { buildAuthorFromName } from './author';
 import { mapArticle, readTimeFromContent, type ArticleRow } from '../server/articles';
@@ -92,7 +93,7 @@ async function studioFunction(
   } catch {
     token = '';
   }
-  if (!url || !anon || !token) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon) || !token) return null;
   try {
     const { ensureFreshAdminToken } = await import('./adminAuth');
     const fresh = await ensureFreshAdminToken();

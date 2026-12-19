@@ -11,6 +11,7 @@ import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 import { selectTopNews } from '../utils/topNews';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 import { categoryPath } from '../utils/categoryPath';
+import { cleanDisplayTags } from '../utils/articleMeta';
 
 function usePortraitMedia(imageUrl?: string, videoUrl?: string): boolean {
   const [portrait, setPortrait] = useState(false);
@@ -63,6 +64,9 @@ interface ArticleDetailProps {
   onLikeArticle?: (id: string) => void;
   onAddComment?: (id: string, author: string, text: string) => void;
   onViewRecorded?: (articleId: string, views: number) => void;
+  contentLoading?: boolean;
+  contentError?: boolean;
+  onRetryContent?: () => void;
 }
 
 export const ArticleDetail: React.FC<ArticleDetailProps> = ({
@@ -73,6 +77,9 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
   onSelectAuthor,
   onSelectArticle,
   onViewRecorded,
+  contentLoading = false,
+  contentError = false,
+  onRetryContent,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
   useArticleReadTracking(article.id);
@@ -111,6 +118,7 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
     .slice(0, 6);
   const topNewsIds = new Set(selectTopNews(allArticles).map((item) => item.id));
   const catHref = categoryPath(article.category);
+  const displayTags = cleanDisplayTags(article.tags, article.category, 4);
 
   return (
     <div className="py-2 px-1 sm:px-4 lg:px-8 xl:px-14">
@@ -230,16 +238,44 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
           )}
 
           {/* Main Article Body Text */}
-          <ArticleContent content={article.content} />
+          {article.content?.trim() ? (
+            <ArticleContent content={article.content} />
+          ) : contentLoading ? (
+            <div
+              className="max-w-[70ch] space-y-4 py-2"
+              aria-label="Loading article body"
+            >
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-full" />
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-11/12" />
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-full" />
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-4/5" />
+              <div className="pt-2 h-4 bg-[#e9e5dc] rounded animate-pulse w-full" />
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-10/12" />
+              <div className="h-4 bg-[#e9e5dc] rounded animate-pulse w-9/12" />
+            </div>
+          ) : contentError ? (
+            <div className="max-w-[70ch] p-5 rounded-xl border border-[#e3dfd6] bg-[#fcfbf8] text-sm text-[#5f656d] flex items-center justify-between gap-4 flex-wrap">
+              <span>We could not load the full text for this story right now.</span>
+              {onRetryContent && (
+                <button
+                  type="button"
+                  onClick={onRetryContent}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-semibold transition-colors"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          ) : null}
 
           {/* Topics Metadata (quiet unboxed typography) */}
-          {article.tags && article.tags.length > 0 && (
+          {displayTags.length > 0 && (
             <div className="pt-4 border-t border-[#e3dfd6] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#656b73]">
               <span className="font-semibold text-[#464b52]">Topics:</span>
-              {article.tags.slice(0, 4).map((tag, i) => (
+              {displayTags.map((tag, i) => (
                 <React.Fragment key={tag}>
                   {i > 0 && <span aria-hidden="true" className="text-[#c5c0b5]">·</span>}
-                  <span>{tag.replace(/^#/, '')}</span>
+                  <span>{tag}</span>
                 </React.Fragment>
               ))}
             </div>

@@ -4,7 +4,9 @@ const CACHE_KEY = 'genztv_articles_cache_v2';
 const LEGACY_CACHE_KEY = 'genztv_articles_cache_v1';
 const MAX_AGE_MS = 1000 * 60 * 60 * 24; // 24h max retention before dropping
 const FRESH_MS = 1000 * 60; // 60s stale-while-revalidate window
+const FULL_BODY_CACHE_COUNT = 30;
 const FALLBACK_TRIM_COUNT = 60;
+const MAX_SERIALIZED_BYTES = 1_800_000;
 
 type ArticlesCachePayload = {
   savedAt: number;
@@ -26,8 +28,9 @@ function isArticleArray(value: unknown): value is Article[] {
 }
 
 /**
- * Strip heavy article body text and comments before writing to localStorage so
- * large newsrooms never hit the 5MB quota and homepage paints stay instant.
+ * Strip heavy article body text and comments for older stories before writing
+ * to localStorage so large newsrooms stay well below the 5MB quota while
+ * recent stories still open instantaneously with their full body text.
  */
 function toSlimCacheArticle(article: Article): Article {
   return {
@@ -35,6 +38,16 @@ function toSlimCacheArticle(article: Article): Article {
     content: '',
     comments: [],
   };
+}
+
+function toHybridCacheArticle(article: Article, index: number): Article {
+  if (index < FULL_BODY_CACHE_COUNT && article.content) {
+    return {
+      ...article,
+      comments: [],
+    };
+  }
+  return toSlimCacheArticle(article);
 }
 
 function readCachePayload(): ArticlesCachePayload | null {
@@ -78,20 +91,35 @@ export function saveArticlesCache(articles: Article[]): void {
   } catch {
     // ignore
   }
-  const slim = articles.map(toSlimCacheArticle);
   const write = (items: Article[]) => {
     const payload: ArticlesCachePayload = {
       savedAt: Date.now(),
       articles: items,
     };
-    localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+    const serialized = JSON.stringify(payload);
+    if (serialized.length > MAX_SERIALIZED_BYTES) {
+      throw new Error('cache_too_large');
+    }
+    localStorage.setItem(CACHE_KEY, serialized);
   };
+
+  try {
+    write(articles.map(toHybridCacheArticle));
+    return;
+  } catch {
+    // Fall back to slim list (no bodies)
+  }
+
+  const slim = articles.map(toSlimCacheArticle);
   try {
     write(slim);
   } catch {
-    // Quota tight — keep the most recent articles only
     try {
-      write(slim.slice(0, FALLBACK_TRIM_COUNT));
+      const payload: ArticlesCachePayload = {
+        savedAt: Date.now(),
+        articles: slim.slice(0, FALLBACK_TRIM_COUNT),
+      };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
     } catch {
       // Private mode or storage disabled — ignore
     }

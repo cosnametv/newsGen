@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Menu, X, BookOpen } from 'lucide-react';
+import { Search, Menu, X } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { GenZTVLogo } from './GenZTVLogo';
-import { SHELL_DARK_BG } from '../config/site';
+import { SHELL_DARK_BG, SITE } from '../config/site';
 import { categoryPath, findCategoryByQuery } from '../utils/categoryPath';
 import { rankSearchArticles } from '../utils/fuzzySearch';
 
@@ -18,6 +18,14 @@ interface HeaderProps {
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
   studioMode?: boolean;
+}
+
+interface NavItem {
+  key: string;
+  label: string;
+  href: string;
+  active: boolean;
+  onSelect: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -59,6 +67,26 @@ export const Header: React.FC<HeaderProps> = ({
     setIsSearchOpen(true);
   };
 
+  const navItems: NavItem[] = useMemo(
+    () => [
+      {
+        key: 'All',
+        label: 'Home',
+        href: '/',
+        active: activeCategory === 'All',
+        onSelect: onGoHome,
+      },
+      ...categories.map((cat) => ({
+        key: cat,
+        label: cat,
+        href: categoryPath(cat),
+        active: activeCategory === cat,
+        onSelect: () => onSelectCategory(cat),
+      })),
+    ],
+    [activeCategory, categories, onGoHome, onSelectCategory]
+  );
+
   const recommendations = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
@@ -79,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({
       });
 
     if (!q) {
-      return byBest(articles).slice(0, 5);
+      return byBest(articles).slice(0, 20);
     }
 
     // Category search: "Sports", "tech", "Tech & AI" → prioritize that category's stories
@@ -89,11 +117,11 @@ export const Header: React.FC<HeaderProps> = ({
         (a) => a.category.toLowerCase() === matchedCategory.toLowerCase()
       );
       if (inCategory.length > 0) {
-        return byBest(inCategory).slice(0, 8);
+        return byBest(inCategory).slice(0, 20);
       }
     }
 
-    return rankSearchArticles(articles, searchQuery).slice(0, 8);
+    return rankSearchArticles(articles, searchQuery).slice(0, 20);
   }, [articles, searchQuery, categories]);
 
   const handlePickArticle = (article: Article) => {
@@ -110,7 +138,7 @@ export const Header: React.FC<HeaderProps> = ({
           className={`${SHELL_DARK_BG} text-white border-b border-white/5 shadow-xl`}
         >
           <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={onGoHome}
                 type="button"
@@ -121,52 +149,30 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            <nav className="hidden lg:flex items-center gap-1 xl:gap-2.5 font-semibold text-[11px] xl:text-xs uppercase tracking-[0.14em]">
-              <a
-                href="/"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onGoHome();
-                }}
-                className={`px-2.5 py-2 transition-colors relative cursor-pointer ${
-                  activeCategory === 'All'
-                    ? 'text-white'
-                    : 'text-white/80 hover:text-white'
-                }`}
-              >
-                Home
-                {activeCategory === 'All' && (
-                  <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-red-500 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.75)]" />
-                )}
-              </a>
-
-              {categories.map((cat) => {
-                const isActive = activeCategory === cat;
-                const href = categoryPath(cat);
-                return (
-                  <a
-                    key={cat}
-                    href={href}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onSelectCategory(cat);
-                    }}
-                    className={`px-2.5 py-2 transition-colors relative ${
-                      isActive
-                        ? 'text-white'
-                        : 'text-white/80 hover:text-white'
-                    }`}
-                  >
-                    {cat}
-                    {isActive && (
-                      <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-red-500 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.75)]" />
-                    )}
-                  </a>
-                );
-              })}
+            <nav className="hidden lg:flex items-center gap-1 xl:gap-2 font-semibold text-[11px] xl:text-xs uppercase tracking-[0.14em]">
+              {navItems.map((item) => (
+                <a
+                  key={item.key}
+                  href={item.href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    item.onSelect();
+                  }}
+                  className={`px-2.5 py-2 transition-colors relative cursor-pointer whitespace-nowrap ${
+                    item.active
+                      ? 'text-white'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                  {item.active && (
+                    <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-red-500 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.75)]" />
+                  )}
+                </a>
+              ))}
             </nav>
 
-            <div className={`flex items-center gap-2 sm:gap-3 ${studioMode ? '' : 'lg:hidden'}`}>
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
               {studioMode ? (
                 <button
                   type="button"
@@ -179,7 +185,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <>
                   <button
                     onClick={() => (isSearchOpen ? closeSearch() : openSearch())}
-                    className="p-1.5 text-red-400 hover:text-red-300 transition-colors"
+                    className="p-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-white/5 transition-colors cursor-pointer"
                     title="Search"
                     aria-label="Search"
                     type="button"
@@ -192,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
                       setIsSearchOpen(false);
                       setIsMenuOpen(!isMenuOpen);
                     }}
-                    className="p-1.5 text-red-400 hover:text-red-300 transition-colors"
+                    className="lg:hidden p-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-white/5 transition-colors cursor-pointer"
                     title="Open navigation menu"
                     aria-label="Open navigation menu"
                     type="button"
@@ -206,10 +212,10 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </header>
 
-      {/* Overlays outside transformed header so fixed positioning uses the viewport */}
+      {/* Search Overlay — available on all devices with compact headline-only list */}
       {!studioMode && isSearchOpen && (
         <div
-          className="fixed inset-x-0 bottom-0 z-[60] flex justify-end lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-[60] flex justify-end"
           style={{ top: headerBottom }}
         >
           <button
@@ -219,16 +225,16 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={closeSearch}
           />
           <div className="relative w-full sm:max-w-md h-full flex flex-col overflow-hidden border-l border-[#e3dfd6] bg-[#fcfbf8] text-[#2f3338] shadow-2xl">
-            <div className="px-4 pt-4 pb-3 border-b border-[#e3dfd6]">
+            <div className="px-3.5 pt-3.5 pb-3 border-b border-[#e3dfd6]">
               <div className="relative flex items-center">
-                <Search className="absolute left-3.5 w-4 h-4 text-[#b91c1c] pointer-events-none" />
+                <Search className="absolute left-3 w-4 h-4 text-[#b91c1c] pointer-events-none" />
                 <input
                   type="text"
                   autoFocus
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Search articles, topics..."
-                  className="w-full pl-10 pr-10 py-2.5 text-sm rounded-lg bg-[#f6f4ef] border border-[#e3dfd6] text-[#2f3338] placeholder-[#787e86] focus:outline-none focus:ring-2 focus:ring-[#b91c1c]/20 focus:border-[#b91c1c]"
+                  className="w-full pl-9 pr-9 py-2 text-sm rounded-lg bg-[#f6f4ef] border border-[#e3dfd6] text-[#2f3338] placeholder-[#787e86] focus:outline-none focus:ring-2 focus:ring-[#b91c1c]/20 focus:border-[#b91c1c]"
                 />
                 <button
                   type="button"
@@ -236,7 +242,7 @@ export const Header: React.FC<HeaderProps> = ({
                     if (searchQuery) onSearchChange('');
                     else closeSearch();
                   }}
-                  className="absolute right-2 p-1.5 rounded-md text-[#787e86] hover:text-[#2f3338] hover:bg-[#e9e5dc] transition-colors"
+                  className="absolute right-1.5 p-1.5 rounded-md text-[#787e86] hover:text-[#2f3338] hover:bg-[#e9e5dc] transition-colors"
                   aria-label={searchQuery ? 'Clear search' : 'Close search'}
                 >
                   <X className="w-4 h-4" />
@@ -244,8 +250,8 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-2 py-3">
-              <div className="px-3 mb-2">
+            <div className="flex-1 overflow-y-auto px-2 py-2">
+              <div className="px-2.5 py-1.5">
                 {searchQuery.trim() ? (
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#b91c1c]">
                     Results for{' '}
@@ -261,35 +267,21 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
 
               {recommendations.length === 0 ? (
-                <p className="px-3 py-10 text-sm text-[#787e86] text-center">
+                <p className="px-3 py-8 text-xs text-[#787e86] text-center">
                   No matching stories. Try another keyword.
                 </p>
               ) : (
-                <ul className="pb-2">
+                <ul className="divide-y divide-[#edeae2] pb-2">
                   {recommendations.map((article) => (
                     <li key={article.id}>
                       <button
                         type="button"
                         onClick={() => handlePickArticle(article)}
-                        className="w-full text-left flex items-start gap-3 px-3 py-3 rounded-lg hover:bg-[#f2efe8] transition-colors group"
+                        className="w-full text-left px-2.5 py-2 hover:bg-[#f2efe8] transition-colors group rounded-md cursor-pointer"
                       >
-                        <BookOpen
-                          className="w-4 h-4 text-[#b91c1c] shrink-0 mt-1"
-                          strokeWidth={1.75}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#b91c1c] mb-0.5">
-                            {article.category}
-                          </p>
-                          <p className="font-news text-[15px] font-semibold text-[#2f3338] leading-snug group-hover:text-[#b91c1c] transition-colors">
-                            {article.title}
-                          </p>
-                          <p className="mt-0.5 text-xs text-[#787e86]">
-                            {[article.readTime, article.author?.name]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                        </div>
+                        <p className="font-sans text-[13px] font-medium text-[#2f3338] leading-snug group-hover:text-[#b91c1c] transition-colors line-clamp-2">
+                          {article.title}
+                        </p>
                       </button>
                     </li>
                   ))}
@@ -300,57 +292,71 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
+      {/* Mobile Navigation Drawer — clean white layout reusing navbar items */}
       {!studioMode && isMenuOpen && (
-        <div className="fixed inset-0 z-[60] bg-[#161a20]/55 backdrop-blur-xs flex justify-end lg:hidden animate-in fade-in duration-200">
-          <div className="w-full max-w-xs sm:max-w-sm bg-[#fcfbf8] border-l border-[#e3dfd6] text-[#2f3338] p-6 h-full overflow-y-auto shadow-2xl">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between pb-4 border-b border-[#e3dfd6]">
-                <GenZTVLogo size="sm" showBackgroundBox={true} />
-                <button
-                  onClick={() => setIsMenuOpen(false)}
-                  className="p-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white transition-colors"
-                  title="Close Menu"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+        <div className="fixed inset-0 z-[60] flex justify-end lg:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-[#161a20]/45 backdrop-blur-[1px]"
+            aria-label="Close navigation menu"
+            onClick={() => setIsMenuOpen(false)}
+          />
+          <div className="relative w-full max-w-xs sm:max-w-sm bg-white text-[#1f2937] h-full flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200">
+              <button
+                type="button"
+                onClick={() => {
+                  onGoHome();
+                  setIsMenuOpen(false);
+                }}
+                className="flex items-center focus:outline-none cursor-pointer"
+                aria-label="GenZ TV News home"
+              >
+                <GenZTVLogo size="sm" showBackgroundBox={false} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen(false)}
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 transition-colors cursor-pointer"
+                title="Close Menu"
+                aria-label="Close Menu"
+              >
+                <X className="w-5 h-5" strokeWidth={1.75} />
+              </button>
+            </div>
 
-              <div className="flex flex-col space-y-1">
+            <nav className="flex-1 overflow-y-auto px-5 py-4 flex flex-col">
+              {navItems.map((item) => (
                 <a
-                  href="/"
+                  key={item.key}
+                  href={item.href}
                   onClick={(e) => {
                     e.preventDefault();
-                    onGoHome();
+                    item.onSelect();
                     setIsMenuOpen(false);
                   }}
-                  className={`py-2.5 px-3 text-left font-news font-semibold text-base transition-colors rounded-lg flex items-center justify-between cursor-pointer ${
-                    activeCategory === 'All'
-                      ? 'text-[#b91c1c] bg-[#f2efe8]'
-                      : 'text-[#2f3338] hover:text-[#b91c1c] hover:bg-[#f2efe8]'
+                  className={`py-3 text-left font-sans text-[15px] leading-normal transition-colors cursor-pointer ${
+                    item.active
+                      ? 'text-[#b91c1c] font-semibold'
+                      : 'text-[#334155] font-medium hover:text-[#b91c1c]'
                   }`}
                 >
-                  <span>Home</span>
+                  {item.label}
                 </a>
-                {categories.map((cat) => (
-                  <a
-                    key={cat}
-                    href={categoryPath(cat)}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onSelectCategory(cat);
-                      setIsMenuOpen(false);
-                    }}
-                    className={`py-2.5 px-3 text-left font-news font-semibold text-base transition-colors rounded-lg flex items-center justify-between ${
-                      activeCategory === cat
-                        ? 'text-[#b91c1c] bg-[#f2efe8]'
-                        : 'text-[#2f3338] hover:text-[#b91c1c] hover:bg-[#f2efe8]'
-                    }`}
-                  >
-                    <span>{cat}</span>
-                  </a>
-                ))}
+              ))}
+
+              <div className="pt-5 mt-2">
+                <a
+                  href={SITE.contact.whatsappChannel}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex items-center justify-center w-full py-3 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-sans font-semibold text-sm transition-colors shadow-xs"
+                >
+                  Follow on WhatsApp
+                </a>
               </div>
-            </div>
+            </nav>
           </div>
         </div>
       )}

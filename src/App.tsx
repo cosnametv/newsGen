@@ -100,16 +100,47 @@ const parseAdminTab = (path: string): AdminStudioTab | null => {
 
 const isAdminPath = (path: string) => parseAdminTab(path) !== null;
 
-async function resolveArticleByPath(path: string): Promise<Article | null> {
+async function resolveArticleByPath(
+  path: string,
+  articleId?: string
+): Promise<Article | null> {
   const db = publicSupabase();
   if (db) {
+    if (articleId) {
+      const { data, error } = await db
+        .from('articles')
+        .select('*')
+        .eq('id', articleId)
+        .maybeSingle();
+      if (!error && data) return mapArticle(data as ArticleRow);
+    }
+
     for (const slug of slugLookupCandidates(path)) {
+      const { data: exact, error: exactErr } = await db
+        .from('articles')
+        .select('*')
+        .eq('slug', slug)
+        .maybeSingle();
+      if (!exactErr && exact) return mapArticle(exact as ArticleRow);
+
       const { data, error } = await db
         .from('articles')
         .select('*')
         .ilike('slug', slug)
         .maybeSingle();
       if (!error && data) return mapArticle(data as ArticleRow);
+    }
+  }
+
+  if (articleId) {
+    try {
+      const idRes = await fetch(`/api/news/${encodeURIComponent(articleId)}`);
+      if (idRes.ok) {
+        const article = (await idRes.json()) as Article;
+        if (article?.id) return article;
+      }
+    } catch {
+      // fall through to slug lookup
     }
   }
 
@@ -154,8 +185,15 @@ export default function App() {
   const moreNewsRef = useRef<HTMLElement>(null);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
   const lastFetchedAtRef = useRef<number>(
-    typeof window !== 'undefined' && isArticlesCacheFresh() ? Date.now() : 0
+    typeof window !== 'undefined' &&
+      isArticlesCacheFresh() &&
+      Boolean(cachedArticles?.some((a) => Boolean(a.content?.trim())))
+      ? Date.now()
+      : 0
   );
+  const [bodyLoading, setBodyLoading] = useState(false);
+  const [bodyError, setBodyError] = useState(false);
+  const [bodyRetryNonce, setBodyRetryNonce] = useState(0);
 
   // Navigation State — resolve article from URL on first paint when possible
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(() =>
@@ -473,20 +511,42 @@ export default function App() {
     setCurrentPage(1);
   }, [activeCategory, searchQuery]);
 
-  // Hydrate full article body when opened from slim localStorage cache
+  // Hydrate full article body when opened from slim cache or missing content
   useEffect(() => {
-    if (!selectedArticle || selectedArticle.content) return;
+    if (!selectedArticle) {
+      setBodyLoading(false);
+      setBodyError(false);
+      return;
+    }
+    if (selectedArticle.content?.trim()) {
+      setBodyLoading(false);
+      setBodyError(false);
+      return;
+    }
     let cancelled = false;
-    resolveArticleByPath(selectedArticle.slug).then((full) => {
-      if (!cancelled && full?.content) {
-        setSelectedArticle((prev) => (prev?.id === full.id ? full : prev));
-        setArticles((prev) => prev.map((a) => (a.id === full.id ? full : a)));
-      }
-    });
+    setBodyLoading(true);
+    setBodyError(false);
+    resolveArticleByPath(selectedArticle.slug, selectedArticle.id)
+      .then((full) => {
+        if (cancelled) return;
+        if (full?.content?.trim()) {
+          setSelectedArticle((prev) => (prev?.id === full.id ? full : prev));
+          setArticles((prev) => prev.map((a) => (a.id === full.id ? full : a)));
+          setBodyError(false);
+        } else {
+          setBodyError(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBodyError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setBodyLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [selectedArticle?.id, selectedArticle?.content, selectedArticle?.slug]);
+  }, [selectedArticle?.id, selectedArticle?.content, selectedArticle?.slug, bodyRetryNonce]);
 
   // Keep open article badges (e.g. Trending) in sync after engagement recomputes
   useEffect(() => {
@@ -555,7 +615,18 @@ export default function App() {
     if (!isHomePath(path)) {
       const match = findArticleByPath(path, articles);
       if (match) {
-        setSelectedArticle(match);
+        setSelectedArticle((prev) =>
+          prev &&
+          prev.id === match.id &&
+          prev.content?.trim() &&
+          !match.content?.trim()
+            ? {
+                ...match,
+                content: prev.content,
+                comments: prev.comments?.length ? prev.comments : match.comments,
+              }
+            : match
+        );
         setRoutePending(false);
         return;
       }
@@ -691,6 +762,8 @@ export default function App() {
     setLegalDoc(null);
     setAuthorViewSlug(null);
     setShowAdmin(false);
+    setBodyError(false);
+    setBodyLoading(!article.content?.trim());
     setSelectedArticle({ ...article, slug });
     window.history.pushState({}, '', slug);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1036,6 +1109,9 @@ export default function App() {
               onLikeArticle={handleLikeArticle}
               onAddComment={handleAddComment}
               onViewRecorded={handleViewRecorded}
+              contentLoading={bodyLoading}
+              contentError={bodyError}
+              onRetryContent={() => setBodyRetryNonce((n) => n + 1)}
             />
           </div>
         ) : routePending || !deepLinkChecked ? (

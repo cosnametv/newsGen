@@ -1,7 +1,5 @@
 /** Author / publisher profile URL helpers — e.g. "Paul Mutinda" → "/author/paul-mutinda" */
 
-export const AUTHORS_DIRECTORY_PATH = '/authors';
-
 export function authorSlug(name: string): string {
   return String(name || '')
     .trim()
@@ -15,12 +13,7 @@ export function authorSlug(name: string): string {
 
 export function authorPath(name: string): string {
   const slug = authorSlug(name);
-  return slug ? `/author/${slug}` : AUTHORS_DIRECTORY_PATH;
-}
-
-export function isAuthorsDirectoryPath(pathname: string): boolean {
-  const clean = (pathname || '').replace(/\/+$/, '') || '/';
-  return clean.toLowerCase() === AUTHORS_DIRECTORY_PATH;
+  return slug ? `/author/${slug}` : '/';
 }
 
 /** Extract author slug from /author/:slug, or null if not an author profile path. */
@@ -36,7 +29,7 @@ export function parseAuthorSlug(pathname: string): string | null {
 }
 
 export function isAuthorPath(pathname: string): boolean {
-  return isAuthorsDirectoryPath(pathname) || parseAuthorSlug(pathname) !== null;
+  return parseAuthorSlug(pathname) !== null;
 }
 
 /** Build a clean default editorial bio when none is stored in the database. */

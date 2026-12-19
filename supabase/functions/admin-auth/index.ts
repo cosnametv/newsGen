@@ -71,7 +71,7 @@ function json(
 function getService() {
   return createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    Deno.env.get('SUPABASE_SECRET_KEY') ?? '',
     { auth: { persistSession: false, autoRefreshToken: false } }
   );
 }
@@ -213,10 +213,10 @@ function friendlyAuthError(message?: string) {
   return 'Invalid email or password.';
 }
 
-function getAnon() {
+function getPublishable() {
   return createClient(
     Deno.env.get('SUPABASE_URL') ?? '',
-    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? '',
     { auth: { persistSession: false, autoRefreshToken: false } }
   );
 }
@@ -248,7 +248,7 @@ async function handleLogin(
     });
   }
 
-  const { data, error } = await getAnon().auth.signInWithPassword({
+  const { data, error } = await getPublishable().auth.signInWithPassword({
     email,
     password,
   });
@@ -499,7 +499,7 @@ async function handleSession(req: Request, origin: string): Promise<Response> {
   const token = bearerToken(req);
   if (!token) return json(origin, 200, { authenticated: false });
   try {
-    const { data, error } = await getAnon().auth.getUser(token);
+    const { data, error } = await getPublishable().auth.getUser(token);
     const profile =
       !error && data.user ? await getStaff(data.user.id) : null;
     return json(origin, 200, {
@@ -519,7 +519,7 @@ async function requireStaff(req: Request, origin: string) {
       response: json(origin, 401, { error: 'Unauthorized. Please sign in.' }),
     };
   }
-  const { data, error } = await getAnon().auth.getUser(token);
+  const { data, error } = await getPublishable().auth.getUser(token);
   const profile =
     !error && data.user ? await getStaff(data.user.id) : null;
   if (!profile) {

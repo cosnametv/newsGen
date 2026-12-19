@@ -13,9 +13,9 @@ export default defineConfig(() => {
     process.env.SUPABASE_URL ||
     ''
   ).trim();
-  const supabaseAnon = (
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
+  const supabasePublishable = (
+    process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
     ''
   ).trim();
 
@@ -23,7 +23,7 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss(), sitemapBuildPlugin()],
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
-      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnon),
+      'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(supabasePublishable),
     },
     resolve: {
       alias: {

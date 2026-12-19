@@ -141,9 +141,9 @@ function slugFromRequest(req: ShareReq): string {
 function shareDb() {
   const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL');
   const key = envValue(
-    'SUPABASE_SERVICE_ROLE_KEY',
-    'SUPABASE_ANON_KEY',
-    'VITE_SUPABASE_ANON_KEY'
+    'SUPABASE_SECRET_KEY',
+    'SUPABASE_PUBLISHABLE_KEY',
+    'VITE_SUPABASE_PUBLISHABLE_KEY'
   );
   if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(key)) return null;
   return createClient(url, key, {

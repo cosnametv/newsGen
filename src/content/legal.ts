@@ -377,7 +377,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       {
         heading: '4. Ownership, authors, and contact',
         paragraphs: [
-          `${SITE.legalName} is an independent digital publisher. We are not a government outlet and we are not a wire-service reprint desk. Every published story carries a named byline linked to that publisher's dedicated archive on our [Authors](/authors) directory.`,
+          `${SITE.legalName} is an independent digital publisher. We are not a government outlet and we are not a wire-service reprint desk. Every published story carries a named byline that opens that author's dedicated archive of published articles.`,
           `Reader and partnership contacts are listed on [Contact Us](/contact). Legal pages, including our [Privacy Policy](/privacy), [Terms of Service](/terms), [Editorial Guidelines](/editorial-guidelines), and [Disclaimer](/disclaimer), are linked in the site footer.`,
         ],
       },

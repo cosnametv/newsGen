@@ -13,7 +13,7 @@ function requireEnv(...names: string[]): string {
   const value = envValue(...names);
   if (!value) {
     throw new Error(
-      `Missing ${names[0]}. Add it to .env (SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY).`
+      `Missing ${names[0]}. Add it to .env (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY).`
     );
   }
   return value;
@@ -22,40 +22,40 @@ function requireEnv(...names: string[]): string {
 /** True when real (non-placeholder) Supabase env vars are set to initialize server clients. */
 export function isSupabaseConfigured(): boolean {
   const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL');
-  const anon = envValue('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY');
-  const service = envValue('SUPABASE_SERVICE_ROLE_KEY');
+  const publishable = envValue('SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY');
+  const secret = envValue('SUPABASE_SECRET_KEY');
   return (
     isValidSupabaseUrl(url) &&
-    (isValidSupabaseKey(anon) || isValidSupabaseKey(service))
+    (isValidSupabaseKey(publishable) || isValidSupabaseKey(secret))
   );
 }
 
-let anonClient: SupabaseClient | null = null;
+let publishableClient: SupabaseClient | null = null;
 let adminClient: SupabaseClient | null = null;
 
-/** Browser-equivalent client — validate JWTs / public reads. */
-export function getSupabaseAnon(): SupabaseClient {
-  if (!anonClient) {
-    anonClient = createClient(
+/** Publishable-key client — validate JWTs / public reads. */
+export function getSupabasePublishable(): SupabaseClient {
+  if (!publishableClient) {
+    publishableClient = createClient(
       requireEnv('SUPABASE_URL', 'VITE_SUPABASE_URL'),
-      requireEnv('SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY'),
+      requireEnv('SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY'),
       {
         auth: { persistSession: false, autoRefreshToken: false },
       }
     );
   }
-  return anonClient;
+  return publishableClient;
 }
 
-/** Service-role client — server writes, storage uploads (bypasses RLS). */
+/** Secret-key client — server writes, storage uploads (bypasses RLS). */
 export function getSupabaseAdmin(): SupabaseClient {
   if (!adminClient) {
     adminClient = createClient(
       requireEnv('SUPABASE_URL', 'VITE_SUPABASE_URL'),
       requireEnv(
-        'SUPABASE_SERVICE_ROLE_KEY',
-        'SUPABASE_ANON_KEY',
-        'VITE_SUPABASE_ANON_KEY'
+        'SUPABASE_SECRET_KEY',
+        'SUPABASE_PUBLISHABLE_KEY',
+        'VITE_SUPABASE_PUBLISHABLE_KEY'
       ),
       {
         auth: { persistSession: false, autoRefreshToken: false },

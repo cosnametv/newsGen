@@ -28,22 +28,22 @@ function asPerformance(raw: unknown): ArticlePerformance | null {
   };
 }
 
-function edgeAuthConfig(): { url: string; anon: string } | null {
+function edgeAuthConfig(): { url: string; publishableKey: string } | null {
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
-  return { url: `${url}/functions/v1/admin-auth`, anon };
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(publishableKey)) return null;
+  return { url: `${url}/functions/v1/admin-auth`, publishableKey };
 }
 
-function supabaseConfig(): { url: string; anon: string } | null {
+function supabaseConfig(): { url: string; publishableKey: string } | null {
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
-  return { url, anon };
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(publishableKey)) return null;
+  return { url, publishableKey };
 }
 
 function refreshToken(): string | null {
@@ -61,7 +61,7 @@ async function performanceFromTables(
   const cfg = supabaseConfig();
   if (!cfg) return null;
 
-  const client = createClient(cfg.url, cfg.anon, {
+  const client = createClient(cfg.url, cfg.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
@@ -139,7 +139,7 @@ export async function fetchArticlePerformance(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: edge.anon,
+          apikey: edge.publishableKey,
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ action: 'get-performance', articleId: id }),
@@ -180,7 +180,7 @@ async function todayViewsFromTables(token: string): Promise<number | null> {
   const cfg = supabaseConfig();
   if (!cfg) return null;
 
-  const client = createClient(cfg.url, cfg.anon, {
+  const client = createClient(cfg.url, cfg.publishableKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${token}` } },
   });

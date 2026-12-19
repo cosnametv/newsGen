@@ -26,14 +26,14 @@ Independent news site for GenZ TV News (`https://www.genztvnews.co.ke`). The pub
 
    The site listens on [http://localhost:3000](http://localhost:3000).
 
-`VITE_*` values are public and used in the browser. `SUPABASE_SERVICE_ROLE_KEY` stays on the server. Do not put the service role key in a `VITE_` variable.
+`VITE_*` values are public and used in the browser. `SUPABASE_SECRET_KEY` stays on the server. Do not put the secret key in a `VITE_` variable.
 
 | Variable | Used for |
 | --- | --- |
 | `APP_URL` | Canonical site URL for sitemaps and share links |
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Server access to Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Admin writes, media, and staff scripts |
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` | Browser client |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | Server access to Supabase |
+| `SUPABASE_SECRET_KEY` | Admin writes, media, and staff scripts |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser client |
 | `RESEND_API_KEY` / `RESEND_FROM` | Staff password-reset email |
 
 Apply the SQL in `supabase/migrations` to a new Supabase project before the first login.
@@ -46,7 +46,7 @@ Apply the SQL in `supabase/migrations` to a new Supabase project before the firs
 | `npm run lint` | Typecheck (`tsc --noEmit`) |
 | `npm run build` | Production client bundle and `dist/server.cjs` |
 | `npm start` | Run the production server |
-| `npm run seed` | Insert sample articles (needs the service role key) |
+| `npm run seed` | Insert sample articles (needs the secret key) |
 | `npm run clear-seed` | Remove those sample articles |
 | `npm run ensure-admin -- staff@example.com` | Grant Publishing Studio access to an existing Supabase Auth user |
 

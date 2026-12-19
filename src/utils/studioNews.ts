@@ -86,14 +86,14 @@ async function studioFunction(
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
   let token = '';
   try {
     token = sessionStorage.getItem('genztv_admin_token') || '';
   } catch {
     token = '';
   }
-  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon) || !token) return null;
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(publishableKey) || !token) return null;
   try {
     const { ensureFreshAdminToken } = await import('./adminAuth');
     const fresh = await ensureFreshAdminToken();
@@ -102,7 +102,7 @@ async function studioFunction(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: anon,
+        apikey: publishableKey,
         Authorization: `Bearer ${fresh}`,
       },
       body: JSON.stringify({ action, ...body }),

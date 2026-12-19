@@ -88,13 +88,13 @@ function jwtExpMs(token: string): number | null {
   }
 }
 
-function supabasePublicConfig(): { url: string; anon: string } | null {
+function supabasePublicConfig(): { url: string; publishableKey: string } | null {
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
-  return { url, anon };
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(publishableKey)) return null;
+  return { url, publishableKey };
 }
 
 /** Refresh the staff access token if it is expired or about to expire. */
@@ -114,7 +114,7 @@ export async function ensureFreshAdminToken(force = false): Promise<string | nul
 
   try {
     const { createClient } = await import('@supabase/supabase-js');
-    const client = createClient(cfg.url, cfg.anon, {
+    const client = createClient(cfg.url, cfg.publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await client.auth.refreshSession({
@@ -137,13 +137,13 @@ export function adminAuthHeaders(): HeadersInit {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-function edgeAuthConfig(): { url: string; anon: string } | null {
+function edgeAuthConfig(): { url: string; publishableKey: string } | null {
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(anon)) return null;
-  return { url: `${url}/functions/v1/admin-auth`, anon };
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  if (!isValidSupabaseUrl(url) || !isValidSupabaseKey(publishableKey)) return null;
+  return { url: `${url}/functions/v1/admin-auth`, publishableKey };
 }
 
 function localAuthPath(
@@ -207,8 +207,8 @@ async function studioAuthRequest(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: edge.anon,
-          Authorization: `Bearer ${options.token || edge.anon}`,
+          apikey: edge.publishableKey,
+          Authorization: `Bearer ${options.token || edge.publishableKey}`,
         },
         body: JSON.stringify({ action, ...(options.body || {}) }),
       });
@@ -352,7 +352,7 @@ export async function studioStaffAction(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: edge.anon,
+          apikey: edge.publishableKey,
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ action, ...body }),
@@ -506,7 +506,7 @@ export async function uploadAdminMedia(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: edge.anon,
+          apikey: edge.publishableKey,
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ action: 'sign-upload', fileName: file.name }),
@@ -530,7 +530,7 @@ export async function uploadAdminMedia(
           return { ok: false, error: uploadErrorMessage(put.text || 'Upload failed.') };
         }
         const { createClient } = await import('@supabase/supabase-js');
-        const client = createClient(cfg.url, cfg.anon, {
+        const client = createClient(cfg.url, cfg.publishableKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
         const { data } = client.storage.from('media').getPublicUrl(signed.path);
@@ -549,7 +549,7 @@ export async function uploadAdminMedia(
         url: edge.url,
         method: 'POST',
         headers: {
-          apikey: edge.anon,
+          apikey: edge.publishableKey,
           Authorization: `Bearer ${token}`,
         },
         body: form,
@@ -609,7 +609,7 @@ export async function deleteAdminMedia(url: string): Promise<boolean> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        apikey: edge.anon,
+        apikey: edge.publishableKey,
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ action: 'delete-media', path, url }),

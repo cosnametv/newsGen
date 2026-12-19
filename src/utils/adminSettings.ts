@@ -173,16 +173,16 @@ export async function persistAdminSettings(
   const url = String(import.meta.env.VITE_SUPABASE_URL || '')
     .trim()
     .replace(/\/+$/, '');
-  const anon = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || '').trim();
 
-  // Production: service-role write via admin-auth (browser RLS cannot update settings)
-  if (isValidSupabaseUrl(url) && isValidSupabaseKey(anon) && token) {
+  // Production: secret-key write via admin-auth (browser RLS cannot update settings)
+  if (isValidSupabaseUrl(url) && isValidSupabaseKey(publishableKey) && token) {
     try {
       const res = await fetch(`${url}/functions/v1/admin-auth`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: anon,
+          apikey: publishableKey,
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({

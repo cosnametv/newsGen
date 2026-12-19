@@ -10,7 +10,7 @@ import { buildAuthorFromName } from './src/utils/author';
 import {
   getBearerToken,
   getSupabaseAdmin,
-  getSupabaseAnon,
+  getSupabasePublishable,
   isSupabaseConfigured,
 } from './src/server/supabase';
 import { isRegisteredAdmin } from './src/server/adminRoster';
@@ -118,7 +118,7 @@ async function requireAdmin(
   if (!isSupabaseConfigured()) {
     return res.status(503).json({
       error:
-        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+        'Database not configured. Add SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.',
     });
   }
   try {
@@ -126,7 +126,7 @@ async function requireAdmin(
     if (!token) {
       return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
     }
-    const { data, error } = await getSupabaseAnon().auth.getUser(token);
+    const { data, error } = await getSupabasePublishable().auth.getUser(token);
     if (error || !data.user || !(await isRegisteredAdmin(data.user.id))) {
       return res.status(401).json({ error: 'Unauthorized. Please sign in.' });
     }
@@ -293,6 +293,20 @@ async function recomputeTrendingFlags() {
         .eq('id', r.id)
     )
   );
+  invalidateNewsCache();
+}
+
+const NEWS_CACHE_TTL_MS = 30_000;
+const SETTINGS_CACHE_TTL_MS = 60_000;
+const newsFeedCache = new Map<string, { at: number; body: unknown }>();
+let settingsCache: { at: number; body: unknown } | null = null;
+
+function invalidateNewsCache() {
+  newsFeedCache.clear();
+}
+
+function invalidateSettingsCache() {
+  settingsCache = null;
 }
 
 async function clearOtherFeatured(exceptId?: string) {
@@ -320,7 +334,7 @@ app.post('/api/admin/login', loginRateLimit, async (req, res) => {
   if (!isSupabaseConfigured()) {
     return res.status(503).json({
       error:
-        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+        'Database not configured. Add SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.',
     });
   }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -332,7 +346,7 @@ app.post('/api/admin/forgot-password', loginRateLimit, async (req, res) => {
   if (!isSupabaseConfigured()) {
     return res.status(503).json({
       error:
-        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+        'Database not configured. Add SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.',
     });
   }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -344,7 +358,7 @@ app.post('/api/admin/reset-password', loginRateLimit, async (req, res) => {
   if (!isSupabaseConfigured()) {
     return res.status(503).json({
       error:
-        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+        'Database not configured. Add SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.',
     });
   }
   const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -372,7 +386,7 @@ app.post('/api/admin/studio', async (req, res) => {
   if (!isSupabaseConfigured()) {
     return res.status(503).json({
       error:
-        'Database not configured. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY.',
+        'Database not configured. Add SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY.',
     });
   }
   const body =
@@ -384,12 +398,16 @@ app.post('/api/admin/studio', async (req, res) => {
 // --- Settings ---
 
 app.get('/api/settings', async (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   if (!isSupabaseConfigured()) {
     return res.json({
       authors: ['Kevine Omondi', 'GenZ TV Editorial'],
       defaultAuthor: 'Kevine Omondi',
       categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
     });
+  }
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_CACHE_TTL_MS) {
+    return res.json(settingsCache.body);
   }
   try {
     const { data, error } = await getSupabaseAdmin()
@@ -398,18 +416,19 @@ app.get('/api/settings', async (_req, res) => {
       .eq('id', 'default')
       .maybeSingle();
     if (error) throw error;
-    if (!data) {
-      return res.json({
-        authors: ['Kevine Omondi', 'GenZ TV Editorial'],
-        defaultAuthor: 'Kevine Omondi',
-        categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
-      });
-    }
-    res.json({
-      authors: data.authors || [],
-      defaultAuthor: data.default_author,
-      categories: data.categories || [],
-    });
+    const payload = !data
+      ? {
+          authors: ['Kevine Omondi', 'GenZ TV Editorial'],
+          defaultAuthor: 'Kevine Omondi',
+          categories: ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
+        }
+      : {
+          authors: data.authors || [],
+          defaultAuthor: data.default_author,
+          categories: data.categories || [],
+        };
+    settingsCache = { at: Date.now(), body: payload };
+    res.json(payload);
   } catch (err) {
     console.error('Load settings failed:', err);
     res.status(500).json({ error: 'Failed to load settings' });
@@ -452,6 +471,7 @@ app.put('/api/settings', requireAdmin, writeRateLimit, async (req, res) => {
       .single();
 
     if (error) throw error;
+    invalidateSettingsCache();
     res.json({
       authors: data.authors,
       defaultAuthor: data.default_author,
@@ -538,27 +558,34 @@ app.post(
 // --- News API ---
 
 app.get('/api/news', async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+  const category = req.query.category
+    ? clampText(req.query.category, LIMITS.category, '')
+    : undefined;
+  const search = req.query.search
+    ? clampText(req.query.search, LIMITS.search, '')
+    : undefined;
+  const trending = req.query.trending === 'true';
+  const featured = req.query.featured === 'true';
+  const cacheKey = `${category || ''}|${search || ''}|${trending ? '1' : '0'}|${featured ? '1' : '0'}`;
+
+  const cached = newsFeedCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < NEWS_CACHE_TTL_MS) {
+    return res.json(cached.body);
+  }
+
   try {
-    const rows = await listArticleRows({
-      category: req.query.category
-        ? clampText(req.query.category, LIMITS.category, '')
-        : undefined,
-      search: req.query.search
-        ? clampText(req.query.search, LIMITS.search, '')
-        : undefined,
-      trending: req.query.trending === 'true',
-      featured: req.query.featured === 'true',
-    });
+    const rows = await listArticleRows({ category, search, trending, featured });
     const weeklyMap = rows.length > 0 ? await getWeeklyViewsByArticle() : new Map<string, number>();
-    res.json(
-      rows.map((row) =>
-        mapArticle({
-          ...row,
-          weekly_views: weeklyMap.has(row.id) ? weeklyMap.get(row.id) : undefined,
-          comments: [],
-        })
-      )
+    const payload = rows.map((row) =>
+      mapArticle({
+        ...row,
+        weekly_views: weeklyMap.has(row.id) ? weeklyMap.get(row.id) : undefined,
+        comments: [],
+      })
     );
+    newsFeedCache.set(cacheKey, { at: Date.now(), body: payload });
+    res.json(payload);
   } catch (err) {
     console.error('List news failed:', err);
     res.status(500).json({ error: 'Failed to load articles' });
@@ -566,11 +593,12 @@ app.get('/api/news', async (req, res) => {
 });
 
 app.get('/api/news/by-slug', viewRateLimit, async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
   try {
     const slug = clampText(req.query.slug, LIMITS.slugQuery, '');
-  if (!slug) {
-    return res.status(400).json({ error: 'Slug parameter is required' });
-  }
+    if (!slug) {
+      return res.status(400).json({ error: 'Slug parameter is required' });
+    }
 
     const row = await fetchArticleWithComments({ column: 'slug', value: slug });
     if (!row) {
@@ -980,6 +1008,7 @@ app.post(
       .update({ likes })
       .eq('id', article.id);
     if (updateError) throw updateError;
+    invalidateNewsCache();
     res.json({ likes });
   } catch (err) {
     console.error('Like failed:', err);
@@ -1124,11 +1153,11 @@ app.use('/api', (_req, res) => {
 
 async function startServer() {
   if (isSupabaseConfigured()) {
-    getSupabaseAnon();
+    getSupabasePublishable();
     getSupabaseAdmin();
   } else {
     console.warn(
-      '[GenZ TV News Server] Supabase env vars not configured — running without database until SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY are set.'
+      '[GenZ TV News Server] Supabase env vars not configured — running without database until SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY are set.'
     );
   }
 
@@ -1163,8 +1192,25 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      '/assets',
+      express.static(path.join(distPath, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distPath, {
+        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.set('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

@@ -10,7 +10,6 @@ const FALLBACK_CATEGORIES = [
 ];
 
 const PAGE_PATHS = [
-  '/authors',
   '/privacy',
   '/terms',
   '/editorial-guidelines',

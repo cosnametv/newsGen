@@ -8,7 +8,7 @@ import {
   mapArticle,
   readTimeFromContent,
 } from './articles';
-import { getBearerToken, getSupabaseAdmin, getSupabaseAnon } from './supabase';
+import { getBearerToken, getSupabaseAdmin, getSupabasePublishable } from './supabase';
 import { getStaffRecord, isRegisteredAdmin } from './adminRoster';
 import { slugLookupCandidates } from '../utils/routeMatch';
 import { getArticlePerformance, getSiteTodayViews, recordArticleView } from './articleViews';
@@ -123,7 +123,7 @@ async function requireAdmin(req: VercelLikeReq): Promise<
 > {
   const token = getBearerToken(req);
   if (!token) return { ok: false, status: 401, error: 'Unauthorized. Please sign in.' };
-  const { data, error } = await getSupabaseAnon().auth.getUser(token);
+  const { data, error } = await getSupabasePublishable().auth.getUser(token);
   if (error || !data.user || !(await isRegisteredAdmin(data.user.id))) {
     return { ok: false, status: 401, error: 'Unauthorized. Please sign in.' };
   }
@@ -551,7 +551,7 @@ export async function handleSettings(req: VercelLikeReq, res: ServerResponse) {
       }
       const token = getBearerToken(req);
       const { data: userData } = token
-        ? await getSupabaseAnon().auth.getUser(token)
+        ? await getSupabasePublishable().auth.getUser(token)
         : { data: { user: null } };
       const profile = await getStaffRecord(userData.user?.id);
       if (!profile || profile.role !== 'admin') {

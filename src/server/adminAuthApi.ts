@@ -1,7 +1,7 @@
 import {
   getBearerToken,
   getSupabaseAdmin,
-  getSupabaseAnon,
+  getSupabasePublishable,
 } from './supabase';
 import { clampText } from './security';
 import { getStaffRecord } from './adminRoster';
@@ -120,7 +120,7 @@ export async function handleAdminLogin(
   }
 
   try {
-    const { data, error } = await getSupabaseAnon().auth.signInWithPassword({
+    const { data, error } = await getSupabasePublishable().auth.signInWithPassword({
       email,
       password,
     });
@@ -217,7 +217,7 @@ export async function handleAdminSession(
       headers: { authorization: authorizationHeader },
     });
     if (!token) return { status: 200, body: { authenticated: false } };
-    const { data, error } = await getSupabaseAnon().auth.getUser(token);
+    const { data, error } = await getSupabasePublishable().auth.getUser(token);
     const profile =
       !error && data.user ? await getStaffRecord(data.user.id) : null;
     return {
@@ -239,7 +239,7 @@ export async function handleAdminStudioAction(
   if (!token) {
     return { status: 401, body: { error: 'Unauthorized. Please sign in.' } };
   }
-  const { data, error } = await getSupabaseAnon().auth.getUser(token);
+  const { data, error } = await getSupabasePublishable().auth.getUser(token);
   const profile =
     !error && data.user ? await getStaffRecord(data.user.id) : null;
   if (!profile) {

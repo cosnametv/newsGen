@@ -12,14 +12,14 @@ import { createClient } from '@supabase/supabase-js';
 dotenv.config();
 
 const url = process.env.SUPABASE_URL?.trim();
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
 const emails = process.argv
   .slice(2)
   .map((e) => e.trim().toLowerCase())
   .filter((e) => e.includes('@'));
 
-if (!url || !serviceKey) {
-  console.error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env');
+if (!url || !secretKey) {
+  console.error('Missing SUPABASE_URL or SUPABASE_SECRET_KEY in .env');
   process.exit(1);
 }
 
@@ -29,7 +29,7 @@ if (emails.length === 0) {
   process.exit(1);
 }
 
-const admin = createClient(url, serviceKey, {
+const admin = createClient(url, secretKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 

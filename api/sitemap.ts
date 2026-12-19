@@ -235,9 +235,9 @@ function sendXml(res: NodeRes, body: string) {
 async function loadLive(): Promise<{ rows: SitemapArticle[]; categories: string[] }> {
   const url = env('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/+$/, '');
   const key = env(
-    'SUPABASE_SERVICE_ROLE_KEY',
-    'SUPABASE_ANON_KEY',
-    'VITE_SUPABASE_ANON_KEY'
+    'SUPABASE_SECRET_KEY',
+    'SUPABASE_PUBLISHABLE_KEY',
+    'VITE_SUPABASE_PUBLISHABLE_KEY'
   );
   if (!url || !key) return { rows: [], categories: [] };
 

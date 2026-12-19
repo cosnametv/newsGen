@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Share2, ChevronRight } from 'lucide-react';
+import { Share2 } from 'lucide-react';
 import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
 import { ArticleMedia } from './ArticleMedia';
@@ -11,8 +11,6 @@ import { useArticleReadTracking } from '../hooks/useArticleReadTracking';
 import { selectTopNews } from '../utils/topNews';
 import { useArticleViewTracking } from '../hooks/useArticleViewTracking';
 import { categoryPath } from '../utils/categoryPath';
-import { authorPath, buildAuthorBio } from '../utils/authorPath';
-import { buildAuthorFromName } from '../utils/author';
 
 function usePortraitMedia(imageUrl?: string, videoUrl?: string): boolean {
   const [portrait, setPortrait] = useState(false);
@@ -102,25 +100,17 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
   const hasHero = Boolean(article.imageUrl || article.videoUrl);
   const portraitHero = usePortraitMedia(article.imageUrl, article.videoUrl);
 
+  // Related (same category) goes on the right; You might also read (other stories) goes below.
   const finalRelated = others
     .filter((a) => a.category.toLowerCase() === categoryKey)
-    .slice(0, 3);
+    .slice(0, 5);
   const relatedIds = new Set(finalRelated.map((a) => a.id));
 
   const finalInterested = others
     .filter((a) => !relatedIds.has(a.id))
-    .slice(0, 5);
+    .slice(0, 6);
   const topNewsIds = new Set(selectTopNews(allArticles).map((item) => item.id));
-
-  const authorName = String(article.author?.name || '').trim() || 'GenZ TV Editorial';
-  const authorObj = article.author?.name ? article.author : buildAuthorFromName(authorName);
-  const authorAvatar = authorObj.avatar || buildAuthorFromName(authorName).avatar;
-  const authorRole = authorObj.role || 'Staff Writer';
-  const authorCount = allArticles.filter(
-    (a) => (a.author?.name || '').trim().toLowerCase() === authorName.toLowerCase()
-  ).length;
   const catHref = categoryPath(article.category);
-  const authHref = authorPath(authorName);
 
   return (
     <div className="py-2 px-1 sm:px-4 lg:px-8 xl:px-14">
@@ -279,64 +269,34 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
             </button>
           </div>
 
-          {/* Dedicated Publisher / Author Attribution Box (AdSense & E-E-A-T) */}
-          <section
-            aria-label="About the author"
-            className="mt-6 p-5 bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl flex flex-col sm:flex-row items-start gap-4"
-          >
-            <img
-              src={authorAvatar}
-              alt={authorName}
-              className="w-14 h-14 rounded-full object-cover border border-[#e3dfd6] shrink-0 bg-[#edeae2]"
-              referrerPolicy="no-referrer"
-            />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="text-[11px] font-medium text-[#787e86]">
-                Published by · {authorRole}
-              </p>
-              <a
-                href={authHref}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onSelectAuthor?.(authorName);
-                }}
-                className="font-news text-lg font-semibold text-[#2f3338] hover:text-[#b91c1c] transition-colors inline-block"
-              >
-                {authorName}
-              </a>
-              <p className="text-xs sm:text-sm text-[#5f656d] leading-relaxed">
-                {buildAuthorBio(authorName, authorRole, [article.category])}
-              </p>
-              <a
-                href={authHref}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onSelectAuthor?.(authorName);
-                }}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#b91c1c] hover:text-[#991b1b] pt-1 transition-colors"
-              >
-                <span>
-                  View all {authorCount > 0 ? `${authorCount} ` : ''}articles by {authorName}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </a>
-            </div>
-          </section>
         </article>
 
-        {finalInterested.length > 0 && (
+        {finalRelated.length > 0 && (
           <aside className="min-w-0 lg:sticky lg:top-24">
             <section className="p-5 bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl">
-              <div className="text-xs font-semibold uppercase tracking-wider text-[#b91c1c] mb-3 pb-2 border-b border-[#e3dfd6]">
-                You might also read
+              <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-[#e3dfd6]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#b91c1c]">
+                  Related Stories
+                </h2>
+                <a
+                  href={catHref}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (onSelectCategory) onSelectCategory(article.category);
+                    else onBack();
+                  }}
+                  className="text-[11px] font-medium text-[#787e86] hover:text-[#b91c1c] transition-colors whitespace-nowrap"
+                >
+                  More {article.category}
+                </a>
               </div>
               <div className="space-y-3">
-                {finalInterested.map((relItem, relIdx) => (
+                {finalRelated.map((relItem, relIdx) => (
                   <div
                     key={relItem.id}
                     onClick={() => onSelectArticle(relItem)}
                     className={`group cursor-pointer ${
-                      relIdx < finalInterested.length - 1
+                      relIdx < finalRelated.length - 1
                         ? 'pb-3 border-b border-dotted border-[#d6d1c6]'
                         : ''
                     }`}
@@ -355,34 +315,32 @@ export const ArticleDetail: React.FC<ArticleDetailProps> = ({
         )}
       </div>
 
-      {/* RELATED NEWS SECTION */}
-      {finalRelated.length > 0 && (
+      {/* YOU MIGHT ALSO READ SECTION */}
+      {finalInterested.length > 0 && (
         <section className="pt-10 mt-8 border-t border-[#e3dfd6]">
           <div className="flex items-center justify-between gap-3 mb-6">
             <h2 className="font-news text-xl sm:text-2xl font-semibold text-[#2f3338] tracking-tight">
-              Related Stories
+              You might also read
             </h2>
             <a
-              href={catHref}
+              href="/"
               onClick={(e) => {
                 e.preventDefault();
-                if (onSelectCategory) onSelectCategory(article.category);
-                else onBack();
+                onBack();
               }}
               className="text-xs text-[#b91c1c] hover:text-[#991b1b] font-semibold shrink-0 transition-colors"
             >
-              More from {article.category}
+              More news
             </a>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {finalRelated.map((rel) => (
+            {finalInterested.map((rel) => (
               <ArticleCard
                 key={rel.id}
                 article={rel}
                 showTopNews={topNewsIds.has(rel.id)}
                 onSelectArticle={onSelectArticle}
-                onSelectAuthor={onSelectAuthor}
               />
             ))}
           </div>

@@ -40,15 +40,7 @@ export const ArticleByline: React.FC<ArticleBylineProps> = ({
             {name}
           </a>
         ) : (
-          <a
-            href={href}
-            onClick={(e) => {
-              e.stopPropagation();
-            }}
-            className="text-[#464b52] hover:text-[#b91c1c] hover:underline underline-offset-2 transition-colors"
-          >
-            {name}
-          </a>
+          <span className="text-[#464b52]">{name}</span>
         )}
       </span>
       {date ? (

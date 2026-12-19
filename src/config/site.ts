@@ -35,6 +35,7 @@ export const SITE = {
   language: 'en-KE',
   twitterHandle: '@GenZTVNews',
   twitterUrl: 'https://x.com/GenZTVNews',
+  facebookUrl: 'https://www.facebook.com/GenZTVNews',
   themeColor: '#dc2626',
   defaultOgImage: 'https://www.genztvnews.co.ke/og-default.png',
   ogImageWidth: 1200,

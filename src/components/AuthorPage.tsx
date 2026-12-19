@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
-import { buildAuthorBio, authorPath, AUTHORS_DIRECTORY_PATH } from '../utils/authorPath';
+import { buildAuthorBio, authorPath } from '../utils/authorPath';
 import { buildAuthorFromName } from '../utils/author';
 import { selectTopNews } from '../utils/topNews';
 import { formatPublishedDate } from '../utils/date';
@@ -12,10 +12,9 @@ interface AuthorPageProps {
   authorSlug: string;
   articles: Article[];
   allArticles: Article[];
+  loading?: boolean;
   onGoHome: () => void;
-  onOpenAuthors: () => void;
   onSelectArticle: (article: Article) => void;
-  onSelectAuthor: (authorName: string) => void;
   onOpenLegal: (doc: LegalDocId) => void;
 }
 
@@ -23,10 +22,9 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
   authorName,
   articles,
   allArticles,
+  loading = false,
   onGoHome,
-  onOpenAuthors,
   onSelectArticle,
-  onSelectAuthor,
   onOpenLegal,
 }) => {
   const [selectedBeat, setSelectedBeat] = useState<string>('All');
@@ -90,17 +88,6 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
           className="font-medium text-[#5f656d] hover:text-[#b91c1c] transition-colors"
         >
           Home
-        </a>
-        <span aria-hidden="true" className="text-[#b8b3a8]">/</span>
-        <a
-          href={AUTHORS_DIRECTORY_PATH}
-          onClick={(e) => {
-            e.preventDefault();
-            onOpenAuthors();
-          }}
-          className="font-medium text-[#5f656d] hover:text-[#b91c1c] transition-colors"
-        >
-          Authors
         </a>
         <span aria-hidden="true" className="text-[#b8b3a8]">/</span>
         <span aria-current="page" className="font-medium text-[#2f3338] truncate">
@@ -223,7 +210,13 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
           </span>
         </div>
 
-        {filtered.length === 0 ? (
+        {loading && sorted.length === 0 ? (
+          <div className="bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-8 text-center">
+            <p className="text-sm text-[#656b73]">
+              Loading published articles by {displayName}...
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-8 text-center space-y-3">
             <p className="font-news text-lg font-semibold text-[#2f3338]">
               No published stories yet
@@ -247,7 +240,6 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
                 article={article}
                 showTopNews={topNewsIds.has(article.id)}
                 onSelectArticle={onSelectArticle}
-                onSelectAuthor={onSelectAuthor}
               />
             ))}
           </div>

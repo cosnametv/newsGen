@@ -10,16 +10,13 @@ import { AdminLogin } from './components/AdminLogin';
 import { Footer } from './components/Footer';
 import { LegalPage } from './components/LegalPage';
 import { AuthorPage } from './components/AuthorPage';
-import { AuthorsDirectory } from './components/AuthorsDirectory';
 import { Article, CategoryType } from './types';
-import { Sparkles, ChevronRight } from 'lucide-react';
+import { Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
-  AUTHORS_DIRECTORY_PATH,
   authorPath,
   authorSlug,
   buildAuthorBio,
   isAuthorPath,
-  isAuthorsDirectoryPath,
   parseAuthorSlug,
 } from './utils/authorPath';
 import { addCalendarDays, nairobiDateISO } from './utils/viewDays';
@@ -34,6 +31,7 @@ import {
   slugLookupCandidates,
 } from './utils/routeMatch';
 import {
+  isArticlesCacheFresh,
   loadArticlesCache,
   saveArticlesCache,
 } from './utils/articlesCache';
@@ -151,6 +149,11 @@ export default function App() {
     );
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
+  const lastFetchedAtRef = useRef<number>(
+    typeof window !== 'undefined' && isArticlesCacheFresh() ? Date.now() : 0
+  );
 
   // Navigation State — resolve article from URL on first paint when possible
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(() =>
@@ -179,11 +182,6 @@ export default function App() {
   const [authorViewSlug, setAuthorViewSlug] = useState<string | null>(() =>
     typeof window !== 'undefined' ? parseAuthorSlug(window.location.pathname) : null
   );
-  const [showAuthorsDirectory, setShowAuthorsDirectory] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? isAuthorsDirectoryPath(window.location.pathname)
-      : false
-  );
   const [showAdmin, setShowAdmin] = useState(() =>
     typeof window !== 'undefined' && isAdminPath(window.location.pathname)
   );
@@ -211,7 +209,6 @@ export default function App() {
     : [];
   const activeAuthorName = authorViewSlug
     ? activeAuthorArticles[0]?.author?.name ||
-      adminSettings.authors.find((n) => authorSlug(n) === authorViewSlug) ||
       authorViewSlug
         .split('-')
         .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
@@ -227,14 +224,7 @@ export default function App() {
           path: adminPathForTab(adminTab),
           noIndex: true,
         }
-      : showAuthorsDirectory
-        ? {
-            title: 'Authors & Publishers',
-            description: `Meet the journalists and editorial writers behind ${SITE.name} and browse every author's published archive.`,
-            path: AUTHORS_DIRECTORY_PATH,
-            keywords: mergeKeywords('Authors', 'Journalists', SITE.name),
-          }
-        : authorViewSlug
+      : authorViewSlug
           ? {
               title: activeAuthorName,
               description: buildAuthorBio(
@@ -350,63 +340,80 @@ export default function App() {
     }
   };
 
-  // Fetch live articles (+ cache). Never use demo/seed content.
-  const fetchArticles = async () => {
-    try {
-      setIsLoading(true);
-      const db = publicSupabase();
-      if (db) {
-        const { data, error } = await db
-          .from('articles')
-          .select('*')
-          .order('published_at', { ascending: false });
-        if (!error && Array.isArray(data)) {
-          const weeklyMap = new Map<string, number>();
-          try {
-            const today = nairobiDateISO();
-            const fromDay = addCalendarDays(today, -6);
-            const { data: dayRows, error: dayErr } = await db
-              .from('article_view_days')
-              .select('article_id, views')
-              .gte('day', fromDay)
-              .lte('day', today);
-            if (!dayErr && Array.isArray(dayRows)) {
-              for (const row of dayRows) {
-                const id = String((row as { article_id?: string }).article_id || '');
-                const v = Number((row as { views?: number }).views) || 0;
-                if (id && v > 0) weeklyMap.set(id, (weeklyMap.get(id) || 0) + v);
-              }
-            }
-          } catch {
-            // Optional table — fall back gracefully
-          }
-          const mapped = data.map((row) =>
-            mapArticle({
-              ...(row as ArticleRow),
-              weekly_views: weeklyMap.has((row as ArticleRow).id)
-                ? weeklyMap.get((row as ArticleRow).id)
-                : undefined,
-            })
-          );
-          setArticles(mapped);
-          saveArticlesCache(mapped);
-          return;
-        }
-      }
-      const res = await fetch('/api/news');
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data)) {
-          setArticles(data);
-          saveArticlesCache(data);
-        }
-      }
-    } catch (err) {
-      console.error('Failed to fetch news from API:', err);
-    } finally {
-      setIsLoading(false);
-      setArticlesReady(true);
+  // Fetch live articles with stale-while-revalidate caching. Never use demo/seed content.
+  const fetchArticles = async (options?: { force?: boolean; silent?: boolean }) => {
+    const force = Boolean(options?.force);
+    const silent = Boolean(options?.silent);
+    if (!force && lastFetchedAtRef.current && Date.now() - lastFetchedAtRef.current < 60_000) {
+      return;
     }
+    if (fetchInFlightRef.current) {
+      return fetchInFlightRef.current;
+    }
+    const run = (async () => {
+      try {
+        if (!silent && articles.length === 0) {
+          setIsLoading(true);
+        }
+        const db = publicSupabase();
+        if (db) {
+          const { data, error } = await db
+            .from('articles')
+            .select('*')
+            .order('published_at', { ascending: false });
+          if (!error && Array.isArray(data)) {
+            const weeklyMap = new Map<string, number>();
+            try {
+              const today = nairobiDateISO();
+              const fromDay = addCalendarDays(today, -6);
+              const { data: dayRows, error: dayErr } = await db
+                .from('article_view_days')
+                .select('article_id, views')
+                .gte('day', fromDay)
+                .lte('day', today);
+              if (!dayErr && Array.isArray(dayRows)) {
+                for (const row of dayRows) {
+                  const id = String((row as { article_id?: string }).article_id || '');
+                  const v = Number((row as { views?: number }).views) || 0;
+                  if (id && v > 0) weeklyMap.set(id, (weeklyMap.get(id) || 0) + v);
+                }
+              }
+            } catch {
+              // Optional table — fall back gracefully
+            }
+            const mapped = data.map((row) =>
+              mapArticle({
+                ...(row as ArticleRow),
+                weekly_views: weeklyMap.has((row as ArticleRow).id)
+                  ? weeklyMap.get((row as ArticleRow).id)
+                  : undefined,
+              })
+            );
+            setArticles(mapped);
+            saveArticlesCache(mapped);
+            lastFetchedAtRef.current = Date.now();
+            return;
+          }
+        }
+        const res = await fetch('/api/news');
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            setArticles(data);
+            saveArticlesCache(data);
+            lastFetchedAtRef.current = Date.now();
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch news from API:', err);
+      } finally {
+        fetchInFlightRef.current = null;
+        setIsLoading(false);
+        setArticlesReady(true);
+      }
+    })();
+    fetchInFlightRef.current = run;
+    return run;
   };
 
   useEffect(() => {
@@ -444,7 +451,7 @@ export default function App() {
           })
         : Promise.resolve(null);
 
-      await Promise.all([slugTask, fetchArticles()]);
+      await Promise.all([slugTask, fetchArticles({ silent: cached.length > 0 })]);
       if (!cancelled) setDeepLinkChecked(true);
     };
 
@@ -459,6 +466,26 @@ export default function App() {
     saveArticlesCache(articles);
   }, [articles, articlesReady]);
 
+  // Reset pagination whenever category or search changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeCategory, searchQuery]);
+
+  // Hydrate full article body when opened from slim localStorage cache
+  useEffect(() => {
+    if (!selectedArticle || selectedArticle.content) return;
+    let cancelled = false;
+    resolveArticleByPath(selectedArticle.slug).then((full) => {
+      if (!cancelled && full?.content) {
+        setSelectedArticle((prev) => (prev?.id === full.id ? full : prev));
+        setArticles((prev) => prev.map((a) => (a.id === full.id ? full : a)));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedArticle?.id, selectedArticle?.content, selectedArticle?.slug]);
+
   // Keep open article badges (e.g. Trending) in sync after engagement recomputes
   useEffect(() => {
     if (!selectedArticle) return;
@@ -468,7 +495,16 @@ export default function App() {
       (fresh.isTrending !== selectedArticle.isTrending ||
         fresh.views !== selectedArticle.views)
     ) {
-      setSelectedArticle(fresh);
+      setSelectedArticle((prev) =>
+        prev && prev.id === fresh.id
+          ? {
+              ...prev,
+              isTrending: fresh.isTrending,
+              views: fresh.views,
+              weeklyViews: fresh.weeklyViews ?? prev.weeklyViews,
+            }
+          : prev
+      );
     }
   }, [articles, selectedArticle]);
 
@@ -483,7 +519,6 @@ export default function App() {
       setSelectedArticle(null);
       setLegalDoc(null);
       setAuthorViewSlug(null);
-      setShowAuthorsDirectory(false);
       setRoutePending(false);
       // Normalize legacy /genz/admin → /admin/write
       if (path.replace(/\/+$/, '') === '/genz/admin') {
@@ -493,17 +528,6 @@ export default function App() {
     }
 
     setShowAdmin(false);
-
-    if (isAuthorsDirectoryPath(path)) {
-      setShowAuthorsDirectory(true);
-      setAuthorViewSlug(null);
-      setLegalDoc(null);
-      setSelectedArticle(null);
-      setRoutePending(false);
-      return;
-    }
-
-    setShowAuthorsDirectory(false);
 
     const parsedAuthor = parseAuthorSlug(path);
     if (parsedAuthor) {
@@ -583,7 +607,6 @@ export default function App() {
     setDeepLinkChecked(true);
     setLegalDoc(null);
     setAuthorViewSlug(null);
-    setShowAuthorsDirectory(false);
     setShowAdmin(false);
     setSearchQuery('');
     const next = categoryPath(cat);
@@ -593,29 +616,13 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenAuthors = () => {
-    setShowAuthorsDirectory(true);
-    setAuthorViewSlug(null);
-    setLegalDoc(null);
-    setSelectedArticle(null);
-    setRoutePending(false);
-    setDeepLinkChecked(true);
-    setShowAdmin(false);
-    setSearchQuery('');
-    if (window.location.pathname !== AUTHORS_DIRECTORY_PATH) {
-      window.history.pushState({}, '', AUTHORS_DIRECTORY_PATH);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleSelectAuthor = (authorName: string) => {
     const slug = authorSlug(authorName);
     if (!slug) {
-      handleOpenAuthors();
+      handleGoHome();
       return;
     }
     setAuthorViewSlug(slug);
-    setShowAuthorsDirectory(false);
     setLegalDoc(null);
     setSelectedArticle(null);
     setRoutePending(false);
@@ -642,7 +649,6 @@ export default function App() {
   const handleOpenLegal = (doc: LegalDocId) => {
     setLegalDoc(doc);
     setAuthorViewSlug(null);
-    setShowAuthorsDirectory(false);
     setSelectedArticle(null);
     setRoutePending(false);
     setDeepLinkChecked(true);
@@ -682,14 +688,13 @@ export default function App() {
     setDeepLinkChecked(true);
     setLegalDoc(null);
     setAuthorViewSlug(null);
-    setShowAuthorsDirectory(false);
     setShowAdmin(false);
     setSelectedArticle({ ...article, slug });
     window.history.pushState({}, '', slug);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Keep the feed in sync from the database (not the Vercel /api/news fallback).
-    void fetchArticles();
+    // Revalidate quietly only if cache is stale
+    void fetchArticles({ silent: true });
   };
 
   // Back to Main Feed handler
@@ -700,14 +705,14 @@ export default function App() {
     setShowAdmin(false);
     setLegalDoc(null);
     setAuthorViewSlug(null);
-    setShowAuthorsDirectory(false);
     setActiveCategory('All');
     setSearchQuery('');
+    setCurrentPage(1);
     if (window.location.pathname !== '/') {
       window.history.pushState({}, '', '/');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    void fetchArticles();
+    void fetchArticles({ silent: true });
   };
 
   const handleViewRecorded = (articleId: string, views: number) => {
@@ -730,7 +735,7 @@ export default function App() {
         const result = await studioCreateArticle(articleData);
         if (!result.ok) return result;
         setArticles((prev) => [result.article, ...prev]);
-        fetchArticles();
+        fetchArticles({ force: true, silent: true });
         return result;
       }
       const res = await fetch('/api/news', {
@@ -753,7 +758,7 @@ export default function App() {
       }
 
       setArticles((prev) => [data, ...prev]);
-      fetchArticles();
+      fetchArticles({ force: true, silent: true });
       return { ok: true, article: data as Article };
     } catch (err) {
       console.error('Failed to create article:', err);
@@ -900,6 +905,40 @@ export default function App() {
   const topNewsArticles = selectTopNews(articles);
   const topNewsIds = new Set(topNewsArticles.map((article) => article.id));
 
+  // Pagination (30 articles per page)
+  const ARTICLES_PER_PAGE = 30;
+  const isHomeMixed = activeCategory === 'All' && !searchQuery.trim();
+
+  // Fill the space directly below HeroStory in the left column with mixed recent stories
+  const afterHeroArticles = isHomeMixed
+    ? (() => {
+        const nonTop = articles.filter((a) => !topNewsIds.has(a.id));
+        const pool = nonTop.length >= 4 ? nonTop : articles;
+        return pool.slice(0, 6);
+      })()
+    : [];
+  const afterHeroIds = new Set(afterHeroArticles.map((a) => a.id));
+
+  const mainFeedPool = isHomeMixed
+    ? (() => {
+        const rest = articles.filter((a) => !afterHeroIds.has(a.id));
+        return rest.length > 0 ? rest : articles;
+      })()
+    : filteredArticles;
+
+  const totalPages = Math.max(1, Math.ceil(mainFeedPool.length / ARTICLES_PER_PAGE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const pagedArticles = mainFeedPool.slice(
+    (safePage - 1) * ARTICLES_PER_PAGE,
+    safePage * ARTICLES_PER_PAGE
+  );
+
+  const goToPage = (page: number) => {
+    const next = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   useEffect(() => {
     // Keep a human-readable site label in the browser tab for screen readers / a11y trees
     document.documentElement.dataset.site = SITE.name;
@@ -910,7 +949,7 @@ export default function App() {
       {/* Header Bar */}
       <Header
         activeCategory={
-          selectedArticle || routePending || legalDoc || authorViewSlug || showAuthorsDirectory
+          selectedArticle || routePending || legalDoc || authorViewSlug
             ? ''
             : activeCategory
         }
@@ -969,23 +1008,15 @@ export default function App() {
               onCancel={handleGoHome}
             />
           )
-        ) : showAuthorsDirectory ? (
-          <AuthorsDirectory
-            articles={articles}
-            knownAuthors={adminSettings.authors}
-            onGoHome={handleGoHome}
-            onSelectAuthor={handleSelectAuthor}
-          />
         ) : authorViewSlug ? (
           <AuthorPage
             authorName={activeAuthorName}
             authorSlug={authorViewSlug}
             articles={activeAuthorArticles}
             allArticles={articles}
+            loading={!articlesReady}
             onGoHome={handleGoHome}
-            onOpenAuthors={handleOpenAuthors}
             onSelectArticle={handleSelectArticle}
-            onSelectAuthor={handleSelectAuthor}
             onOpenLegal={handleOpenLegal}
           />
         ) : legalDoc ? (
@@ -1014,23 +1045,36 @@ export default function App() {
           <HomeFeedSkeleton />
         ) : (
           /* Main Feed View */
-          <div className="space-y-6">
-            {activeCategory === 'All' && !searchQuery && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 lg:items-start">
-                {topNewsArticles.length > 0 && (
-                  <div className="lg:col-span-8 min-w-0">
+          <div className="space-y-8">
+            {isHomeMixed && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 lg:items-start">
+                <div className="lg:col-span-8 min-w-0 space-y-6">
+                  {topNewsArticles.length > 0 && (
                     <HeroStory
                       articles={topNewsArticles}
                       onSelectArticle={handleSelectArticle}
-                      onSelectAuthor={handleSelectAuthor}
                     />
-                  </div>
-                )}
+                  )}
+                  {afterHeroArticles.length > 0 && (
+                    <div className={topNewsArticles.length > 0 ? 'pt-6 border-t border-[#e3dfd6]' : ''}>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        {afterHeroArticles.map((article) => (
+                          <ArticleCard
+                            key={article.id}
+                            article={article}
+                            showTopNews={topNewsIds.has(article.id)}
+                            onSelectArticle={handleSelectArticle}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <div
                   className={`min-w-0 ${
-                    topNewsArticles.length > 0
+                    topNewsArticles.length > 0 || afterHeroArticles.length > 0
                       ? 'lg:col-span-4 lg:border-l lg:border-[#e3dfd6] lg:pl-6'
-                      : 'lg:col-span-4'
+                      : 'lg:col-span-12'
                   }`}
                 >
                   <TrendingSidebar
@@ -1042,25 +1086,35 @@ export default function App() {
             )}
 
             {activeCategory !== 'All' && !searchQuery && (
-              <div className="flex items-center gap-2 pb-2 border-b border-[#e3dfd6]">
+              <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#e3dfd6]">
                 <h1 className="font-news text-2xl sm:text-3xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
                   {activeCategory}
                 </h1>
+                {filteredArticles.length > 0 && (
+                  <span className="text-xs text-[#787e86] tabular-nums">
+                    {filteredArticles.length} {filteredArticles.length === 1 ? 'story' : 'stories'}
+                  </span>
+                )}
               </div>
             )}
 
             {searchQuery.trim() && (
-              <div className="flex items-baseline gap-2 pb-2 border-b border-[#e3dfd6]">
+              <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#e3dfd6]">
                 <h1 className="font-news text-xl sm:text-2xl font-semibold tracking-tight text-[#2f3338]">
                   <span className="font-sans text-[#b91c1c] uppercase tracking-wider text-xs font-semibold">
                     Results for
                   </span>{' '}
                   <span>“{searchQuery.trim()}”</span>
                 </h1>
+                {filteredArticles.length > 0 && (
+                  <span className="text-xs text-[#787e86] tabular-nums">
+                    {filteredArticles.length} {filteredArticles.length === 1 ? 'story' : 'stories'}
+                  </span>
+                )}
               </div>
             )}
 
-            {filteredArticles.length === 0 ? (
+            {mainFeedPool.length === 0 ? (
               <div className="text-center py-14 bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-6 space-y-3">
                 <Sparkles className="w-9 h-9 text-[#b91c1c] mx-auto" />
                 <h3 className="font-news font-semibold text-xl text-[#2f3338]">
@@ -1076,68 +1130,66 @@ export default function App() {
                   Back to Home
                 </button>
               </div>
-            ) : activeCategory === 'All' && !searchQuery ? (
-              <div className="space-y-10">
-                {adminSettings.categories
-                  .map((subTopic) => ({
-                    subTopic,
-                    subArticles: articles
-                      .filter((art) => art.category === subTopic)
-                      .slice(0, 3),
-                  }))
-                  .filter((group) => group.subArticles.length > 0)
-                  .map((group) => (
-                      <section key={group.subTopic} className="space-y-4">
-                        <div className="flex items-center justify-between pb-2 border-b border-[#e3dfd6]">
-                          <h3 className="font-news text-xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
-                            {group.subTopic}
-                          </h3>
-
-                          <button
-                            onClick={() => handleSelectCategory(group.subTopic)}
-                            className="flex items-center gap-1 text-xs font-semibold text-[#b91c1c] hover:text-[#991b1b] group transition-colors"
-                          >
-                            <span>More {group.subTopic}</span>
-                            <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                          {group.subArticles.map((article) => (
-                            <ArticleCard
-                              key={article.id}
-                              article={article}
-                              showTopNews={topNewsIds.has(article.id)}
-                              onSelectArticle={handleSelectArticle}
-                              onSelectAuthor={handleSelectAuthor}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                  ))}
-              </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredArticles.map((article) => (
-                  <ArticleCard
-                    key={article.id}
-                    article={article}
-                    showTopNews={topNewsIds.has(article.id)}
-                    onSelectArticle={handleSelectArticle}
-                    onSelectAuthor={handleSelectAuthor}
-                  />
-                ))}
-              </div>
+              <section className="space-y-5">
+                {isHomeMixed && (
+                  <div className="flex items-baseline justify-between gap-3 pb-2 border-b border-[#e3dfd6]">
+                    <h2 className="font-news text-xl sm:text-2xl font-semibold tracking-tight text-[#2f3338] border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
+                      More News
+                    </h2>
+                    <span className="text-xs text-[#787e86] tabular-nums">
+                      Page {safePage} / {totalPages}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {pagedArticles.map((article) => (
+                    <ArticleCard
+                      key={article.id}
+                      article={article}
+                      showTopNews={topNewsIds.has(article.id)}
+                      onSelectArticle={handleSelectArticle}
+                    />
+                  ))}
+                </div>
+
+                {totalPages > 1 && (
+                  <nav
+                    aria-label="Pagination"
+                    className="flex items-center justify-center gap-4 pt-6 border-t border-[#e3dfd6]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => goToPage(safePage - 1)}
+                      disabled={safePage <= 1}
+                      className="inline-flex items-center gap-1 px-4 py-2 rounded-lg border border-[#e3dfd6] bg-[#fcfbf8] text-xs font-medium text-[#2f3338] hover:bg-[#efece5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <span className="text-xs sm:text-sm font-medium text-[#5f656d] tabular-nums">
+                      {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goToPage(safePage + 1)}
+                      disabled={safePage >= totalPages}
+                      className="inline-flex items-center gap-1 px-4 py-2 rounded-lg border border-[#e3dfd6] bg-[#fcfbf8] text-xs font-medium text-[#2f3338] hover:bg-[#efece5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </nav>
+                )}
+              </section>
             )}
           </div>
         )}
       </main>
 
       {/* Footer */}
-      <Footer
-        onOpenLegal={handleOpenLegal}
-        onOpenAuthors={handleOpenAuthors}
-      />
+      <Footer onOpenLegal={handleOpenLegal} />
       <MonetagAds enabled={!showAdmin} />
     </div>
   );

@@ -123,9 +123,9 @@ async function ffmpegBin(): Promise<string> {
 async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
   const supabaseUrl = env('SUPABASE_URL', 'VITE_SUPABASE_URL').replace(/\/+$/, '');
   const key = env(
-    'SUPABASE_SERVICE_ROLE_KEY',
-    'SUPABASE_ANON_KEY',
-    'VITE_SUPABASE_ANON_KEY'
+    'SUPABASE_SECRET_KEY',
+    'SUPABASE_PUBLISHABLE_KEY',
+    'VITE_SUPABASE_PUBLISHABLE_KEY'
   );
   if (!supabaseUrl || !key) return null;
 

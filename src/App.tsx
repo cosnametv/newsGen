@@ -1122,18 +1122,65 @@ export default function App() {
           /* Main Feed View */
           <div className="space-y-8">
             {isHomeMixed && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7 lg:items-start">
-                <div className="lg:col-span-8 min-w-0 space-y-6">
+              <>
+                {/* Desktop: left hero + 2-column feed, right sidebar (Trending Now -> Latest Stories -> More to Read) */}
+                <div className="hidden lg:grid lg:grid-cols-12 gap-7 lg:items-start">
+                  <div className="lg:col-span-8 min-w-0 space-y-6">
+                    {topNewsArticles.length > 0 && (
+                      <HeroStory
+                        articles={topNewsArticles}
+                        onSelectArticle={handleSelectArticle}
+                      />
+                    )}
+                    {afterHeroArticles.length > 0 && (
+                      <div className={topNewsArticles.length > 0 ? 'pt-6 border-t border-[#e3dfd6]' : ''}>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                          {afterHeroArticles.map((article) => (
+                            <ArticleCard
+                              key={article.id}
+                              article={article}
+                              showTopNews={topNewsIds.has(article.id)}
+                              onSelectArticle={handleSelectArticle}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={`min-w-0 ${
+                      topNewsArticles.length > 0 || afterHeroArticles.length > 0
+                        ? 'lg:col-span-4 lg:border-l lg:border-[#e3dfd6] lg:pl-6'
+                        : 'lg:col-span-12'
+                    }`}
+                  >
+                    <TrendingSidebar
+                      articles={articles}
+                      excludeIds={afterHeroIds}
+                      onSelectArticle={handleSelectArticle}
+                    />
+                  </div>
+                </div>
+
+                {/* Mobile & tablet: interleave Trending Now, Latest Stories, and More to Read between story cards */}
+                <div className="lg:hidden space-y-7">
                   {topNewsArticles.length > 0 && (
                     <HeroStory
                       articles={topNewsArticles}
                       onSelectArticle={handleSelectArticle}
                     />
                   )}
+                  <TrendingSidebar
+                    section="trending"
+                    articles={articles}
+                    excludeIds={afterHeroIds}
+                    onSelectArticle={handleSelectArticle}
+                  />
                   {afterHeroArticles.length > 0 && (
-                    <div className={topNewsArticles.length > 0 ? 'pt-6 border-t border-[#e3dfd6]' : ''}>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        {afterHeroArticles.map((article) => (
+                    <div className="pt-6 border-t border-[#e3dfd6] grid grid-cols-1 sm:grid-cols-2 gap-6">
+                      {afterHeroArticles
+                        .slice(0, Math.ceil(afterHeroArticles.length / 2))
+                        .map((article) => (
                           <ArticleCard
                             key={article.id}
                             article={article}
@@ -1141,24 +1188,36 @@ export default function App() {
                             onSelectArticle={handleSelectArticle}
                           />
                         ))}
-                      </div>
                     </div>
                   )}
-                </div>
-                <div
-                  className={`min-w-0 ${
-                    topNewsArticles.length > 0 || afterHeroArticles.length > 0
-                      ? 'lg:col-span-4 lg:border-l lg:border-[#e3dfd6] lg:pl-6'
-                      : 'lg:col-span-12'
-                  }`}
-                >
                   <TrendingSidebar
+                    section="latest"
+                    articles={articles}
+                    excludeIds={afterHeroIds}
+                    onSelectArticle={handleSelectArticle}
+                  />
+                  {afterHeroArticles.length > Math.ceil(afterHeroArticles.length / 2) && (
+                    <div className="pt-6 border-t border-[#e3dfd6] grid grid-cols-1 sm:grid-cols-2 gap-6">
+                      {afterHeroArticles
+                        .slice(Math.ceil(afterHeroArticles.length / 2))
+                        .map((article) => (
+                          <ArticleCard
+                            key={article.id}
+                            article={article}
+                            showTopNews={topNewsIds.has(article.id)}
+                            onSelectArticle={handleSelectArticle}
+                          />
+                        ))}
+                    </div>
+                  )}
+                  <TrendingSidebar
+                    section="more"
                     articles={articles}
                     excludeIds={afterHeroIds}
                     onSelectArticle={handleSelectArticle}
                   />
                 </div>
-              </div>
+              </>
             )}
 
             {activeCategory !== 'All' && !searchQuery && (

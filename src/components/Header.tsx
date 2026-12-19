@@ -292,17 +292,19 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      {/* Mobile Navigation Drawer — clean white layout reusing navbar items */}
+      {/* Mobile Navigation Drawer — reuses the dark navbar shell, items, and social icons */}
       {!studioMode && isMenuOpen && (
         <div className="fixed inset-0 z-[60] flex justify-end lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-[#161a20]/45 backdrop-blur-[1px]"
+            className="absolute inset-0 bg-[#0f1115]/60 backdrop-blur-[1px]"
             aria-label="Close navigation menu"
             onClick={() => setIsMenuOpen(false)}
           />
-          <div className="relative w-full max-w-xs sm:max-w-sm bg-white text-[#1f2937] h-full flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-neutral-200">
+          <div
+            className={`relative w-full max-w-xs sm:max-w-sm ${SHELL_DARK_BG} text-white h-full flex flex-col border-l border-white/10 shadow-2xl`}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
               <button
                 type="button"
                 onClick={() => {
@@ -312,12 +314,12 @@ export const Header: React.FC<HeaderProps> = ({
                 className="flex items-center focus:outline-none cursor-pointer"
                 aria-label="GenZ TV News home"
               >
-                <GenZTVLogo size="sm" showBackgroundBox={false} />
+                <GenZTVLogo size="sm" showBackgroundBox={true} />
               </button>
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(false)}
-                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900 transition-colors cursor-pointer"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-white/20 text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 title="Close Menu"
                 aria-label="Close Menu"
               >
@@ -325,7 +327,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-5 py-4 flex flex-col">
+            <nav className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-0.5">
               {navItems.map((item) => (
                 <a
                   key={item.key}
@@ -335,28 +337,58 @@ export const Header: React.FC<HeaderProps> = ({
                     item.onSelect();
                     setIsMenuOpen(false);
                   }}
-                  className={`py-3 text-left font-sans text-[15px] leading-normal transition-colors cursor-pointer ${
+                  className={`px-3 py-3 text-left font-sans font-semibold text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer ${
                     item.active
-                      ? 'text-[#b91c1c] font-semibold'
-                      : 'text-[#334155] font-medium hover:text-[#b91c1c]'
+                      ? 'text-white bg-white/10 border-l-2 border-red-500 rounded-r-md'
+                      : 'text-white/75 hover:text-white hover:bg-white/5 rounded-md'
                   }`}
                 >
                   {item.label}
                 </a>
               ))}
-
-              <div className="pt-5 mt-2">
-                <a
-                  href={SITE.contact.whatsappChannel}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setIsMenuOpen(false)}
-                  className="flex items-center justify-center w-full py-3 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-sans font-semibold text-sm transition-colors shadow-xs"
-                >
-                  Follow on WhatsApp
-                </a>
-              </div>
             </nav>
+
+            <div className="px-5 py-4 border-t border-white/10 flex items-center gap-3">
+              <a
+                href={SITE.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsMenuOpen(false)}
+                aria-label="Follow GenZ TV News on Instagram"
+                title="Instagram"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white/80 hover:text-white hover:bg-white/10 hover:border-white/30 transition-colors"
+              >
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 1 0 0 12.324 6.162 6.162 0 0 0 0-12.324zM12 16a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm6.406-11.845a1.44 1.44 0 1 0 0 2.881 1.44 1.44 0 0 0 0-2.881z" />
+                </svg>
+              </a>
+              <a
+                href={SITE.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsMenuOpen(false)}
+                aria-label="Follow GenZ TV News on Facebook"
+                title="Facebook"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white/80 hover:text-white hover:bg-white/10 hover:border-white/30 transition-colors"
+              >
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M22 12.06C22 6.505 17.523 2 12 2S2 6.505 2 12.06c0 5.02 3.657 9.18 8.438 9.94v-7.03H7.898v-2.91h2.54V9.845c0-2.522 1.492-3.915 3.777-3.915 1.094 0 2.238.197 2.238.197v2.476h-1.26c-1.243 0-1.63.775-1.63 1.57v1.887h2.773l-.443 2.91h-2.33v7.03C18.343 21.24 22 17.08 22 12.06z" />
+                </svg>
+              </a>
+              <a
+                href={SITE.contact.whatsappChannel}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsMenuOpen(false)}
+                aria-label="Join GenZ TV News on WhatsApp"
+                title="WhatsApp"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white/80 hover:text-white hover:bg-white/10 hover:border-white/30 transition-colors"
+              >
+                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12.012 2c-5.508 0-9.989 4.478-9.99 9.984 0 1.763.459 3.483 1.332 5.001l-1.417 5.178 5.297-1.389c1.462.798 3.109 1.218 4.775 1.219h.004c5.507 0 9.988-4.479 9.989-9.985 0-2.669-1.038-5.176-2.925-7.062s-4.394-2.946-7.065-2.946zm5.827 14.129c-.244.688-1.229 1.261-1.696 1.328-.468.067-.935.152-3.125-.719-2.617-1.042-4.298-3.708-4.428-3.882-.13-.173-1.058-1.408-1.058-2.688 0-1.28.672-1.908.911-2.167.239-.258.521-.325.695-.325.173 0 .347.002.499.009.16.008.373-.061.583.443.217.521.738 1.8.803 1.93.065.13.109.282.022.456-.087.173-.13.282-.26.434-.13.152-.273.34-.391.456-.13.13-.266.271-.115.531.152.26.674 1.111 1.446 1.799.993.886 1.83 1.161 2.091 1.291.26.13.412.109.564-.065.152-.173.651-.76.825-.998.173-.238.347-.195.586-.108.239.087 1.52.716 1.78.846.26.13.434.195.499.303.065.108.065.629-.179 1.317z" />
+                </svg>
+              </a>
+            </div>
           </div>
         </div>
       )}

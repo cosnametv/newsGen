@@ -95,8 +95,35 @@ interface AdminStudioProps {
 }
 
 const fieldClass =
-  'w-full px-3.5 py-2.5 text-sm bg-white border border-neutral-300 rounded-xl text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500';
+  'w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-neutral-300 rounded-xl text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500';
 const labelClass = 'block text-xs font-bold text-neutral-800 mb-1.5';
+
+async function copyTextSafely(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to legacy textarea copy for iOS Safari / older WebViews
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 export const AdminStudio: React.FC<AdminStudioProps> = ({
   articles,
@@ -872,12 +899,10 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   const handleCopyPublishedLink = async () => {
     if (!publishedShareText) return;
-    try {
-      await navigator.clipboard.writeText(publishedShareText);
-      setLinkCopied(true);
+    const ok = await copyTextSafely(publishedShareText);
+    setLinkCopied(ok);
+    if (ok) {
       window.setTimeout(() => setLinkCopied(false), 2000);
-    } catch {
-      setLinkCopied(false);
     }
   };
 
@@ -973,12 +998,14 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setActiveTab('create');
   };
 
-  const handleCopyLink = (art: Article) => {
+  const handleCopyLink = async (art: Article) => {
     const fullUrl = `${window.location.origin}${art.slug}`;
     const description = (art.subtitle || art.title).trim();
-    navigator.clipboard.writeText(`${description}\n${fullUrl}`);
-    setCopiedId(art.id);
-    setTimeout(() => setCopiedId(null), 2000);
+    const ok = await copyTextSafely(`${description}\n${fullUrl}`);
+    if (ok) {
+      setCopiedId(art.id);
+      window.setTimeout(() => setCopiedId(null), 2000);
+    }
   };
 
   const showSettingsMsg = (msg: string, isError = false) => {
@@ -1403,7 +1430,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   };
 
   return (
-    <div className="flex w-full min-h-[calc(100dvh-4.5rem)]">
+    <div className="studio-root flex w-full min-h-[calc(100dvh-4.5rem)] overflow-x-clip">
       <aside
         className={`hidden md:flex shrink-0 sticky top-0 self-start h-[calc(100dvh-4.5rem)] border-r border-neutral-200 bg-neutral-50 flex-col transition-[width] duration-200 ease-out ${
           navOpen ? 'w-44' : 'w-16'
@@ -1525,7 +1552,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 px-3 sm:px-6 py-4 pb-24 md:pb-4">
+      <div className="flex-1 min-w-0 px-3 sm:px-6 py-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-6">
         {activeTab === 'overview' ? (
           <StudioOverview
             articles={articles}
@@ -2282,17 +2309,21 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 key={tab}
                 type="button"
                 onClick={() => goTab(tab)}
-                className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold min-w-0 ${
+                className={`relative flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 text-[10px] leading-tight font-bold min-w-0 min-h-[56px] ${
                   active ? 'text-red-600' : 'text-neutral-500'
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                <span>
-                  {label}
-                  {typeof count === 'number' ? ` (${count})` : ''}
+                <span className="relative shrink-0">
+                  <Icon className="w-5 h-5" />
+                  {typeof count === 'number' && count > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[1rem] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold leading-4 text-center tabular-nums">
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
                 </span>
+                <span className="truncate max-w-full">{label}</span>
                 {active && (
-                  <span className="absolute top-0 left-3 right-3 h-0.5 rounded-full bg-red-600" />
+                  <span className="absolute top-0 left-2 right-2 h-0.5 rounded-full bg-red-600" />
                 )}
               </button>
             );
@@ -2301,20 +2332,20 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
             <button
               type="button"
               onClick={() => setPasswordForm((prev) => ({ ...prev, open: true }))}
-              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500 min-w-0"
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 text-[10px] leading-tight font-bold text-neutral-500 min-w-0 min-h-[56px]"
             >
-              <KeyRound className="w-5 h-5" />
-              <span>Password</span>
+              <KeyRound className="w-5 h-5 shrink-0" />
+              <span className="truncate max-w-full">Password</span>
             </button>
           )}
           {onLogout ? (
             <button
               type="button"
               onClick={() => setConfirmLogout(true)}
-              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 text-[10px] font-bold text-neutral-500 min-w-0"
+              className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2.5 px-1 text-[10px] leading-tight font-bold text-neutral-500 min-w-0 min-h-[56px]"
             >
-              <LogOut className="w-5 h-5" />
-              <span>Log out</span>
+              <LogOut className="w-5 h-5 shrink-0" />
+              <span className="truncate max-w-full">Log out</span>
             </button>
           ) : (
             <span />
@@ -2323,8 +2354,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       </nav>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-xl bg-red-50 text-red-600 shrink-0">
                 <Trash2 className="w-5 h-5" />
@@ -2370,8 +2401,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       )}
 
       {confirmLogout && (
-        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             {loggingOut ? (
               <div className="flex flex-col items-center text-center gap-3 py-4">
                 <div className="relative">
@@ -2425,8 +2456,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       )}
 
       {performanceArticle && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-lg w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-lg w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-xl bg-red-50 text-red-600 shrink-0">
                 <BarChart2 className="w-5 h-5" />
@@ -2469,7 +2500,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                     [
                       { label: 'Today', value: performance.today },
                       { label: 'Yesterday', value: performance.yesterday },
-                      { label: 'This week', value: performance.thisWeek },
+                      { label: 'Last 7 days', value: performance.thisWeek },
                       { label: 'Since published', value: performance.sincePublished },
                     ] as const
                   ).map((stat) => (
@@ -2488,8 +2519,9 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   ))}
                 </div>
                 <p className="text-[10px] text-neutral-400">
-                  Today, yesterday, and this week use East Africa Time. Lifetime views
-                  include traffic from before daily tracking.
+                  Today, yesterday, and last 7 days use East Africa Time (rolling 7
+                  days, not Monday–Sunday). Lifetime views include traffic from before
+                  daily tracking.
                 </p>
               </div>
             ) : null}
@@ -2508,8 +2540,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       )}
 
       {addEditorOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-extrabold text-base text-neutral-900">Add editor</h3>
@@ -2607,8 +2639,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       )}
 
       {passwordForm.open && (
-        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white border border-neutral-200 rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 space-y-4">
             <div>
               <h3 className="font-extrabold text-base text-neutral-900">
                 {staff?.mustChangePassword ? 'Set a new password' : 'Change password'}
@@ -2737,8 +2769,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       )}
 
       {(isPublishing || publishOverlay) && (
-        <div className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-[3px] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white border border-neutral-200 rounded-3xl shadow-2xl max-w-md w-full p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-300">
+        <div className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-[3px] flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-white border border-neutral-200 rounded-3xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-300">
             {isPublishing && !publishOverlay ? (
               <div className="flex flex-col items-center text-center gap-3 py-4">
                 <div className="relative">

@@ -32,7 +32,8 @@ export type ViewDayRow = { day: string; views: number };
 export function summarizeViewDays(dayRows: ViewDayRow[], now = new Date()) {
   const today = nairobiDateISO(now);
   const yesterday = addCalendarDays(today, -1);
-  const weekStart = mondayOfWeek(today);
+  // Rolling last 7 calendar days (today plus the previous 6 days), never Monday–Sunday
+  const weekStart = addCalendarDays(today, -6);
   const byDay = new Map(
     dayRows.map((row) => [dayKey(row.day), Number(row.views) || 0])
   );
@@ -43,6 +44,6 @@ export function summarizeViewDays(dayRows: ViewDayRow[], now = new Date()) {
     today: byDay.get(today) || 0,
     yesterday: byDay.get(yesterday) || 0,
     thisWeek,
-    fromDay: yesterday < weekStart ? yesterday : weekStart,
+    fromDay: weekStart,
   };
 }

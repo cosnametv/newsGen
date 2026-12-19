@@ -26,6 +26,14 @@ function formatAge(diffMs: number, when: Date): string {
   return formatDaysAgo(Math.floor(diffMs / DAY_MS));
 }
 
+function parseDateSafe(value: string): Date {
+  const raw = String(value || '').trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
+    ? raw.replace(' ', 'T')
+    : raw;
+  return new Date(normalized);
+}
+
 export function formatPublishedDate(publishedAt: string): string {
   if (!publishedAt) return '';
 
@@ -66,7 +74,7 @@ export function formatPublishedDate(publishedAt: string): string {
     return formatAge(daysAgo * DAY_MS, new Date(Date.now() - daysAgo * DAY_MS));
   }
 
-  const parsed = new Date(publishedAt);
+  const parsed = parseDateSafe(publishedAt);
   if (!isNaN(parsed.getTime())) {
     return formatAge(Date.now() - parsed.getTime(), parsed);
   }
@@ -75,11 +83,6 @@ export function formatPublishedDate(publishedAt: string): string {
 }
 
 function formatDateToFull(date: Date): string {
-  const months = [
-    'August', 'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-  // Note: Standard JS getMonth() returns 0 for Jan, 7 for August
   const realMonths = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'
@@ -97,7 +100,7 @@ function formatDateToFull(date: Date): string {
 export function formatPublishedDateTime(publishedAt: string): string {
   if (!publishedAt) return '';
 
-  const parsed = new Date(publishedAt);
+  const parsed = parseDateSafe(publishedAt);
   if (!isNaN(parsed.getTime())) {
     return formatDateToFull(parsed);
   }

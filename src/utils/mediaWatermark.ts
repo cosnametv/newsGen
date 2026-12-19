@@ -74,19 +74,64 @@ function replaceExtension(name: string, ext: string): string {
   return `${base}${ext}`;
 }
 
+const MAX_CANVAS_DIM = 4096;
+
+function loadImageFallback(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Could not decode image.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
 async function stampImage(file: File): Promise<File> {
   const logo = await loadLogo();
-  const bitmap = await createImageBitmap(file);
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    bitmap.close();
+  let sourceWidth = 0;
+  let sourceHeight = 0;
+  let drawSource: CanvasImageSource | null = null;
+  let bitmap: ImageBitmap | null = null;
+
+  try {
+    if (typeof createImageBitmap === 'function') {
+      bitmap = await createImageBitmap(file);
+      sourceWidth = bitmap.width;
+      sourceHeight = bitmap.height;
+      drawSource = bitmap;
+    } else {
+      throw new Error('no_image_bitmap');
+    }
+  } catch {
+    const img = await loadImageFallback(file);
+    sourceWidth = img.naturalWidth;
+    sourceHeight = img.naturalHeight;
+    drawSource = img;
+  }
+
+  if (!drawSource || !sourceWidth || !sourceHeight) {
+    bitmap?.close();
     return file;
   }
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close();
+
+  // Clamp very large phone camera photos to stay within iOS Safari canvas limits
+  const scale = Math.min(1, MAX_CANVAS_DIM / Math.max(sourceWidth, sourceHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+  canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap?.close();
+    return file;
+  }
+  ctx.drawImage(drawSource, 0, 0, canvas.width, canvas.height);
+  bitmap?.close();
   paintWatermark(ctx, canvas.width, canvas.height, logo);
 
   const preferPng = /png$/i.test(file.type) || /\.png$/i.test(file.name);
@@ -104,6 +149,12 @@ async function stampImage(file: File): Promise<File> {
 }
 
 function pickRecorderMime(): string {
+  if (
+    typeof MediaRecorder === 'undefined' ||
+    typeof MediaRecorder.isTypeSupported !== 'function'
+  ) {
+    return '';
+  }
   const types = [
     'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
@@ -119,11 +170,15 @@ async function stampVideo(file: File): Promise<File> {
   const mime = pickRecorderMime();
   if (!mime) return file;
 
+  const probeCanvas = document.createElement('canvas');
+  if (typeof probeCanvas.captureStream !== 'function') return file;
+
   const logo = await loadLogo();
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
   video.playsInline = true;
   video.setAttribute('playsinline', 'true');
+  video.setAttribute('webkit-playsinline', 'true');
   video.muted = true;
   video.volume = 0;
   video.preload = 'auto';
@@ -139,8 +194,18 @@ async function stampVideo(file: File): Promise<File> {
         resolve();
         return;
       }
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error('Could not read video.'));
+      const timeout = window.setTimeout(
+        () => reject(new Error('Video metadata timed out.')),
+        12_000
+      );
+      video.onloadeddata = () => {
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timeout);
+        reject(new Error('Could not read video.'));
+      };
     });
     if (!video.videoWidth || !video.videoHeight) return file;
 
@@ -197,7 +262,21 @@ async function stampVideo(file: File): Promise<File> {
     await video.play();
     draw();
     await new Promise<void>((resolve) => {
-      video.onended = () => resolve();
+      const maxDurationMs = Math.max(
+        15_000,
+        Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration * 1500 + 5000
+          : 120_000
+      );
+      const timer = window.setTimeout(resolve, maxDurationMs);
+      video.onended = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
     });
     if (recorder.state !== 'inactive') recorder.stop();
     const blob = await finished;

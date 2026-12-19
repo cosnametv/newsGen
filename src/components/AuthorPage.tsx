@@ -1,11 +1,13 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Article } from '../types';
 import { ArticleCard } from './ArticleCard';
-import { buildAuthorBio, authorPath } from '../utils/authorPath';
 import { buildAuthorFromName } from '../utils/author';
 import { selectTopNews } from '../utils/topNews';
-import { formatPublishedDate } from '../utils/date';
+import { formatPublishedDateTime } from '../utils/date';
 import type { LegalDocId } from '../content/legal';
+
+const ARTICLES_PER_PAGE = 30;
 
 interface AuthorPageProps {
   authorName: string;
@@ -15,7 +17,7 @@ interface AuthorPageProps {
   loading?: boolean;
   onGoHome: () => void;
   onSelectArticle: (article: Article) => void;
-  onOpenLegal: (doc: LegalDocId) => void;
+  onOpenLegal?: (doc: LegalDocId) => void;
 }
 
 export const AuthorPage: React.FC<AuthorPageProps> = ({
@@ -25,14 +27,20 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
   loading = false,
   onGoHome,
   onSelectArticle,
-  onOpenLegal,
 }) => {
   const [selectedBeat, setSelectedBeat] = useState<string>('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const archiveRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setSelectedBeat('All');
+    setCurrentPage(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [authorName]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedBeat]);
 
   const sorted = useMemo(
     () =>
@@ -60,14 +68,30 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
     [sorted, selectedBeat]
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ARTICLES_PER_PAGE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const pagedArticles = filtered.slice(
+    (safePage - 1) * ARTICLES_PER_PAGE,
+    safePage * ARTICLES_PER_PAGE
+  );
+
+  const goToPage = (page: number) => {
+    const next = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(next);
+    if (archiveRef.current) {
+      archiveRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const primaryAuthor = sorted[0]?.author?.name
     ? sorted[0].author
     : buildAuthorFromName(authorName);
   const displayName = primaryAuthor.name || authorName;
-  const role = primaryAuthor.role || 'Staff Writer';
-  const avatar = primaryAuthor.avatar || buildAuthorFromName(displayName).avatar;
-  const bio = buildAuthorBio(displayName, role, beats);
-  const latestDate = sorted[0]?.publishedAt ? formatPublishedDate(sorted[0].publishedAt) : null;
+  const latestDate = sorted[0]?.publishedAt
+    ? formatPublishedDateTime(sorted[0].publishedAt)
+    : null;
   const topNewsIds = useMemo(
     () => new Set(selectTopNews(allArticles).map((item) => item.id)),
     [allArticles]
@@ -90,73 +114,34 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
           Home
         </a>
         <span aria-hidden="true" className="text-[#b8b3a8]">/</span>
+        <span className="font-medium text-[#5f656d]">Author</span>
+        <span aria-hidden="true" className="text-[#b8b3a8]">/</span>
         <span aria-current="page" className="font-medium text-[#2f3338] truncate">
           {displayName}
         </span>
       </nav>
 
-      {/* Publisher / Author Profile Header */}
-      <header className="bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-6 sm:p-8 mb-8">
-        <div className="flex flex-col sm:flex-row items-start gap-5 sm:gap-6">
-          <img
-            src={avatar}
-            alt={displayName}
-            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full object-cover border border-[#e3dfd6] shrink-0 bg-[#edeae2]"
-            referrerPolicy="no-referrer"
-          />
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#b91c1c]">
-              <span>{role}</span>
+      {/* Author summary — unboxed, minimal editorial header */}
+      <header className="mb-8 pb-6 border-b border-[#e3dfd6] space-y-2">
+        <h1 className="font-news text-2xl sm:text-4xl font-semibold text-[#2f3338] tracking-tight leading-tight">
+          {displayName}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-[#656b73]">
+          <span className="tabular-nums font-medium text-[#464b52]">
+            {sorted.length} published {sorted.length === 1 ? 'article' : 'articles'}
+          </span>
+          {latestDate && (
+            <>
               <span aria-hidden="true" className="text-[#c5c0b5]">·</span>
-              <span className="text-[#737982]">GenZ TV News</span>
-            </div>
-            <h1 className="font-news text-2xl sm:text-4xl font-semibold text-[#2f3338] tracking-tight leading-tight">
-              {displayName}
-            </h1>
-            <p className="text-sm sm:text-[15px] text-[#525860] leading-relaxed max-w-2xl">
-              {bio}
-            </p>
-            <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#737982]">
-              <span className="tabular-nums font-medium text-[#464b52]">
-                {sorted.length} published {sorted.length === 1 ? 'article' : 'articles'}
-              </span>
-              {latestDate && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Latest story {latestDate}</span>
-                </>
-              )}
-              {beats.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Covers {beats.join(', ')}</span>
-                </>
-              )}
-            </div>
-            <div className="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-              <a
-                href={authorPath(displayName)}
-                className="text-[#737982] hover:text-[#2f3338] transition-colors"
-              >
-                {authorPath(displayName)}
-              </a>
+              <span>Latest story {latestDate}</span>
+            </>
+          )}
+          {beats.length > 0 && (
+            <>
               <span aria-hidden="true" className="text-[#c5c0b5]">·</span>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('editorial')}
-                className="font-medium text-[#5f656d] hover:text-[#b91c1c] underline underline-offset-2 transition-colors"
-              >
-                Editorial standards
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('contact')}
-                className="font-medium text-[#5f656d] hover:text-[#b91c1c] underline underline-offset-2 transition-colors"
-              >
-                Contact / Corrections
-              </button>
-            </div>
-          </div>
+              <span>Covers {beats.join(', ')}</span>
+            </>
+          )}
         </div>
       </header>
 
@@ -197,27 +182,33 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
       )}
 
       {/* Published Articles Archive */}
-      <section aria-labelledby="author-archive-heading">
-        <div className="flex items-center justify-between gap-3 mb-5">
+      <section
+        ref={archiveRef}
+        aria-labelledby="author-archive-heading"
+        className="scroll-mt-24 space-y-5"
+      >
+        <div className="flex items-baseline justify-between gap-3">
           <h2
             id="author-archive-heading"
             className="font-news text-xl sm:text-2xl font-semibold text-[#2f3338] tracking-tight"
           >
             Published Articles
           </h2>
-          <span className="text-xs text-[#737982] tabular-nums">
-            Showing {filtered.length} of {sorted.length}
-          </span>
+          {filtered.length > 0 && (
+            <span className="text-xs text-[#737982] tabular-nums">
+              Page {safePage} / {totalPages}
+            </span>
+          )}
         </div>
 
         {loading && sorted.length === 0 ? (
-          <div className="bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-8 text-center">
+          <div className="py-10 text-center">
             <p className="text-sm text-[#656b73]">
               Loading published articles by {displayName}...
             </p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="bg-[#fcfbf8] border border-[#e3dfd6] rounded-2xl p-8 text-center space-y-3">
+          <div className="py-10 text-center space-y-3">
             <p className="font-news text-lg font-semibold text-[#2f3338]">
               No published stories yet
             </p>
@@ -233,16 +224,47 @@ export const AuthorPage: React.FC<AuthorPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filtered.map((article) => (
-              <ArticleCard
-                key={article.id}
-                article={article}
-                showTopNews={topNewsIds.has(article.id)}
-                onSelectArticle={onSelectArticle}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {pagedArticles.map((article) => (
+                <ArticleCard
+                  key={article.id}
+                  article={article}
+                  showTopNews={topNewsIds.has(article.id)}
+                  onSelectArticle={onSelectArticle}
+                />
+              ))}
+            </div>
+
+            {totalPages > 1 && (
+              <nav
+                aria-label="Pagination"
+                className="flex items-center justify-center gap-4 pt-6 border-t border-[#e3dfd6]"
+              >
+                <button
+                  type="button"
+                  onClick={() => goToPage(safePage - 1)}
+                  disabled={safePage <= 1}
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-lg border border-[#e3dfd6] bg-[#fcfbf8] text-xs font-medium text-[#2f3338] hover:bg-[#efece5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Prev</span>
+                </button>
+                <span className="text-xs sm:text-sm font-medium text-[#5f656d] tabular-nums">
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => goToPage(safePage + 1)}
+                  disabled={safePage >= totalPages}
+                  className="inline-flex items-center gap-1 px-4 py-2 rounded-lg border border-[#e3dfd6] bg-[#fcfbf8] text-xs font-medium text-[#2f3338] hover:bg-[#efece5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </nav>
+            )}
+          </>
         )}
       </section>
     </div>

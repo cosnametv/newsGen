@@ -271,14 +271,21 @@ async function recomputeTrendingFlags() {
 
   const weeklyViews = await getWeeklyViewsByArticle();
   const hasWeekly = weeklyViews.size > 0;
+  const weekCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const trendingIds = pickTrendingIds(
-    rows.map((r) => ({
-      id: r.id,
-      views: hasWeekly ? weeklyViews.get(r.id) || 0 : r.views || 0,
-      readSeconds: r.read_seconds || 0,
-      publishedAt: r.published_at,
-      readTime: r.read_time,
-    }))
+    rows.map((r) => {
+      const rollingViews = weeklyViews.get(r.id) || 0;
+      const publishedMs = new Date(r.published_at).getTime();
+      const recent = Number.isFinite(publishedMs) && publishedMs >= weekCutoff;
+      const views7d = hasWeekly ? rollingViews : recent ? r.views || 0 : 0;
+      return {
+        id: r.id,
+        views: views7d,
+        readSeconds: views7d > 0 ? r.read_seconds || 0 : 0,
+        publishedAt: r.published_at,
+        readTime: r.read_time,
+      };
+    })
   );
 
   const updates = rows.filter(

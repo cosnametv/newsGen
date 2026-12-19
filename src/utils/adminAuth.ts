@@ -15,36 +15,56 @@ export type StaffProfile = {
   mustChangePassword: boolean;
 };
 
-export function getAdminToken(): string | null {
+const memorySessionFallback = new Map<string, string>();
+
+function readSession(key: string): string | null {
   try {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(key) ?? memorySessionFallback.get(key) ?? null;
   } catch {
-    return null;
+    return memorySessionFallback.get(key) ?? null;
   }
+}
+
+function writeSession(key: string, value: string): void {
+  memorySessionFallback.set(key, value);
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // Private browsing or blocked storage (iOS/WebView) — keep in memory
+  }
+}
+
+function removeSession(key: string): void {
+  memorySessionFallback.delete(key);
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // Private browsing or blocked storage — ignore
+  }
+}
+
+export function getAdminToken(): string | null {
+  return readSession(TOKEN_KEY);
 }
 
 function getRefreshToken(): string | null {
-  try {
-    return sessionStorage.getItem(REFRESH_KEY);
-  } catch {
-    return null;
-  }
+  return readSession(REFRESH_KEY);
 }
 
 export function setAdminToken(token: string, refreshToken?: string | null) {
-  sessionStorage.setItem(TOKEN_KEY, token);
-  if (refreshToken) sessionStorage.setItem(REFRESH_KEY, refreshToken);
+  writeSession(TOKEN_KEY, token);
+  if (refreshToken) writeSession(REFRESH_KEY, refreshToken);
 }
 
 export function clearAdminToken() {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(REFRESH_KEY);
-  sessionStorage.removeItem(PROFILE_KEY);
+  removeSession(TOKEN_KEY);
+  removeSession(REFRESH_KEY);
+  removeSession(PROFILE_KEY);
 }
 
 export function getStaffProfile(): StaffProfile | null {
   try {
-    const raw = sessionStorage.getItem(PROFILE_KEY);
+    const raw = readSession(PROFILE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StaffProfile;
     if (!parsed?.userId || !parsed.displayName || !parsed.role) return null;
@@ -55,7 +75,11 @@ export function getStaffProfile(): StaffProfile | null {
 }
 
 export function setStaffProfile(profile: StaffProfile) {
-  sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  try {
+    writeSession(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // ignore serialization error
+  }
 }
 
 function readProfile(data: Record<string, unknown>): StaffProfile | null {
@@ -79,7 +103,8 @@ function jwtExpMs(token: string): number | null {
   try {
     const part = token.split('.')[1];
     if (!part) return null;
-    const padded = part.replace(/-/g, '+').replace(/_/g, '/');
+    let padded = part.replace(/-/g, '+').replace(/_/g, '/');
+    while (padded.length % 4 !== 0) padded += '=';
     const json = atob(padded);
     const payload = JSON.parse(json) as { exp?: number };
     return typeof payload.exp === 'number' ? payload.exp * 1000 : null;

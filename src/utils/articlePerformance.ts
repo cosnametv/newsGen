@@ -73,34 +73,38 @@ async function performanceFromTables(
     });
   }
 
+  const { data: article, error } = await client
+    .from('articles')
+    .select('title, views, published_at')
+    .eq('id', id)
+    .maybeSingle();
+  if (!error && article) {
+    const range = summarizeViewDays([]);
+    const daily = await client
+      .from('article_view_days')
+      .select('day, views')
+      .eq('article_id', id)
+      .gte('day', range.fromDay);
+    if (!daily.error) {
+      const stats = summarizeViewDays((daily.data || []) as ViewDayRow[]);
+      return {
+        title: article.title,
+        publishedAt: article.published_at,
+        today: stats.today,
+        yesterday: stats.yesterday,
+        thisWeek: stats.thisWeek,
+        sincePublished: article.views || 0,
+      };
+    }
+  }
+
   const rpc = await client.rpc('get_article_performance', {
     p_article_id: id,
   });
   const fromRpc = asPerformance(rpc.data);
   if (!rpc.error && fromRpc) return fromRpc;
 
-  const { data: article, error } = await client
-    .from('articles')
-    .select('title, views, published_at')
-    .eq('id', id)
-    .maybeSingle();
-  if (error || !article) return null;
-
-  const range = summarizeViewDays([]);
-  const daily = await client
-    .from('article_view_days')
-    .select('day, views')
-    .eq('article_id', id)
-    .gte('day', range.fromDay);
-  const stats = summarizeViewDays((daily.data || []) as ViewDayRow[]);
-  return {
-    title: article.title,
-    publishedAt: article.published_at,
-    today: stats.today,
-    yesterday: stats.yesterday,
-    thisWeek: stats.thisWeek,
-    sincePublished: article.views || 0,
-  };
+  return null;
 }
 
 async function performanceFromPublicArticle(

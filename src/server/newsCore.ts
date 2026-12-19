@@ -11,7 +11,12 @@ import {
 import { getBearerToken, getSupabaseAdmin, getSupabasePublishable } from './supabase';
 import { getStaffRecord, isRegisteredAdmin } from './adminRoster';
 import { slugLookupCandidates } from '../utils/routeMatch';
-import { getArticlePerformance, getSiteTodayViews, recordArticleView } from './articleViews';
+import {
+  getArticlePerformance,
+  getSiteTodayViews,
+  getWeeklyViewsByArticle,
+  recordArticleView,
+} from './articleViews';
 
 const LIMITS = {
   title: 200,
@@ -170,14 +175,23 @@ async function recomputeTrendingFlags() {
     read_time: string;
     is_trending: boolean;
   }>;
+  const weeklyViews = await getWeeklyViewsByArticle();
+  const hasWeekly = weeklyViews.size > 0;
+  const weekCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const trendingIds = pickTrendingIds(
-    rows.map((r) => ({
-      id: r.id,
-      views: r.views || 0,
-      readSeconds: r.read_seconds || 0,
-      publishedAt: r.published_at,
-      readTime: r.read_time,
-    }))
+    rows.map((r) => {
+      const rollingViews = weeklyViews.get(r.id) || 0;
+      const publishedMs = new Date(r.published_at).getTime();
+      const recent = Number.isFinite(publishedMs) && publishedMs >= weekCutoff;
+      const views7d = hasWeekly ? rollingViews : recent ? r.views || 0 : 0;
+      return {
+        id: r.id,
+        views: views7d,
+        readSeconds: views7d > 0 ? r.read_seconds || 0 : 0,
+        publishedAt: r.published_at,
+        readTime: r.read_time,
+      };
+    })
   );
   await Promise.all(
     rows

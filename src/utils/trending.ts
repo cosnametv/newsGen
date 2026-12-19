@@ -70,6 +70,7 @@ export function pickTrendingIds(articles: EngagementInput[]): Set<string> {
   if (limit <= 0) return new Set();
 
   const ranked = [...articles]
+    .filter((a) => (Number(a.views) || 0) > 0)
     .map((a) => ({ id: a.id, score: engagementScore(a) }))
     .filter((a) => a.score > 0)
     .sort((a, b) => b.score - a.score)
@@ -87,10 +88,14 @@ export type WeeklyArticleLike = {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+export function isWithinLast7Days(publishedAt: string, nowMs = Date.now()): boolean {
+  const ts = new Date(publishedAt).getTime();
+  return Number.isFinite(ts) && ts >= nowMs - WEEK_MS;
+}
+
 /**
- * Rank stories for the "Trending Now" section strictly by weekly views.
- * When no article has tracked weekly view buckets yet, falls back to
- * views on articles published within the last 7 days, then lifetime views.
+ * Rank stories for the "Trending Now" section strictly by rolling last-7-days views.
+ * Lifetime overall views on older articles are never used to rank Trending.
  */
 export function selectTrendingNow<T extends WeeklyArticleLike>(
   articles: T[],
@@ -102,31 +107,44 @@ export function selectTrendingNow<T extends WeeklyArticleLike>(
     : [...articles];
   if (pool.length === 0) return [];
 
-  const hasWeeklyData = pool.some((a) => (Number(a.weeklyViews) || 0) > 0);
-  if (hasWeeklyData) {
-    return pool
+  const withRolling = pool
+    .filter((a) => (Number(a.weeklyViews) || 0) > 0)
+    .sort((a, b) => {
+      const byWeekly = (Number(b.weeklyViews) || 0) - (Number(a.weeklyViews) || 0);
+      if (byWeekly !== 0) return byWeekly;
+      return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+    });
+
+  if (withRolling.length > 0) {
+    if (withRolling.length >= limit) return withRolling.slice(0, limit);
+    const chosenIds = new Set(withRolling.map((a) => a.id));
+    const filler = pool
+      .filter((a) => !chosenIds.has(a.id) && isWithinLast7Days(a.publishedAt))
+      .sort(
+        (a, b) =>
+          new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+      );
+    return [...withRolling, ...filler].slice(0, limit);
+  }
+
+  // Fallback when daily view buckets aren't populated yet: only articles published
+  // within the rolling last 7 days (never lifetime views of older stories).
+  const recent = pool.filter((a) => isWithinLast7Days(a.publishedAt));
+  if (recent.length > 0) {
+    return recent
       .sort((a, b) => {
-        const byWeekly = (Number(b.weeklyViews) || 0) - (Number(a.weeklyViews) || 0);
-        if (byWeekly !== 0) return byWeekly;
-        const byTotal = (Number(b.views) || 0) - (Number(a.views) || 0);
-        if (byTotal !== 0) return byTotal;
+        const byViews = (Number(b.views) || 0) - (Number(a.views) || 0);
+        if (byViews !== 0) return byViews;
         return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
       })
       .slice(0, limit);
   }
 
-  const cutoff = Date.now() - WEEK_MS;
-  const recent = pool.filter((a) => {
-    const ts = new Date(a.publishedAt).getTime();
-    return Number.isFinite(ts) && ts >= cutoff;
-  });
-  const source = recent.length >= Math.min(limit, pool.length) ? recent : pool;
-  return source
-    .sort((a, b) => {
-      const byViews = (Number(b.views) || 0) - (Number(a.views) || 0);
-      if (byViews !== 0) return byViews;
-      return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
-    })
+  return pool
+    .sort(
+      (a, b) =>
+        new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+    )
     .slice(0, limit);
 }
 

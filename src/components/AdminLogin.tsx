@@ -115,7 +115,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   };
 
   return (
-    <div className="min-h-[70vh] flex items-center justify-center py-10 px-4">
+    <div className="studio-root min-h-[calc(100dvh-5rem)] flex items-center justify-center py-8 px-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="w-full max-w-md">
         <div className="text-center mb-8 space-y-3">
           <div className="inline-flex justify-center">
@@ -153,12 +153,15 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               <input
                 id="admin-email"
                 type="email"
+                inputMode="email"
                 autoComplete="username"
-                autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="admin@genztv.news"
               />
             </div>
@@ -175,11 +178,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={6}
-                  className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                  className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                   placeholder="Enter password"
                 />
                 <button
@@ -223,7 +229,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
             >
               <LogIn className="w-4 h-4" />
               {loading ? 'Signing in...' : 'Sign in'}
@@ -260,12 +266,15 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               <input
                 id="reset-email"
                 type="email"
+                inputMode="email"
                 autoComplete="username"
-                autoFocus
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="admin@genztv.news"
               />
             </div>
@@ -280,7 +289,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
             >
               {loading ? 'Sending...' : 'Send 6-digit code'}
             </button>
@@ -319,7 +328,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                autoFocus
                 value={code}
                 onChange={(e) =>
                   setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
@@ -327,7 +335,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 required
                 minLength={6}
                 maxLength={6}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm text-neutral-900 tracking-[0.4em] text-center font-extrabold focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 tracking-[0.4em] text-center font-extrabold focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="000000"
               />
             </div>
@@ -343,11 +351,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   id="reset-password"
                   type={showNextPassword ? 'text' : 'password'}
                   autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={nextPassword}
                   onChange={(e) => setNextPassword(e.target.value)}
                   required
                   minLength={8}
-                  className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                  className="w-full px-3.5 py-2.5 pr-11 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                   placeholder="At least 8 characters"
                 />
                 <button
@@ -377,11 +388,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 id="reset-password-confirm"
                 type={showNextPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 minLength={8}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 text-base sm:text-sm text-neutral-900 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"
                 placeholder="Repeat new password"
               />
             </div>
@@ -411,7 +425,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-sm font-bold transition-colors"
             >
               {loading ? 'Saving...' : 'Update password'}
             </button>

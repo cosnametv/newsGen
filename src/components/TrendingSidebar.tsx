@@ -81,7 +81,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
             >
               Trending Now
             </h2>
-            <span className="text-[11px] text-[#787e86]">This week</span>
+            <span className="text-[11px] text-[#787e86]">Last 7 days</span>
           </div>
 
           <ol className="flex flex-col">
@@ -116,7 +116,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
                         <>
                           {' '}
                           · {formatCompactViews(weeklyCount)}{' '}
-                          {weeklyCount === 1 ? 'view' : 'views'} this week
+                          {weeklyCount === 1 ? 'view' : 'views'} (7d)
                         </>
                       ) : (
                         <> · {formatPublishedDate(article.publishedAt)}</>

@@ -110,7 +110,11 @@ export function saveArticleDraft(draft: Omit<ArticleDraft, 'savedAt'>): boolean 
 }
 
 export function clearArticleDraft(): void {
-  localStorage.removeItem(DRAFT_KEY);
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Private mode or blocked storage — ignore
+  }
 }
 
 export function formatDraftSavedAt(iso: string): string {

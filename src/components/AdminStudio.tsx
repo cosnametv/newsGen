@@ -38,6 +38,7 @@ import {
   ChevronRight,
   ChevronUp,
   ChevronDown,
+  Search,
 } from 'lucide-react';
 import { Article, CategoryType } from '../types';
 import { ArticleMedia } from './ArticleMedia';
@@ -64,7 +65,8 @@ import {
   fetchArticlePerformance,
   type ArticlePerformance,
 } from '../utils/articlePerformance';
-import { formatPublishedDateTime } from '../utils/date';
+import { formatCompactPublishedAge, formatPublishedDateTime } from '../utils/date';
+import { rankSearchArticles } from '../utils/fuzzySearch';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
 import { ArticlePosterStudio } from './ArticlePosterStudio';
@@ -234,6 +236,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   );
   const [feedSort, setFeedSort] = useState<'latest' | 'popular' | 'trending'>('latest');
   const [feedCategory, setFeedCategory] = useState('');
+  const [feedSearch, setFeedSearch] = useState('');
   const [feedPage, setFeedPage] = useState(1);
   const FEED_PAGE_SIZE = 20;
   const [showDraftRecovery, setShowDraftRecovery] = useState(recoveredOnLoad);
@@ -366,14 +369,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [articles, settings.categories]);
   const filteredArticles = useMemo(() => {
-    const list = feedCategory
+    const base = feedCategory
       ? articles.filter((art) => art.category === feedCategory)
       : [...articles];
+    const query = feedSearch.trim();
+    if (query) {
+      return rankSearchArticles(base, query);
+    }
     const publishedTime = (art: Article) => {
       const time = new Date(art.publishedAt).getTime();
       return Number.isFinite(time) ? time : 0;
     };
-    list.sort((a, b) => {
+    base.sort((a, b) => {
       if (feedSort === 'popular') {
         const byViews = (b.views || 0) - (a.views || 0);
         if (byViews) return byViews;
@@ -387,8 +394,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       if (byDate) return byDate;
       return String(b.id).localeCompare(String(a.id));
     });
-    return list;
-  }, [articles, feedCategory, feedSort]);
+    return base;
+  }, [articles, feedCategory, feedSearch, feedSort]);
   const feedPages = Math.max(1, Math.ceil(filteredArticles.length / FEED_PAGE_SIZE));
   const pagedArticles = filteredArticles.slice(
     (feedPage - 1) * FEED_PAGE_SIZE,
@@ -397,7 +404,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
 
   useEffect(() => {
     setFeedPage(1);
-  }, [feedSort, feedCategory]);
+  }, [feedSort, feedCategory, feedSearch]);
 
   useEffect(() => {
     setFeedPage((page) => Math.min(Math.max(1, page), feedPages));
@@ -2306,69 +2313,131 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 md:hidden">
-              <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                Category
-                <select
-                  value={feedCategory}
-                  onChange={(e) => setFeedCategory(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
-                >
-                  <option value="">All</option>
-                  {feedCategories.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
-                Views
-                <select
-                  value={feedSort}
-                  onChange={(e) =>
-                    setFeedSort(e.target.value as 'latest' | 'popular' | 'trending')
-                  }
-                  className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
-                >
-                  <option value="latest">Latest</option>
-                  <option value="popular">Popular</option>
-                  <option value="trending">Trending</option>
-                </select>
-              </label>
+            <div className="space-y-2 md:hidden">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={feedSearch}
+                  onChange={(e) => setFeedSearch(e.target.value)}
+                  placeholder="Search published articles..."
+                  aria-label="Search published articles"
+                  className="w-full rounded-lg border border-neutral-200 bg-white pl-8 pr-8 py-2 text-base font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-red-500"
+                />
+                {feedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setFeedSearch('')}
+                    aria-label="Clear article search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  Category
+                  <select
+                    value={feedCategory}
+                    onChange={(e) => setFeedCategory(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
+                  >
+                    <option value="">All</option>
+                    {feedCategories.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="min-w-[9rem] flex-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
+                  Views
+                  <select
+                    value={feedSort}
+                    onChange={(e) =>
+                      setFeedSort(e.target.value as 'latest' | 'popular' | 'trending')
+                    }
+                    className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-2 py-1.5 text-xs font-bold text-neutral-800"
+                  >
+                    <option value="latest">Latest</option>
+                    <option value="popular">Popular</option>
+                    <option value="trending">Trending</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             <div className="md:hidden space-y-3">
-              {pagedArticles.map((art) => (
-                <article
-                  key={art.id}
-                  className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-3"
-                >
-                  <h4 className="font-bold text-sm text-neutral-900 leading-snug">
-                    {art.title}
-                  </h4>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-red-600 shrink-0">
-                      {art.category}
-                    </span>
-                    <div className="min-w-0 flex-1 flex justify-center [&_div]:flex-nowrap [&_div]:justify-center">
-                      {articleStatusBadges(art)}
+              {pagedArticles.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-neutral-200 bg-white p-6 text-center text-xs font-medium text-neutral-500">
+                  No published articles match your search.
+                </div>
+              ) : (
+                pagedArticles.map((art) => (
+                  <article
+                    key={art.id}
+                    className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-3"
+                  >
+                    <h4 className="font-bold text-sm text-neutral-900 leading-snug">
+                      {art.title}
+                    </h4>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-red-600 shrink-0">
+                        {art.category}
+                      </span>
+                      <div className="min-w-0 flex-1 flex justify-center [&_div]:flex-nowrap [&_div]:justify-center">
+                        {articleStatusBadges(art)}
+                      </div>
+                      <div className="shrink-0 flex items-center gap-2">
+                        {articleViewsCell(art)}
+                        <span
+                          title={formatPublishedDateTime(art.publishedAt)}
+                          className="text-[11px] font-semibold text-neutral-500 whitespace-nowrap tabular-nums"
+                        >
+                          {formatCompactPublishedAge(art.publishedAt)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="shrink-0">{articleViewsCell(art)}</div>
-                  </div>
-                  <div className="flex justify-end border-t border-neutral-100 pt-2">
-                    {articleActions(art)}
-                  </div>
-                </article>
-              ))}
+                    <div className="flex justify-end border-t border-neutral-100 pt-2">
+                      {articleActions(art)}
+                    </div>
+                  </article>
+                ))
+              )}
             </div>
 
             <div className="hidden md:block overflow-x-auto rounded-xl border border-neutral-200 bg-white">
               <table className="w-full text-left text-xs text-neutral-800">
                 <thead className="bg-neutral-100 uppercase text-[10px] text-neutral-600 font-bold">
                   <tr>
-                    <th className="p-3">Article Title</th>
-                    <th className="p-3">
+                    <th className="p-2.5 align-top">
+                      <div className="flex flex-col">
+                        <span>Article Title</span>
+                        <div className="relative mt-1 max-w-[16rem]">
+                          <Search className="w-3 h-3 text-neutral-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="search"
+                            value={feedSearch}
+                            onChange={(e) => setFeedSearch(e.target.value)}
+                            placeholder="Search..."
+                            aria-label="Search published articles"
+                            className="w-full rounded-md border border-neutral-200 bg-white pl-6 pr-6 py-1 text-[10px] font-semibold text-neutral-800 normal-case tracking-normal placeholder:text-neutral-400 focus:outline-none focus:border-red-500"
+                          />
+                          {feedSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setFeedSearch('')}
+                              aria-label="Clear article search"
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </th>
+                    <th className="p-2.5 align-top">
                       <label className="block">
                         Category
                         <select
@@ -2386,8 +2455,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         </select>
                       </label>
                     </th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">
+                    <th className="p-2.5 align-top">Status</th>
+                    <th className="p-2.5 align-top">
                       <label className="block">
                         Views
                         <select
@@ -2404,25 +2473,43 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         </select>
                       </label>
                     </th>
-                    <th className="p-3 text-right">Actions</th>
+                    <th className="p-2.5 align-top whitespace-nowrap">Date</th>
+                    <th className="p-2.5 align-top text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200">
-                  {pagedArticles.map((art) => (
-                    <tr key={art.id} className="hover:bg-neutral-50 transition-colors">
-                      <td className="p-3 font-bold max-w-xs truncate text-neutral-900">
-                        {art.title}
-                      </td>
-                      <td className="p-3 font-medium text-red-600">{art.category}</td>
-                      <td className="p-3">{articleStatusBadges(art)}</td>
-                      <td className="p-3">{articleViewsCell(art)}</td>
-                      <td className="p-3 text-right">
-                        <div className="flex items-center justify-end">
-                          {articleActions(art)}
-                        </div>
+                  {pagedArticles.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="p-6 text-center text-xs font-medium text-neutral-500"
+                      >
+                        No published articles match your search.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    pagedArticles.map((art) => (
+                      <tr key={art.id} className="hover:bg-neutral-50 transition-colors">
+                        <td className="p-2.5 font-bold max-w-xs truncate text-neutral-900">
+                          {art.title}
+                        </td>
+                        <td className="p-2.5 font-medium text-red-600">{art.category}</td>
+                        <td className="p-2.5">{articleStatusBadges(art)}</td>
+                        <td className="p-2.5">{articleViewsCell(art)}</td>
+                        <td
+                          title={formatPublishedDateTime(art.publishedAt)}
+                          className="p-2.5 font-semibold text-neutral-500 whitespace-nowrap tabular-nums"
+                        >
+                          {formatCompactPublishedAge(art.publishedAt)}
+                        </td>
+                        <td className="p-2.5 text-right">
+                          <div className="flex items-center justify-end">
+                            {articleActions(art)}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

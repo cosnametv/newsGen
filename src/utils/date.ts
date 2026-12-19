@@ -112,3 +112,35 @@ export function formatPublishedDateTime(publishedAt: string): string {
 
   return formatDateToFull(new Date());
 }
+
+/** Compact age label for admin lists: 1hr, 6hrs, 2days, 7days, 1 week, 3 weeks, 1 month, 7 months, 1 year, 3 years. */
+export function formatCompactPublishedAge(publishedAt: string): string {
+  if (!publishedAt) return '';
+  const parsed = parseDateSafe(publishedAt);
+  if (isNaN(parsed.getTime())) return formatPublishedDate(publishedAt);
+
+  const diffMs = Math.max(0, Date.now() - parsed.getTime());
+  if (diffMs < 60 * 1000) return 'Just now';
+
+  const mins = Math.floor(diffMs / (60 * 1000));
+  if (mins < 60) return mins === 1 ? '1min' : `${mins}mins`;
+
+  const hours = Math.floor(diffMs / HOUR_MS);
+  if (hours < 24) return hours === 1 ? '1hr' : `${hours}hrs`;
+
+  const days = Math.floor(diffMs / DAY_MS);
+  if (days <= 7) return days === 1 ? '1day' : `${days}days`;
+
+  if (days < 30) {
+    const weeks = Math.max(1, Math.floor(days / 7));
+    return weeks === 1 ? '1 week' : `${weeks} weeks`;
+  }
+
+  if (days < 365) {
+    const months = Math.max(1, Math.floor(days / 30));
+    return months === 1 ? '1 month' : `${months} months`;
+  }
+
+  const years = Math.max(1, Math.floor(days / 365));
+  return years === 1 ? '1 year' : `${years} years`;
+}

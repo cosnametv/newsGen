@@ -1,61 +1,42 @@
 # GenZ TV News
 
-Independent news site for GenZ TV News (`https://www.genztvnews.co.ke`). The public site is a React app. Articles, staff login, media uploads, sitemaps, and share previews are served by an Express API backed by Supabase.
-
-## Stack
-
-- React 19 and Vite
-- Express (`server.ts` in development and production)
-- Supabase (articles, auth, storage)
-- Deployed on Vercel
+News website for **GenZ TV News** (`https://www.genztvnews.co.ke`) built with React, Vite, Express (`server.ts`), and Supabase.
 
 ## Setup
 
-1. Copy the environment file and fill in your own keys:
+```bash
+cp .env.example .env
+npm install
+npm run dev
+```
 
-   ```bash
-   cp .env.example .env
-   ```
+Runs at `http://localhost:3000`. Apply the SQL files in `supabase/migrations/` to a new Supabase project before first login.
 
-2. Install dependencies and start the dev server:
+## Environment Variables
 
-   ```bash
-   npm install
-   npm run dev
-   ```
-
-   The site listens on [http://localhost:3000](http://localhost:3000).
-
-`VITE_*` values are public and used in the browser. `SUPABASE_SECRET_KEY` stays on the server. Do not put the secret key in a `VITE_` variable.
-
-| Variable | Used for |
+| Variable | Purpose |
 | --- | --- |
-| `APP_URL` | Canonical site URL for sitemaps and share links |
-| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | Server access to Supabase |
-| `SUPABASE_SECRET_KEY` | Admin writes, media, and staff scripts |
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser client |
+| `APP_URL` | Canonical site URL for sitemaps, `robots.txt`, and share previews |
+| `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` | Server Supabase access |
+| `SUPABASE_SECRET_KEY` | Server-only admin writes, media uploads, and staff scripts (never expose as `VITE_`) |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Browser Supabase client |
 | `RESEND_API_KEY` / `RESEND_FROM` | Staff password-reset email |
 
-Apply the SQL in `supabase/migrations` to a new Supabase project before the first login.
+## Commands
 
-## Scripts
-
-| Command | What it does |
+| Command | Action |
 | --- | --- |
-| `npm run dev` | Local site and API |
+| `npm run dev` | Start dev server and API |
 | `npm run lint` | Typecheck (`tsc --noEmit`) |
-| `npm run build` | Production client bundle and `dist/server.cjs` |
-| `npm start` | Run the production server |
-| `npm run seed` | Insert sample articles (needs the secret key) |
-| `npm run clear-seed` | Remove those sample articles |
-| `npm run ensure-admin -- staff@example.com` | Grant Publishing Studio access to an existing Supabase Auth user |
+| `npm run build` | Build client bundle and `dist/server.cjs` |
+| `npm start` | Run production server |
+| `npm run ensure-admin -- staff@example.com` | Grant `/admin` access to an existing Supabase Auth user |
 
-Create the staff user in Supabase Authentication before `ensure-admin`. The script does not set a password.
+## Publishing & Ads
 
-## Publishing Studio
-
-Staff sign in at `/admin`. From the studio they can publish stories, build article posters, and export a video with the GenZ TV overlay (logo, site name, and heading). Overlay text uses the bundled Archivo Black font so it looks the same on every device. Video export stays in the browser and is not saved to the database.
+- Staff sign in at `/admin` to publish articles (with inline links, images, and topics), manage categories/authors, and export posters/videos.
+- Live SEO endpoints: `/robots.txt`, `/sitemap.xml`, `/sitemap-news.xml`, and `/ads.txt` (Google AdSense `ca-pub-4396753566838892`).
 
 ## Deploy
 
-Vercel runs the Vite build and the API routes in `api/`. Set the same variables from `.env.example` in the Vercel project, including `APP_URL=https://www.genztvnews.co.ke`, so sitemaps and `robots.txt` use the public domain.
+Deploy on Vercel with the same environment variables from `.env.example`, including `APP_URL=https://www.genztvnews.co.ke`.

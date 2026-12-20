@@ -67,6 +67,7 @@ import {
 } from '../utils/articlePerformance';
 import { formatCompactPublishedAge, formatPublishedDateTime } from '../utils/date';
 import { rankSearchArticles } from '../utils/fuzzySearch';
+import { selectTrendingNow } from '../utils/trending';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
 import { ArticlePosterStudio } from './ArticlePosterStudio';
@@ -368,6 +369,18 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     });
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [articles, settings.categories]);
+  const trendingNowList = useMemo(
+    () => selectTrendingNow(articles, 5),
+    [articles]
+  );
+  const trendingNowIds = useMemo(
+    () => new Set(trendingNowList.map((art) => art.id)),
+    [trendingNowList]
+  );
+  const trendingOrder = useMemo(
+    () => new Map(trendingNowList.map((art, idx) => [art.id, idx])),
+    [trendingNowList]
+  );
   const filteredArticles = useMemo(() => {
     const base = feedCategory
       ? articles.filter((art) => art.category === feedCategory)
@@ -385,8 +398,11 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
         const byViews = (b.views || 0) - (a.views || 0);
         if (byViews) return byViews;
       } else if (feedSort === 'trending') {
-        const byTrend = Number(Boolean(b.isTrending)) - Number(Boolean(a.isTrending));
-        if (byTrend) return byTrend;
+        const aRank = trendingOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const bRank = trendingOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        if (aRank !== bRank) return aRank - bRank;
+        const byWeekly = (b.weeklyViews || 0) - (a.weeklyViews || 0);
+        if (byWeekly) return byWeekly;
         const byViews = (b.views || 0) - (a.views || 0);
         if (byViews) return byViews;
       }
@@ -395,7 +411,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
       return String(b.id).localeCompare(String(a.id));
     });
     return base;
-  }, [articles, feedCategory, feedSearch, feedSort]);
+  }, [articles, feedCategory, feedSearch, feedSort, trendingOrder]);
   const feedPages = Math.max(1, Math.ceil(filteredArticles.length / FEED_PAGE_SIZE));
   const pagedArticles = filteredArticles.slice(
     (feedPage - 1) * FEED_PAGE_SIZE,
@@ -1366,7 +1382,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
           Video
         </span>
       )}
-      {art.isTrending && (
+      {trendingNowIds.has(art.id) && (
         <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500 text-neutral-950">
           Trending
         </span>
@@ -2276,29 +2292,6 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 Live Published Articles ({filteredArticles.length})
               </h3>
               <div className="flex items-center gap-2 shrink-0">
-                <div className="inline-flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setFeedPage((page) => Math.max(1, page - 1))}
-                    disabled={feedPage <= 1}
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="min-w-[3.25rem] text-center text-[11px] font-extrabold text-neutral-800 tabular-nums">
-                    {feedPage}/{feedPages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFeedPage((page) => Math.min(feedPages, page + 1))}
-                    disabled={feedPage >= feedPages}
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
-                    aria-label="Next page"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
                 <button
                   type="button"
                   onClick={handleRefreshArticles}
@@ -2317,7 +2310,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="search"
+                  type="text"
                   value={feedSearch}
                   onChange={(e) => setFeedSearch(e.target.value)}
                   placeholder="Search published articles..."
@@ -2417,7 +2410,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                         <div className="relative mt-1 max-w-[16rem]">
                           <Search className="w-3 h-3 text-neutral-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
-                            type="search"
+                            type="text"
                             value={feedSearch}
                             onChange={(e) => setFeedSearch(e.target.value)}
                             placeholder="Search..."
@@ -2512,6 +2505,32 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                   )}
                 </tbody>
               </table>
+            </div>
+
+            <div className="flex items-center justify-center pt-1">
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFeedPage((page) => Math.max(1, page - 1))}
+                  disabled={feedPage <= 1}
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="min-w-[3.25rem] text-center text-[11px] font-extrabold text-neutral-800 tabular-nums">
+                  {feedPage}/{feedPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFeedPage((page) => Math.min(feedPages, page + 1))}
+                  disabled={feedPage >= feedPages}
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-neutral-700 bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 disabled:opacity-40 disabled:pointer-events-none"
+                  aria-label="Next page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         )}

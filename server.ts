@@ -1223,8 +1223,9 @@ async function startServer() {
   }
 
   const host = process.env.HOST || '0.0.0.0';
+  const displayHost = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
   app.listen(PORT, host, () => {
-    console.log(`[GenZ TV News Server] Listening on http://${host}:${PORT}`);
+    console.log(`[GenZ TV News Server] Listening on http://${displayHost}:${PORT}`);
   });
 }
 

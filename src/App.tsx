@@ -63,6 +63,7 @@ import { publicSupabase } from './utils/studioClient';
 import { mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
 import { selectTopNews } from './utils/topNews';
+import { MonetagAds } from './components/MonetagAds';
 import { SITE, mergeKeywords } from './config/site';
 import {
   LEGAL_PATHS,
@@ -1324,6 +1325,7 @@ export default function App() {
 
       {/* Footer */}
       <Footer onOpenLegal={handleOpenLegal} />
+      <MonetagAds enabled={!showAdmin} />
     </div>
   );
 }

@@ -1083,7 +1083,7 @@ async function handleUploadMedia(req: Request, origin: string): Promise<Response
   const objectPath = mediaObjectPath(fileName);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { error } = await getService().storage.from('media').upload(objectPath, bytes, {
-    cacheControl: '3600',
+    cacheControl: '31536000',
     upsert: false,
     contentType: file.type || undefined,
   });

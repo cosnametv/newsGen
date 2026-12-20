@@ -2,8 +2,7 @@ import React, { useMemo } from 'react';
 import { Article } from '../types';
 import { formatPublishedDate } from '../utils/date';
 import { formatCompactViews, selectTrendingNow } from '../utils/trending';
-import { ArticleMedia } from './ArticleMedia';
-import { mediaAltText } from '../utils/mediaTitle';
+import { ArticleCard } from './ArticleCard';
 
 interface TrendingSidebarProps {
   articles: Article[];
@@ -24,7 +23,7 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
     [articles]
   );
 
-  // Fill remaining sidebar height below Latest Stories with fresh stories
+  // Show 2 fresh news cards below Latest Stories to keep reads and media light
   const quickReads = useMemo(() => {
     const used = new Set<string>([
       ...latestArticles.map((a) => a.id),
@@ -33,9 +32,9 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
     const preferred = articles.filter(
       (a) => !used.has(a.id) && !(excludeIds && excludeIds.has(a.id))
     );
-    if (preferred.length >= 6) return preferred.slice(0, 8);
+    if (preferred.length >= 2) return preferred.slice(0, 2);
     const fallback = articles.filter((a) => !used.has(a.id));
-    return fallback.slice(0, 8);
+    return fallback.slice(0, 2);
   }, [articles, latestArticles, trendingNow, excludeIds]);
 
   const showTrending =
@@ -134,48 +133,20 @@ export const TrendingSidebar: React.FC<TrendingSidebarProps> = ({
   ) : null;
 
   const moreBlock = showMore ? (
-    <section aria-label="More to Read">
-      <div className="mb-2.5 pb-2 border-b border-[#e3dfd6]">
-        <h2 className="font-news font-semibold text-xl tracking-tight text-[#2f3338] inline-block border-b-2 border-[#b91c1c] pb-1 -mb-[9px]">
-          More to Read
-        </h2>
-      </div>
-
-      <div className="flex flex-col">
-        {quickReads.map((article, idx) => (
-          <div
+    <section aria-label="More news">
+      <div
+        className={
+          section === 'more'
+            ? 'grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-[#e3dfd6]'
+            : 'flex flex-col gap-6 pt-6 border-t border-[#e3dfd6]'
+        }
+      >
+        {quickReads.map((article) => (
+          <ArticleCard
             key={article.id}
-            onClick={() => onSelectArticle(article)}
-            className={`group cursor-pointer py-3 flex items-start gap-3 ${
-              idx !== quickReads.length - 1
-                ? 'border-b border-dotted border-[#d6d1c6]'
-                : ''
-            }`}
-          >
-            <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#b91c1c] block mb-0.5">
-                {article.category}
-              </span>
-              <h3 className="font-news font-semibold text-[14px] text-[#2f3338] group-hover:text-[#b91c1c] leading-snug transition-colors line-clamp-2">
-                {article.title}
-              </h3>
-              <p className="text-[11px] text-[#787e86] mt-1 font-normal">
-                {formatPublishedDate(article.publishedAt)}
-              </p>
-            </div>
-            {(article.imageUrl || article.videoUrl) && (
-              <div className="w-20 aspect-[4/3] rounded-lg overflow-hidden shrink-0 bg-[#edeae2] border border-[#e3dfd6]">
-                <ArticleMedia
-                  imageUrl={article.imageUrl}
-                  videoUrl={article.videoUrl}
-                  alt={mediaAltText(article.imageCaption, article.title)}
-                  className="w-full h-full"
-                  imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  loading="lazy"
-                />
-              </div>
-            )}
-          </div>
+            article={article}
+            onSelectArticle={onSelectArticle}
+          />
         ))}
       </div>
     </section>

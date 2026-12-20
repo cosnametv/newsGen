@@ -40,3 +40,13 @@ Runs at `http://localhost:3000`. Apply the SQL files in `supabase/migrations/` t
 ## Deploy
 
 Deploy on Vercel with the same environment variables from `.env.example`, including `APP_URL=https://www.genztvnews.co.ke`.
+
+### Redeploy `admin-auth` Supabase Edge Function
+
+Run after changing `supabase/functions/admin-auth/index.ts`:
+
+```bash
+supabase login
+supabase link --project-ref <YOUR_PROJECT_REF>
+supabase functions deploy admin-auth
+```

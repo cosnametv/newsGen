@@ -60,7 +60,7 @@ import {
   studioUpdateArticle,
 } from './utils/studioNews';
 import { publicSupabase } from './utils/studioClient';
-import { mapArticle, type ArticleRow } from './server/articles';
+import { ARTICLE_LIST_COLUMNS, mapArticle, type ArticleRow } from './server/articles';
 import { useSeo } from './hooks/useSeo';
 import { selectTopNews } from './utils/topNews';
 import { MonetagAds } from './components/MonetagAds';
@@ -184,10 +184,21 @@ export default function App() {
   const [currentPage, setCurrentPage] = useState(1);
   const moreNewsRef = useRef<HTMLElement>(null);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (event: MediaQueryListEvent) => setIsDesktop(event.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const lastFetchedAtRef = useRef<number>(
-    typeof window !== 'undefined' &&
-      isArticlesCacheFresh() &&
-      Boolean(cachedArticles?.some((a) => Boolean(a.content?.trim())))
+    typeof window !== 'undefined' && isArticlesCacheFresh()
       ? Date.now()
       : 0
   );
@@ -396,7 +407,13 @@ export default function App() {
           setIsLoading(true);
         }
         try {
-          const res = await fetch('/api/news');
+          const url = force ? `/api/news?refresh=1&_=${Date.now()}` : '/api/news';
+          const res = await fetch(
+            url,
+            force
+              ? { cache: 'no-store', headers: { ...adminAuthHeaders() } }
+              : undefined
+          );
           if (res.ok) {
             const data = await res.json();
             if (Array.isArray(data)) {
@@ -413,7 +430,7 @@ export default function App() {
         if (db) {
           const { data, error } = await db
             .from('articles')
-            .select('*')
+            .select(ARTICLE_LIST_COLUMNS)
             .order('published_at', { ascending: false });
           if (!error && Array.isArray(data)) {
             const weeklyMap = new Map<string, number>();
@@ -435,14 +452,15 @@ export default function App() {
             } catch {
               // Optional table — fall back gracefully
             }
-            const mapped = data.map((row) =>
-              mapArticle({
-                ...(row as ArticleRow),
-                weekly_views: weeklyMap.has((row as ArticleRow).id)
-                  ? weeklyMap.get((row as ArticleRow).id)
+            const mapped = data.map((row) => {
+              const articleRow = (row as unknown) as ArticleRow;
+              return mapArticle({
+                ...articleRow,
+                weekly_views: weeklyMap.has(articleRow.id)
+                  ? weeklyMap.get(articleRow.id)
                   : undefined,
-              })
-            );
+              });
+            });
             setArticles(mapped);
             saveArticlesCache(mapped);
             lastFetchedAtRef.current = Date.now();
@@ -1126,10 +1144,10 @@ export default function App() {
           /* Main Feed View */
           <div className="space-y-8">
             {isHomeMixed && (
-              <>
-                {/* Desktop: left hero + 2-column feed, right sidebar (Trending Now -> Latest Stories -> More to Read) */}
-                <div className="hidden lg:grid lg:grid-cols-12 gap-7 lg:items-start">
-                  <div className="lg:col-span-8 min-w-0 space-y-6">
+              isDesktop ? (
+                /* Desktop: left hero + 2-column feed, right sidebar (Trending Now -> Latest Stories -> More to Read) */
+                <div className="grid grid-cols-12 gap-7 items-start">
+                  <div className="col-span-8 min-w-0 space-y-6">
                     {topNewsArticles.length > 0 && (
                       <HeroStory
                         articles={topNewsArticles}
@@ -1154,8 +1172,8 @@ export default function App() {
                   <div
                     className={`min-w-0 ${
                       topNewsArticles.length > 0 || afterHeroArticles.length > 0
-                        ? 'lg:col-span-4 lg:border-l lg:border-[#e3dfd6] lg:pl-6'
-                        : 'lg:col-span-12'
+                        ? 'col-span-4 border-l border-[#e3dfd6] pl-6'
+                        : 'col-span-12'
                     }`}
                   >
                     <TrendingSidebar
@@ -1165,9 +1183,9 @@ export default function App() {
                     />
                   </div>
                 </div>
-
-                {/* Mobile & tablet: interleave Trending Now, Latest Stories, and More to Read between story cards */}
-                <div className="lg:hidden space-y-7">
+              ) : (
+                /* Mobile & tablet: interleave Trending Now, Latest Stories, and More to Read between story cards */
+                <div className="space-y-7">
                   {topNewsArticles.length > 0 && (
                     <HeroStory
                       articles={topNewsArticles}
@@ -1221,7 +1239,7 @@ export default function App() {
                     onSelectArticle={handleSelectArticle}
                   />
                 </div>
-              </>
+              )
             )}
 
             {activeCategory !== 'All' && !searchQuery && (

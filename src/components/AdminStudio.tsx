@@ -70,6 +70,7 @@ import { rankSearchArticles } from '../utils/fuzzySearch';
 import { selectTrendingNow } from '../utils/trending';
 import { generateStrongPassword } from '../utils/strongPassword';
 import { loadStaffCache, saveStaffCache } from '../utils/staffCache';
+import { publicSupabase } from '../utils/studioClient';
 import { ArticlePosterStudio } from './ArticlePosterStudio';
 import { ArticleVideoStudio } from './ArticleVideoStudio';
 import { StudioOverview } from './StudioOverview';
@@ -91,7 +92,7 @@ interface AdminStudioProps {
   onDeleteArticle: (id: string) => Promise<PublishResult>;
   onViewArticle?: (article: Article) => void;
   onLogout?: () => void | Promise<void>;
-  onRefreshArticles?: () => void | Promise<void>;
+  onRefreshArticles?: (options?: { force?: boolean; silent?: boolean }) => void | Promise<void>;
   activeTab?: AdminStudioTab;
   onTabChange?: (tab: AdminStudioTab) => void;
 }
@@ -180,6 +181,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
   const [inlineImageUploading, setInlineImageUploading] = useState(false);
   const [inlineImageProgress, setInlineImageProgress] = useState(0);
   const [content, setContent] = useState(initialDraft?.content || '');
+  const [editBodyLoading, setEditBodyLoading] = useState(false);
+  const editBodyRequestRef = useRef<string | null>(null);
   const [tags, setTags] = useState<string[]>(initialDraft?.tags || []);
   const [isTopNews, setIsTopNews] = useState(Boolean(initialDraft?.isTopNews));
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -1001,6 +1004,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
     setAuthorName(staff?.displayName || '');
+    editBodyRequestRef.current = null;
+    setEditBodyLoading(false);
     setEditingArticleId(null);
     clearArticleDraft();
     setDraftSavedAt('');
@@ -1043,6 +1048,8 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setIsTopNews(false);
     setCategory(settings.categories[0] || 'Politics');
     setAuthorName(staff?.displayName || '');
+    editBodyRequestRef.current = null;
+    setEditBodyLoading(false);
     setEditingArticleId(null);
     setActiveTab('create');
   };
@@ -1075,8 +1082,52 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     setMediaError('');
     setTags(art.tags || []);
     setIsTopNews(Boolean(art.isBreaking));
-    resetContentHistory(art.content);
     setActiveTab('create');
+
+    if (art.content?.trim()) {
+      editBodyRequestRef.current = null;
+      setEditBodyLoading(false);
+      resetContentHistory(art.content);
+      return;
+    }
+
+    const requestId = art.id;
+    editBodyRequestRef.current = requestId;
+    setEditBodyLoading(true);
+    resetContentHistory('');
+
+    (async () => {
+      let fullContent = '';
+      try {
+        const res = await fetch(`/api/news/${encodeURIComponent(art.id)}`);
+        if (res.ok) {
+          const data = (await res.json()) as { content?: string };
+          fullContent = typeof data?.content === 'string' ? data.content : '';
+        }
+      } catch {
+        /* fall back to Supabase direct read */
+      }
+      if (!fullContent) {
+        const db = publicSupabase();
+        if (db) {
+          const { data } = await db
+            .from('articles')
+            .select('content')
+            .eq('id', art.id)
+            .maybeSingle();
+          if (typeof data?.content === 'string') {
+            fullContent = data.content;
+          }
+        }
+      }
+      if (editBodyRequestRef.current !== requestId) return;
+      if (fullContent) {
+        resetContentHistory(fullContent);
+      } else {
+        setMediaError('Could not load article body. Refresh and try again.');
+      }
+      setEditBodyLoading(false);
+    })();
   };
 
   const handleCopyLink = async (art: Article) => {
@@ -1265,7 +1316,7 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
     if (refreshingArticles || !onRefreshArticles) return;
     setRefreshingArticles(true);
     try {
-      await onRefreshArticles();
+      await onRefreshArticles({ force: true, silent: true });
     } finally {
       setRefreshingArticles(false);
     }
@@ -2058,20 +2109,22 @@ export const AdminStudio: React.FC<AdminStudioProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 pt-3 shrink-0">
                   <button
                     type="submit"
-                    disabled={isPublishing}
+                    disabled={isPublishing || editBodyLoading}
                     className="flex-1 py-3 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-70 text-white font-extrabold text-sm shadow-lg shadow-red-600/25 transition-all flex items-center justify-center gap-2"
                   >
-                    {isPublishing ? (
+                    {isPublishing || editBodyLoading ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
                     ) : (
                       <PlusCircle className="w-5 h-5" />
                     )}
                     <span>
-                      {isPublishing
-                        ? 'Publishing...'
-                        : editingArticleId
-                          ? 'Update & Publish'
-                          : 'Publish'}
+                      {editBodyLoading
+                        ? 'Loading article...'
+                        : isPublishing
+                          ? 'Publishing...'
+                          : editingArticleId
+                            ? 'Update & Publish'
+                            : 'Publish'}
                     </span>
                   </button>
 

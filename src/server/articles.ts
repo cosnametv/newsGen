@@ -1,6 +1,9 @@
 import { Article, Comment } from '../types';
 import { buildAuthorFromName } from '../utils/author';
 
+export const ARTICLE_LIST_COLUMNS =
+  'id, title, subtitle, slug, category, author, published_at, updated_at, read_time, image_url, image_caption, summary_bullets, views, likes, is_trending, is_breaking, is_featured, tags, video_url';
+
 export type ArticleRow = {
   id: string;
   title: string;
@@ -13,7 +16,7 @@ export type ArticleRow = {
   read_time: string;
   image_url: string;
   image_caption: string | null;
-  content: string;
+  content?: string | null;
   summary_bullets: string[] | null;
   views: number;
   weekly_views?: number;

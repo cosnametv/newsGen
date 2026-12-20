@@ -228,7 +228,7 @@ function indexXml(host: string, latest: string | null): string {
 function sendXml(res: NodeRes, body: string) {
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120, must-revalidate');
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
   res.end(body);
 }
 

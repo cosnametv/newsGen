@@ -453,7 +453,7 @@ export default async function handler(req: NodeReq, res: NodeRes) {
       res.statusCode = 404;
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=120');
+      res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600');
       res.end(goneHtml(origin));
       return;
     }
@@ -462,7 +462,7 @@ export default async function handler(req: NodeReq, res: NodeRes) {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Vary', 'User-Agent');
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
     res.end(html);
   } catch (err) {
     console.error('Share preview failed:', err);

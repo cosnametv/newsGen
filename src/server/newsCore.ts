@@ -4,6 +4,7 @@ import { generateTagsFromText, computeFeedFlags } from '../utils/articleMeta';
 import { pickTrendingIds } from '../utils/trending';
 import { buildAuthorFromName } from '../utils/author';
 import {
+  ARTICLE_LIST_COLUMNS,
   ArticleRow,
   mapArticle,
   readTimeFromContent,
@@ -44,6 +45,18 @@ export function sendJson(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(body));
+}
+
+export function sendJsonCached(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  cacheControl: string
+) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', cacheControl);
   res.end(JSON.stringify(body));
 }
 
@@ -140,7 +153,7 @@ async function listArticleRows(filters: {
   search?: string;
 }): Promise<ArticleRow[]> {
   const db = getSupabaseAdmin();
-  let query = db.from('articles').select('*').order('published_at', {
+  let query = db.from('articles').select(ARTICLE_LIST_COLUMNS).order('published_at', {
     ascending: false,
   });
   if (filters.category && filters.category !== 'All') {
@@ -148,7 +161,7 @@ async function listArticleRows(filters: {
   }
   const { data, error } = await query;
   if (error) throw error;
-  let rows = (data || []) as ArticleRow[];
+  let rows = ((data || []) as unknown) as ArticleRow[];
   if (filters.search?.trim()) {
     const q = filters.search.toLowerCase().trim();
     rows = rows.filter(
@@ -225,14 +238,31 @@ export async function handleNewsCollection(req: VercelLikeReq, res: ServerRespon
   try {
     const method = (req.method || 'GET').toUpperCase();
     if (method === 'GET') {
+      const wantsRefresh = queryValue(req.query, 'refresh') === '1';
+      let bypassCache = false;
+      if (wantsRefresh) {
+        const auth = await requireAdmin(req);
+        bypassCache = 'ok' in auth && auth.ok;
+      }
       const rows = await listArticleRows({
         category: queryValue(req.query, 'category'),
         search: queryValue(req.query, 'search'),
       });
-      sendJson(
+      const weeklyMap =
+        rows.length > 0 ? await getWeeklyViewsByArticle() : new Map<string, number>();
+      sendJsonCached(
         res,
         200,
-        rows.map((row) => mapArticle({ ...row, comments: [] }))
+        rows.map((row) =>
+          mapArticle({
+            ...row,
+            weekly_views: weeklyMap.has(row.id) ? weeklyMap.get(row.id) : undefined,
+            comments: [],
+          })
+        ),
+        bypassCache
+          ? 'no-store'
+          : 'public, max-age=60, s-maxage=300, stale-while-revalidate=900'
       );
       return;
     }
@@ -353,7 +383,12 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
         sendJson(res, 404, { error: 'Article not found' });
         return;
       }
-      sendJson(res, 200, mapArticle(found));
+      sendJsonCached(
+        res,
+        200,
+        mapArticle(found),
+        'public, max-age=60, s-maxage=600, stale-while-revalidate=1800'
+      );
       return;
     }
 
@@ -408,7 +443,12 @@ export async function handleNewsItem(req: VercelLikeReq, res: ServerResponse) {
         sendJson(res, 404, { error: 'Article not found' });
         return;
       }
-      sendJson(res, 200, mapArticle(data as ArticleRow));
+      sendJsonCached(
+        res,
+        200,
+        mapArticle(data as ArticleRow),
+        'public, max-age=60, s-maxage=600, stale-while-revalidate=1800'
+      );
       return;
     }
 
@@ -550,11 +590,16 @@ export async function handleSettings(req: VercelLikeReq, res: ServerResponse) {
         .eq('id', 'default')
         .maybeSingle();
       if (error) throw error;
-      sendJson(res, 200, {
-        authors: data?.authors || ['Kevine Omondi', 'GenZ TV Editorial'],
-        defaultAuthor: data?.default_author || 'Kevine Omondi',
-        categories: data?.categories || ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
-      });
+      sendJsonCached(
+        res,
+        200,
+        {
+          authors: data?.authors || ['Kevine Omondi', 'GenZ TV Editorial'],
+          defaultAuthor: data?.default_author || 'Kevine Omondi',
+          categories: data?.categories || ['Politics', 'Business', 'Tech & AI', 'Sports', 'Global'],
+        },
+        'public, max-age=300, s-maxage=900, stale-while-revalidate=1800'
+      );
       return;
     }
     if (method === 'PUT') {

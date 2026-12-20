@@ -25,6 +25,9 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
   const slideKey = useMemo(() => slides.map((a) => a.id).join('|'), [slides]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [tabVisible, setTabVisible] = useState(() =>
+    typeof document === 'undefined' ? true : !document.hidden
+  );
 
   const count = slides.length;
   const article = slides[Math.min(index, Math.max(count - 1, 0))];
@@ -34,12 +37,19 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
   }, [slideKey]);
 
   useEffect(() => {
-    if (count <= 1 || paused) return;
+    if (typeof document === 'undefined') return;
+    const onVisibility = () => setTabVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (count <= 1 || paused || !tabVisible) return;
     const timer = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % count);
     }, AUTO_ADVANCE_MS);
     return () => window.clearInterval(timer);
-  }, [count, paused, index]);
+  }, [count, paused, tabVisible, index]);
 
   if (!article) return null;
 
@@ -63,8 +73,8 @@ export const HeroStory: React.FC<HeroStoryProps> = ({
                 alt={mediaAltText(article.imageCaption, article.title)}
                 className="absolute inset-0 h-full w-full"
                 imgClassName="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
-                loading="eager"
-                fetchPriority="high"
+                loading={index === 0 ? 'eager' : 'lazy'}
+                fetchPriority={index === 0 ? 'high' : 'auto'}
               />
               <span className="absolute top-3 left-3 px-2.5 py-1 rounded text-[10px] font-semibold uppercase tracking-wider bg-[#b91c1c] text-white shadow-sm z-10">
                 Top News

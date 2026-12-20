@@ -23,6 +23,7 @@ import {
   handleAdminStudioAction,
 } from './src/server/adminAuthApi';
 import {
+  ARTICLE_LIST_COLUMNS,
   ArticleRow,
   mapArticle,
   readTimeFromContent,
@@ -150,7 +151,7 @@ async function listArticleRows(filters: {
 }): Promise<ArticleRow[]> {
   if (!isSupabaseConfigured()) return [];
   const db = getSupabaseAdmin();
-  let query = db.from('articles').select('*').order('published_at', {
+  let query = db.from('articles').select(ARTICLE_LIST_COLUMNS).order('published_at', {
     ascending: false,
   });
 
@@ -163,7 +164,7 @@ async function listArticleRows(filters: {
   const { data, error } = await query;
   if (error) throw error;
 
-  let rows = (data || []) as ArticleRow[];
+  let rows = ((data || []) as unknown) as ArticleRow[];
   if (filters.search?.trim()) {
     const q = filters.search.toLowerCase().trim();
     rows = rows.filter(
@@ -303,8 +304,8 @@ async function recomputeTrendingFlags() {
   invalidateNewsCache();
 }
 
-const NEWS_CACHE_TTL_MS = 30_000;
-const SETTINGS_CACHE_TTL_MS = 60_000;
+const NEWS_CACHE_TTL_MS = 120_000;
+const SETTINGS_CACHE_TTL_MS = 300_000;
 const newsFeedCache = new Map<string, { at: number; body: unknown }>();
 let settingsCache: { at: number; body: unknown } | null = null;
 
@@ -405,7 +406,7 @@ app.post('/api/admin/studio', async (req, res) => {
 // --- Settings ---
 
 app.get('/api/settings', async (_req, res) => {
-  res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  res.set('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800');
   if (!isSupabaseConfigured()) {
     return res.json({
       authors: ['Kevine Omondi', 'GenZ TV Editorial'],
@@ -516,6 +517,7 @@ app.post(
         .from('media')
         .upload(objectPath, file.buffer, {
           contentType: checked.contentType,
+          cacheControl: '31536000',
           upsert: false,
         });
 
@@ -565,7 +567,27 @@ app.post(
 // --- News API ---
 
 app.get('/api/news', async (req, res) => {
-  res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+  const wantsRefresh = req.query.refresh === '1';
+  let bypassCache = false;
+  if (wantsRefresh) {
+    const token = getBearerToken(req);
+    if (token && isSupabaseConfigured()) {
+      try {
+        const { data, error } = await getSupabasePublishable().auth.getUser(token);
+        if (!error && data.user && (await isRegisteredAdmin(data.user.id))) {
+          bypassCache = true;
+        }
+      } catch {
+        bypassCache = false;
+      }
+    }
+  }
+  res.set(
+    'Cache-Control',
+    bypassCache
+      ? 'no-store'
+      : 'public, max-age=60, s-maxage=300, stale-while-revalidate=900'
+  );
   const category = req.query.category
     ? clampText(req.query.category, LIMITS.category, '')
     : undefined;
@@ -576,9 +598,11 @@ app.get('/api/news', async (req, res) => {
   const featured = req.query.featured === 'true';
   const cacheKey = `${category || ''}|${search || ''}|${trending ? '1' : '0'}|${featured ? '1' : '0'}`;
 
-  const cached = newsFeedCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < NEWS_CACHE_TTL_MS) {
-    return res.json(cached.body);
+  if (!bypassCache) {
+    const cached = newsFeedCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < NEWS_CACHE_TTL_MS) {
+      return res.json(cached.body);
+    }
   }
 
   try {
@@ -600,7 +624,7 @@ app.get('/api/news', async (req, res) => {
 });
 
 app.get('/api/news/by-slug', viewRateLimit, async (req, res) => {
-  res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800');
   try {
     const slug = clampText(req.query.slug, LIMITS.slugQuery, '');
     if (!slug) {
@@ -1081,7 +1105,7 @@ app.post(
 function sendXml(res: express.Response, body: string) {
   res
     .type('application/xml; charset=utf-8')
-    .set('Cache-Control', 'public, max-age=300, s-maxage=600')
+    .set('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600')
     .send(body);
 }
 

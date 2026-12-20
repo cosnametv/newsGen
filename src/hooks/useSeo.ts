@@ -375,6 +375,7 @@ export function useSeo({
         '@context': 'https://schema.org',
         '@type': 'WebSite',
         name: SITE.name,
+        alternateName: [SITE.shortName, 'genztvnews.co.ke'],
         url: absoluteUrl('/'),
         description: SITE.description,
         inLanguage: SITE.language,

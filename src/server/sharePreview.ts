@@ -305,6 +305,36 @@ export function renderShareHtml(article: ShareArticle, origin: string): string {
     <meta name="twitter:description" content="${escapeHtml(share.description)}" />
     <meta name="twitter:image" content="${escapeHtml(share.image)}" />
     <meta itemprop="image" content="${escapeHtml(share.image)}" />
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: SITE.name,
+      alternateName: [SITE.shortName, 'genztvnews.co.ke'],
+      url: `${origin}/`,
+    }).replace(/</g, '\\u003c')}</script>
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: share.title,
+      description: share.description,
+      image: [share.image],
+      url: share.url,
+      mainEntityOfPage: { '@type': 'WebPage', '@id': share.url },
+      datePublished: share.published || undefined,
+      articleSection: share.section || undefined,
+      author: {
+        '@type': 'Person',
+        name: share.author || SITE.name,
+      },
+      publisher: {
+        '@type': 'NewsMediaOrganization',
+        name: SITE.name,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${origin}/og-default.png`,
+        },
+      },
+    }).replace(/</g, '\\u003c')}</script>
   </head>
   <body>
     <div id="root"></div>

@@ -4,6 +4,7 @@ import { SITE } from '../config/site';
 import { Article } from '../types';
 import { formatPublishedDateTime } from '../utils/date';
 import { fetchSiteTodayViews } from '../utils/articlePerformance';
+import { selectTrendingNow } from '../utils/trending';
 
 function compactCount(n: number): string {
   if (n >= 1_000_000) {
@@ -32,6 +33,11 @@ export const StudioOverview: React.FC<StudioOverviewProps> = ({
 }) => {
   const [todayViews, setTodayViews] = useState<number | null>(null);
 
+  const totalViews = useMemo(
+    () => articles.reduce((sum, art) => sum + (art.views || 0), 0),
+    [articles]
+  );
+
   useEffect(() => {
     let cancelled = false;
     fetchSiteTodayViews().then((value) => {
@@ -40,18 +46,21 @@ export const StudioOverview: React.FC<StudioOverviewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [totalViews]);
+
+  const trendingNowIds = useMemo(
+    () => new Set(selectTrendingNow(articles, 5).map((art) => art.id)),
+    [articles]
+  );
 
   const stats = useMemo(() => {
     let views = 0;
-    let trending = 0;
     let videos = 0;
     const categoryMap = new Map<string, { count: number; views: number }>();
 
     for (const art of articles) {
       const articleViews = art.views || 0;
       views += articleViews;
-      if (art.isTrending) trending += 1;
       if (art.videoUrl) videos += 1;
       const name = art.category?.trim() || 'Uncategorized';
       const current = categoryMap.get(name) || { count: 0, views: 0 };
@@ -75,12 +84,12 @@ export const StudioOverview: React.FC<StudioOverviewProps> = ({
     return {
       live: articles.length,
       views,
-      trending,
+      trending: trendingNowIds.size,
       videos,
       topStories,
       categories,
     };
-  }, [articles]);
+  }, [articles, trendingNowIds]);
 
   const maxCategoryViews = Math.max(1, ...stats.categories.map((row) => row.views));
 
@@ -90,9 +99,9 @@ export const StudioOverview: React.FC<StudioOverviewProps> = ({
     {
       label: "Today's views",
       value: todayViews == null ? '…' : compactCount(todayViews),
-      hint: 'Reads since midnight',
+      hint: 'Reads since midnight (EAT)',
     },
-    { label: 'Trending', value: compactCount(stats.trending), hint: 'Marked hot' },
+    { label: 'Trending', value: compactCount(stats.trending), hint: 'In Trending Now (7d)' },
     { label: 'Videos', value: compactCount(stats.videos), hint: 'Stories with video' },
   ];
 
@@ -178,7 +187,7 @@ export const StudioOverview: React.FC<StudioOverviewProps> = ({
                         <Eye className="w-3.5 h-3.5 text-red-600" />
                         {compactCount(art.views || 0)} views
                       </span>
-                      {art.isTrending && (
+                      {trendingNowIds.has(art.id) && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-amber-700">
                           <Flame className="w-3 h-3" />
                           Hot

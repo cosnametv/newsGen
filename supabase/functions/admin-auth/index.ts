@@ -1174,8 +1174,9 @@ async function handleGetPerformance(
 
   const today = nairobiDateISO();
   const yesterday = addCalendarDays(today, -1);
-  const weekStart = mondayOfWeek(today);
-  const fromDay = yesterday < weekStart ? yesterday : weekStart;
+  // Rolling last 7 calendar days (today plus previous 6 days)
+  const weekStart = addCalendarDays(today, -6);
+  const fromDay = weekStart;
 
   let dayRows: Array<{ day: string; views: number }> = [];
   const daily = await getService()
@@ -1206,6 +1207,27 @@ async function handleGetPerformance(
     thisWeek,
     sincePublished: article.views || 0,
   });
+}
+
+async function handleGetTodayViews(
+  req: Request,
+  origin: string
+): Promise<Response> {
+  const staff = await requireStaff(req, origin);
+  if (!staff.ok) return staff.response;
+
+  const today = nairobiDateISO();
+  const { data, error } = await getService()
+    .from('article_view_days')
+    .select('views')
+    .eq('day', today);
+  if (error) return json(origin, 500, { error: error.message });
+
+  const total = (data || []).reduce(
+    (sum: number, row: { views?: number }) => sum + (Number(row.views) || 0),
+    0
+  );
+  return json(origin, 200, { ok: true, today: total });
 }
 
 Deno.serve(async (req) => {
@@ -1275,6 +1297,9 @@ Deno.serve(async (req) => {
     }
     if (action === 'get-performance') {
       return await handleGetPerformance(req, origin, payload);
+    }
+    if (action === 'get-today-views') {
+      return await handleGetTodayViews(req, origin);
     }
     if (action === 'list-staff') {
       return await handleListStaff(req, origin);

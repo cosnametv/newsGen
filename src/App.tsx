@@ -395,6 +395,20 @@ export default function App() {
         if (!silent && articles.length === 0) {
           setIsLoading(true);
         }
+        try {
+          const res = await fetch('/api/news');
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data)) {
+              setArticles(data);
+              saveArticlesCache(data);
+              lastFetchedAtRef.current = Date.now();
+              return;
+            }
+          }
+        } catch {
+          /* fall back to direct Supabase read */
+        }
         const db = publicSupabase();
         if (db) {
           const { data, error } = await db
@@ -431,16 +445,6 @@ export default function App() {
             );
             setArticles(mapped);
             saveArticlesCache(mapped);
-            lastFetchedAtRef.current = Date.now();
-            return;
-          }
-        }
-        const res = await fetch('/api/news');
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data)) {
-            setArticles(data);
-            saveArticlesCache(data);
             lastFetchedAtRef.current = Date.now();
           }
         }

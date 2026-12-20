@@ -209,19 +209,39 @@ export async function fetchSiteTodayViews(): Promise<number> {
   if (!token) return 0;
 
   try {
-    const fromDb = await todayViewsFromTables(token);
-    if (fromDb != null) return fromDb;
-  } catch {
-    /* fall through */
-  }
-
-  try {
     const res = await fetch('/api/news/stats/today', {
       headers: { Authorization: `Bearer ${token}` },
     });
     const raw = (await res.json().catch(() => ({}))) as { today?: unknown };
     const today = Number(raw.today);
     if (res.ok && Number.isFinite(today)) return today;
+  } catch {
+    /* fall through */
+  }
+
+  const edge = edgeAuthConfig();
+  if (edge) {
+    try {
+      const res = await fetch(edge.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: edge.publishableKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ action: 'get-today-views' }),
+      });
+      const raw = (await res.json().catch(() => ({}))) as { today?: unknown };
+      const today = Number(raw.today);
+      if (res.ok && Number.isFinite(today)) return today;
+    } catch {
+      /* fall through */
+    }
+  }
+
+  try {
+    const fromDb = await todayViewsFromTables(token);
+    if (fromDb != null) return fromDb;
   } catch {
     /* ignore */
   }

@@ -27,6 +27,8 @@ type ShareArticle = {
   content?: string | null;
   image_url?: string | null;
   video_url?: string | null;
+  published_at?: string | null;
+  category?: string | null;
 };
 
 type NodeReq = {
@@ -319,7 +321,7 @@ async function fetchArticle(pathname: string): Promise<ShareArticle | null> {
   for (const candidate of slugCandidates(pathname)) {
     const url = `${supabaseUrl}/rest/v1/articles?or=(slug.eq.${encodeURIComponent(
       candidate
-    )},slug.ilike.${encodeURIComponent(candidate)})&select=title,subtitle,slug,image_url,video_url,content&limit=1`;
+    )},slug.ilike.${encodeURIComponent(candidate)})&select=title,subtitle,slug,image_url,video_url,content,published_at,category&limit=1`;
     const res = await fetch(url, {
       headers: {
         apikey: key,
@@ -376,6 +378,32 @@ function shareHtml(article: ShareArticle, origin: string): string {
     <meta name="twitter:title" content="${escapeHtml(title)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
     <meta name="twitter:image" content="${escapeHtml(image)}" />
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: SITE.name,
+      alternateName: ['GenZ TV', 'genztvnews.co.ke'],
+      url: `${origin}/`,
+    }).replace(/</g, '\\u003c')}</script>
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: title,
+      description,
+      image: [image],
+      url,
+      mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+      datePublished: article.published_at || undefined,
+      articleSection: article.category || undefined,
+      publisher: {
+        '@type': 'NewsMediaOrganization',
+        name: SITE.name,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${origin}/og-default.png`,
+        },
+      },
+    }).replace(/</g, '\\u003c')}</script>
   </head>
   <body>
     <div id="root"></div>
